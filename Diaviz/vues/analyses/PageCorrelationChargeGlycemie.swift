@@ -208,6 +208,9 @@ struct PageCorrelationChargeGlycemie: View {
                         charge: point.indiceCharge.map { "Charge \(ecartFormate($0))" } ?? "Charge : pas assez de recul",
                         score: point.score.map { "GRI \(Int($0.rounded()))" },
                         reference: texteReference(semaine: point.debutSemaine),
+                        glycemie: suivi?.bandes[point.debutSemaine].map {
+                            "\(FormatTransition.compte($0.hypos, "hypo")) · \(FormatTransition.nombre($0.resucragesParJour)) resucrage\($0.resucragesParJour >= 2 ? "s" : "") par jour"
+                        },
                         teinteCharge: teinteCharge,
                         teinteScore: teinteScore
                     )
@@ -286,39 +289,42 @@ struct PageCorrelationChargeGlycemie: View {
         .accessibilityLabel("Resucrages par jour, semaine par semaine")
     }
 
-    private struct PointHypo: Identifiable {
-        let semaine: Date
-        let rang: Int
-        var id: String { "\(semaine.timeIntervalSince1970)|\(rang)" }
+    private var maxHypos: Double {
+        max(Double(synthese.semaines.compactMap { suivi?.bandes[$0.debutSemaine]?.hypos }.max() ?? 0), 3)
     }
 
-    private var pointsHypos: [PointHypo] {
-        synthese.semaines.flatMap { point in
-            (0..<(suivi?.bandes[point.debutSemaine]?.hypos ?? 0)).map { PointHypo(semaine: point.debutSemaine, rang: $0) }
-        }
-    }
-
+    /// Hypos de la semaine en barres, même lecture que les resucrages ; le
+    /// nombre exact dans la bulle au glissement.
     private var bandeHypos: some View {
-        let maximum = max(Double(pointsHypos.map(\.rang).max() ?? 0) + 1, 4)
-        return Chart(pointsHypos) { p in
-            PointMark(
-                x: .value("Semaine", p.semaine, unit: .weekOfYear),
-                y: .value("Hypo", Double(p.rang) + 0.5)
-            )
-            .symbolSize(28)
-            .foregroundStyle(Color.red.opacity(estAttenuee(p.semaine) ? 0.25 : 1))
-        }
-        .chartXScale(domain: domaineX)
-        .chartYScale(domain: 0...maximum)
-        .chartXAxis(.hidden)
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: [0.0]) { _ in
-                AxisValueLabel {
-                    Color.clear.frame(width: Self.largeurAxe, height: 1)
+        Chart {
+            ForEach(synthese.semaines) { point in
+                if let bande = suivi?.bandes[point.debutSemaine], bande.hypos > 0 {
+                    BarMark(
+                        x: .value("Semaine", point.debutSemaine, unit: .weekOfYear),
+                        y: .value("Hypos", bande.hypos)
+                    )
+                    .foregroundStyle(Color.red.opacity(estAttenuee(point.debutSemaine) ? 0.2 : 0.6))
+                    .cornerRadius(2)
                 }
             }
         }
-        .frame(height: max(maximum * 9, 36))
+        .chartXScale(domain: domaineX)
+        .chartYScale(domain: 0...maxHypos)
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [0, maxHypos]) { value in
+                AxisGridLine()
+                AxisValueLabel {
+                    if let v = value.as(Double.self) {
+                        Text("\(Int(v.rounded()))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(width: Self.largeurAxe, alignment: .leading)
+                    }
+                }
+            }
+        }
+        .frame(height: 48)
         .accessibilityLabel("Hypos par semaine : \(synthese.semaines.map { "\(suivi?.bandes[$0.debutSemaine]?.hypos ?? 0)" }.joined(separator: ", "))")
     }
 
@@ -381,7 +387,7 @@ struct PageCorrelationChargeGlycemie: View {
             ligneAide("Pas de barre : moins de 5 semaines d'historique avant cette semaine, pas encore de comparaison possible.")
             ligneAide("Courbe bleue : score GRI moyen de la semaine, sur 100, échelle de droite.")
             ligneAide("Bande grise : une transition (hausse ou baisse d'activité).")
-            ligneAide("Dessous : resucrages par jour en moyenne sur la semaine, et un point par hypo.")
+            ligneAide("Dessous : resucrages par jour en moyenne sur la semaine, et nombre d'hypos de la semaine.")
             if let chargeActive {
                 ligneAide(TextesChargeActive.sources(chargeActive))
                 ligneAide(TextesChargeActive.fcMax(chargeActive.fcMax))
@@ -471,6 +477,7 @@ private struct BulleSemaine: View {
     let charge: String
     let score: String?
     let reference: String?
+    var glycemie: String? = nil
     let teinteCharge: Color
     let teinteScore: Color
 
@@ -484,6 +491,11 @@ private struct BulleSemaine: View {
             }
             .font(.caption.weight(.semibold))
             .monospacedDigit()
+            if let glycemie {
+                Text(glycemie)
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+            }
             if let reference {
                 Text(reference)
                     .font(.caption2)

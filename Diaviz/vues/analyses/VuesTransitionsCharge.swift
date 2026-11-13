@@ -312,8 +312,14 @@ struct CarteEnCeMoment: View {
                 }
             }
             .transaction { $0.animation = nil }
-            if let choisi {
-                DetailJourCharge(jour: choisi, enCours: t.enCours != nil && choisi.jour >= (t.enCours?.debut ?? .distantFuture))
+            if let choisi, let index = t.joursFrise.firstIndex(where: { $0.jour == choisi.jour }) {
+                let jours = t.joursFrise
+                DetailJourCharge(
+                    jour: choisi,
+                    enCours: t.enCours != nil && choisi.jour >= (t.enCours?.debut ?? .distantFuture),
+                    precedent: index > 0 ? { choisir(jours[index - 1].jour) } : nil,
+                    suivant: index + 1 < jours.count ? { choisir(jours[index + 1].jour) } : nil
+                )
             }
         }
     }
@@ -327,6 +333,12 @@ struct CarteEnCeMoment: View {
 
 /// Une barre par jour (minutes de séance, marche en gris), fond de la
 /// période, trait pointillé quand la lente ou un ratio a changé.
+///
+/// Un jour fait une dizaine de points de large : trop petit pour être
+/// touché seul. Toute la zone du graphique sert donc de cible — toucher ou
+/// glisser le doigt choisit le jour sous le doigt (comme Santé ou Bourse) ;
+/// un glissement surtout vertical laisse défiler la page. VoiceOver change
+/// de jour par balayage vertical.
 struct VisuelJoursCharge: View {
     let jours: [JourFrise]
     let choisi: Date?
@@ -346,6 +358,34 @@ struct VisuelJoursCharge: View {
             }
             .frame(height: hauteur)
             .overlay(alignment: .bottom) { Rectangle().fill(Color(.separator)).frame(height: 1) }
+            .overlay {
+                GeometryReader { geo in
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(
+                            SpatialTapGesture().onEnded { choisir(x: $0.location.x, largeur: geo.size.width) }
+                        )
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 6).onChanged { v in
+                                guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                                choisir(x: v.location.x, largeur: geo.size.width)
+                            }
+                        )
+                }
+            }
+            .sensoryFeedback(.selection, trigger: choisi)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Charge jour par jour")
+            .accessibilityValue(jourChoisi.map(DetailJourCharge.resumeAccessible) ?? "")
+            .accessibilityHint("Balayez vers le haut ou le bas pour changer de jour.")
+            .accessibilityAdjustableAction { direction in
+                guard let index = indexChoisi else { return }
+                switch direction {
+                case .increment: if index + 1 < jours.count { choisir(jours[index + 1].jour) }
+                case .decrement: if index > 0 { choisir(jours[index - 1].jour) }
+                @unknown default: break
+                }
+            }
             dates.frame(height: 14)
             HStack(spacing: 12) {
                 HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(TeintesCharge.barre).frame(width: 7, height: 11); Text("Séance") }
@@ -358,12 +398,20 @@ struct VisuelJoursCharge: View {
         }
     }
 
+    private var indexChoisi: Int? { jours.firstIndex { $0.jour == choisi } }
+    private var jourChoisi: JourFrise? { indexChoisi.map { jours[$0] } }
+
+    private func choisir(x: CGFloat, largeur: CGFloat) {
+        guard !jours.isEmpty, largeur > 0 else { return }
+        let index = min(max(Int(x / (largeur / CGFloat(jours.count))), 0), jours.count - 1)
+        if jours[index].jour != choisi { choisir(jours[index].jour) }
+    }
+
     private func colonne(_ j: JourFrise) -> some View {
         let estChoisi = j.jour == choisi
         let hSeance = CGFloat(j.minutesSeances / maxMinutes) * (hauteur - 12)
         let hMarche = CGFloat(j.minutesMarche / maxMinutes) * (hauteur - 12) * 0.6
-        return Button { choisir(j.jour) } label: {
-            ZStack(alignment: .bottom) {
+        return ZStack(alignment: .bottom) {
                 Rectangle().fill(TeintesCharge.fond(j.nature))
                 if !j.changements.isEmpty {
                     TraitPointille()
@@ -386,12 +434,6 @@ struct VisuelJoursCharge: View {
             .overlay {
                 if estChoisi { Rectangle().strokeBorder(Color.accentColor, lineWidth: 2) }
             }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: estChoisi)
-        .accessibilityLabel(DetailJourCharge.resumeAccessible(j))
-        .accessibilityAddTraits(estChoisi ? .isSelected : [])
     }
 
     /// Nom de chaque période au-dessus de son début ; la période en cours
@@ -569,6 +611,9 @@ struct VisuelCalendrierCharge: View {
 struct DetailJourCharge: View {
     let jour: JourFrise
     let enCours: Bool
+    /// Jour précédent / suivant — `nil` en bout de frise.
+    var precedent: (() -> Void)? = nil
+    var suivant: (() -> Void)? = nil
 
     static func titre(_ d: Date) -> String {
         let texte = d.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).locale(FormatTransition.locale))
@@ -589,14 +634,19 @@ struct DetailJourCharge: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(Self.titre(jour.jour)).font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(enCours && jour.nature == .hausse ? "Hausse en cours" : enCours && jour.nature == .baisse ? "Baisse en cours" : FormatTransition.libelle(jour.nature))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(TeintesCharge.texte(jour.nature))
+            HStack(spacing: 4) {
+                fleche("chevron.left", "Jour précédent", action: precedent)
+                VStack(spacing: 1) {
+                    Text(Self.titre(jour.jour)).font(.subheadline.weight(.semibold))
+                    Text(enCours && jour.nature == .hausse ? "Hausse en cours" : enCours && jour.nature == .baisse ? "Baisse en cours" : FormatTransition.libelle(jour.nature))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(TeintesCharge.texte(jour.nature))
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                fleche("chevron.right", "Jour suivant", action: suivant)
             }
-            .padding(.bottom, 4)
+            .padding(.bottom, 2)
             ligne("Séance", Self.seances(jour))
             if jour.minutesMarche >= 1 { ligne("Marche soutenue", DureeActivite.texte(jour.minutesMarche)) }
             ligne("Resucrages", "\(jour.resucrages)")
@@ -606,10 +656,24 @@ struct DetailJourCharge: View {
                 ligne("Réglage modifié", FormatTransition.changement(c), accent: true)
             }
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.tertiarySystemFill).opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .combine)
+    }
+
+    private func fleche(_ symbole: String, _ libelle: String, action: (() -> Void)?) -> some View {
+        Button { action?() } label: {
+            Image(systemName: symbole)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(action == nil ? Color.secondary.opacity(0.4) : Color.accentColor)
+        .disabled(action == nil)
+        .accessibilityLabel(libelle)
     }
 
     private func ligne(_ titre: String, _ valeur: String, accent: Bool = false) -> some View {
