@@ -75,6 +75,19 @@ struct CalculTransitionsChargeTests {
         #expect(analyser(seances).enCours?.sens == .hausse)
     }
 
+    @Test func repriseApresUneBaisseGardeSaPremiereSeance() {
+        // Trois séances par semaine, puis une par semaine pendant 5 semaines
+        // (la baisse s'ouvre puis se referme), puis deux soirs de suite : la
+        // reprise date du premier des deux, même si la baisse s'est refermée
+        // entre-temps.
+        let seances = (44...120).filter { [0, 2, 4].contains($0 % 7) }.map(seance)
+            + [37, 30, 23, 16, 9].map(seance) + [seance(2), seance(1)]
+        let t = analyser(seances)
+        #expect(t.enCours?.sens == .hausse)
+        #expect(t.enCours?.debut == jour(2), "début \(String(describing: t.enCours?.debut)) · frise \(t.frise.map { "\($0.nature)@\($0.debut)" })")
+        #expect(t.enCours?.pendant.seances == 2)
+    }
+
     @Test func uneSeuleSeanceNOuvreRien() {
         let seances = reguliere(depuis: 120, jusqua: 8, pas: 7) + [seance(0)]
         #expect(analyser(seances).enCours == nil)

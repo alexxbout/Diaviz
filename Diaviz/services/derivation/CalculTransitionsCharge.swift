@@ -332,6 +332,15 @@ nonisolated enum CalculTransitionsCharge {
             let k = (i - joursRecentsBaisse + 1...i).last { actifs[$0] }.map { $0 + 1 } ?? (i - joursRecentsBaisse + 1)
             return min(i, max(k, plancher()))
         }
+        /// Une transition qui commence avant la fin de la précédente (fermée
+        /// la veille par le retour à ±25 %) la raccourcit : sans ça, la
+        /// première séance de la reprise restait dans l'ancienne période.
+        func raccourcirDerniere(jusqua debut: Int) {
+            guard var derniere = bornes.last, let fin = derniere.fin, debut < fin, debut > derniere.debut else { return }
+            derniere.fin = debut
+            bornes[bornes.count - 1] = derniere
+            derniereFermeture[derniere.sens] = debut
+        }
         func fermer(a fin: Int) {
             guard var derniere = bornes.last, derniere.fin == nil else { return }
             derniere.fin = fin
@@ -366,8 +375,10 @@ nonisolated enum CalculTransitionsCharge {
                     fermer(a: i + 1)
                 }
             } else if hausse, peutOuvrir(.hausse, i) {
+                raccourcirDerniere(jusqua: (i - joursRecentsHausse + 1...i).first { actifs[$0] } ?? i)
                 bornes.append((.hausse, debutHausse(i), nil))
             } else if baisse, peutOuvrir(.baisse, i) {
+                raccourcirDerniere(jusqua: (i - joursRecentsBaisse + 1...i).last { actifs[$0] }.map { $0 + 1 } ?? (i - joursRecentsBaisse + 1))
                 bornes.append((.baisse, debutBaisse(i), nil))
             }
         }
