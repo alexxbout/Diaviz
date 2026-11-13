@@ -6,19 +6,20 @@
 import Charts
 import SwiftUI
 
-/// Page d'analyse « Charge et glycémie » — épisode de charge en cours,
-/// chronologie de la charge (vs référence) face au score GRI sur
-/// `CalculCorrelationChargeTIR.nombreSemaines` semaines, état des réglages
-/// et épisodes passés comparables (C1). Co-occurrence affichée, jamais une
-/// cause affirmée.
+/// Page d'analyse « Charge et glycémie » — répond à « Ma charge change :
+/// mes réglages suivent-ils ? ». Situation actuelle (transition ou activité
+/// stable) avec sa frise et son tableau avant / maintenant, nuits et repas
+/// au jour le jour, dernière transition comparable, chronologie de la
+/// charge face au score GRI, aux resucrages et aux hypos, transitions
+/// précédentes. Co-occurrence affichée, jamais une cause affirmée.
 struct PageCorrelationChargeGlycemie: View {
 
     let synthese: SyntheseCorrelationChargeTIR
     /// Charge active (`CalculChargeActive`) — `nil` tant que le premier
     /// calcul n'a pas abouti (lecture Apple Santé en cours).
     var chargeActive: SyntheseChargeActive? = nil
-    /// Épisodes de charge (C1) — `nil` avant le premier calcul.
-    var episodes: SyntheseEpisodesCharge? = nil
+    /// Transitions et suivi des réglages — `nil` avant le premier calcul.
+    var suivi: SyntheseSuiviCharge? = nil
 
     private let teinteCharge = Color.orange
     private let teinteScore = Color.blue
@@ -33,30 +34,38 @@ struct PageCorrelationChargeGlycemie: View {
                 EnTeteAnalyse(
                     surtitre: "Sport",
                     titre: "Charge et glycémie",
-                    accroche: "Ce qui marchait pour vous les fois précédentes, à charge d'activité comparable.",
+                    accroche: "Vos réglages suivent-ils votre activité ?",
                     ambiance: .chargeActivite
                 )
-                TitreSectionEpisode(
-                    texte: "En ce moment",
-                    badge: CarteEpisodeEnCours.estNouveau(episodes?.enCours, precedent: episodes?.precedent) ? "Nouvel épisode" : nil
-                )
-                CarteEpisodeEnCours(episode: episodes?.enCours, precedent: episodes?.precedent, charge: chargeActive)
+                TitreSectionEpisode(texte: "En ce moment")
+                CarteEnCeMoment(suivi: suivi)
+                if let c = suivi?.transitions.comparaison {
+                    TableauComparaison(comparaison: c, enCours: suivi?.transitions.enCours)
+                }
+                if let suivi {
+                    TitreSectionEpisode(texte: "Au jour le jour")
+                    SousTitreSectionEpisode(texte: "Un point par nuit ou par repas depuis le \(FormatTransition.date(suivi.debutSuivi)).")
+                    SectionJourLeJour(suivi: suivi)
+                    if suivi.transitions.reference != nil || suivi.transitions.enCours != nil {
+                        TitreSectionEpisode(texte: SectionTransitionReference.titre(suivi.transitions))
+                        if let sous = SectionTransitionReference.sousTitre(suivi.transitions) {
+                            SousTitreSectionEpisode(texte: sous)
+                        }
+                        SectionTransitionReference(suivi: suivi)
+                    }
+                }
                 TitreSectionEpisode(texte: "Chronologie")
                 chronologie
-                if let episodes, !episodes.etatsActuels.isEmpty {
-                    TitreSectionEpisode(texte: "Vos réglages")
-                    SectionReglagesActuels(synthese: episodes)
-                }
-                if let episodes, episodes.enCours != nil {
-                    TitreSectionEpisode(texte: "Les fois précédentes")
-                    SectionFoisPrecedentes(synthese: episodes)
+                if let suivi {
+                    TitreSectionEpisode(texte: "Transitions précédentes")
+                    SectionTransitionsPrecedentes(suivi: suivi)
                 }
             }
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
         .pageAvecBandeau(titre: "Charge et glycémie")
-        .boutonCriteresEpisodes()
+        .boutonCriteresTransitions()
     }
 
     // MARK: - Chronologie
@@ -81,19 +90,30 @@ struct PageCorrelationChargeGlycemie: View {
                     legendeCharge
                     legendeScore
                     legendeReference
+                    legendeTransition
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 14) {
                         legendeCharge
                         legendeScore
                     }
-                    legendeReference
+                    HStack(spacing: 14) {
+                        legendeReference
+                        legendeTransition
+                    }
                 }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
 
             graphique
+
+            if suivi != nil {
+                Text("Resucrages par jour").font(.caption).foregroundStyle(.secondary)
+                bandeResucrages
+                Text("Hypos").font(.caption).foregroundStyle(.secondary)
+                bandeHypos
+            }
 
             aideLecture
         }
@@ -106,6 +126,16 @@ struct PageCorrelationChargeGlycemie: View {
     /// et score GRI rapporté sur la même hauteur, gradué à droite de 0 à 100.
     private var graphique: some View {
         Chart {
+            ForEach(bandesTransitions, id: \.debut) { b in
+                RectangleMark(
+                    xStart: .value("Début", b.debut),
+                    xEnd: .value("Fin", b.fin),
+                    yStart: .value("Bas", 0.0),
+                    yEnd: .value("Haut", maxCharge)
+                )
+                .foregroundStyle(Color.secondary.opacity(0.13))
+            }
+
             ForEach(synthese.semaines.filter { $0.indiceCharge != nil }) { point in
                 BarMark(
                     x: .value("Semaine", point.debutSemaine, unit: .weekOfYear),
@@ -138,6 +168,7 @@ struct PageCorrelationChargeGlycemie: View {
             }
         }
         .chartYScale(domain: 0...maxCharge)
+        .chartXScale(domain: domaineX)
         .chartXAxis {
             AxisMarks(values: .stride(by: .weekOfYear, count: 2)) { _ in
                 AxisGridLine()
@@ -155,6 +186,7 @@ struct PageCorrelationChargeGlycemie: View {
                         Text("\(Int((v / maxCharge * 100).rounded()))")
                             .font(.caption2)
                             .foregroundStyle(teinteScore)
+                            .frame(width: Self.largeurAxe, alignment: .leading)
                     }
                 }
             }
@@ -191,6 +223,111 @@ struct PageCorrelationChargeGlycemie: View {
             }
         }
         .frame(height: 220)
+    }
+
+    // MARK: Transitions, resucrages, hypos
+
+    /// Largeur réservée aux libellés de l'axe de droite, la même sur les trois
+    /// graphiques : leurs zones de tracé restent alignées semaine par semaine.
+    private static let largeurAxe: CGFloat = 26
+
+    /// Du début de la première semaine à la fin de la dernière.
+    private var domaineX: ClosedRange<Date> {
+        let debut = synthese.semaines.first?.debutSemaine ?? Date()
+        let derniere = synthese.semaines.last?.debutSemaine ?? debut
+        return debut...(Calendar.current.date(byAdding: .day, value: 7, to: derniere) ?? derniere)
+    }
+
+    /// Transitions qui touchent la chronologie, bornées à son domaine.
+    private var bandesTransitions: [(debut: Date, fin: Date)] {
+        guard let suivi else { return [] }
+        let domaine = domaineX
+        return suivi.transitions.toutes.compactMap { t in
+            let debut = max(t.debut, domaine.lowerBound)
+            let fin = min(t.fin ?? Date(), domaine.upperBound)
+            return fin > debut ? (debut, fin) : nil
+        }
+    }
+
+    private var maxResucrages: Double {
+        max(synthese.semaines.compactMap { suivi?.bandes[$0.debutSemaine]?.resucragesParJour }.max() ?? 0, 2)
+    }
+
+    private var bandeResucrages: some View {
+        Chart {
+            ForEach(synthese.semaines) { point in
+                if let bande = suivi?.bandes[point.debutSemaine], bande.resucragesParJour > 0 {
+                    BarMark(
+                        x: .value("Semaine", point.debutSemaine, unit: .weekOfYear),
+                        y: .value("Resucrages par jour", bande.resucragesParJour)
+                    )
+                    .foregroundStyle(Color.pink.opacity(estAttenuee(point.debutSemaine) ? 0.2 : 0.55))
+                    .cornerRadius(2)
+                }
+            }
+        }
+        .chartXScale(domain: domaineX)
+        .chartYScale(domain: 0...maxResucrages)
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [0, maxResucrages]) { value in
+                AxisGridLine()
+                AxisValueLabel {
+                    if let v = value.as(Double.self) {
+                        Text(FormatTransition.nombre(v))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(width: Self.largeurAxe, alignment: .leading)
+                    }
+                }
+            }
+        }
+        .frame(height: 48)
+        .accessibilityLabel("Resucrages par jour, semaine par semaine")
+    }
+
+    private struct PointHypo: Identifiable {
+        let semaine: Date
+        let rang: Int
+        var id: String { "\(semaine.timeIntervalSince1970)|\(rang)" }
+    }
+
+    private var pointsHypos: [PointHypo] {
+        synthese.semaines.flatMap { point in
+            (0..<(suivi?.bandes[point.debutSemaine]?.hypos ?? 0)).map { PointHypo(semaine: point.debutSemaine, rang: $0) }
+        }
+    }
+
+    private var bandeHypos: some View {
+        let maximum = max(Double(pointsHypos.map(\.rang).max() ?? 0) + 1, 4)
+        return Chart(pointsHypos) { p in
+            PointMark(
+                x: .value("Semaine", p.semaine, unit: .weekOfYear),
+                y: .value("Hypo", Double(p.rang) + 0.5)
+            )
+            .symbolSize(28)
+            .foregroundStyle(Color.red.opacity(estAttenuee(p.semaine) ? 0.25 : 1))
+        }
+        .chartXScale(domain: domaineX)
+        .chartYScale(domain: 0...maximum)
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [0.0]) { _ in
+                AxisValueLabel {
+                    Color.clear.frame(width: Self.largeurAxe, height: 1)
+                }
+            }
+        }
+        .frame(height: max(maximum * 9, 36))
+        .accessibilityLabel("Hypos par semaine : \(synthese.semaines.map { "\(suivi?.bandes[$0.debutSemaine]?.hypos ?? 0)" }.joined(separator: ", "))")
+    }
+
+    private var legendeTransition: some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.2)).frame(width: 12, height: 8)
+            Text("Transition")
+        }
+        .fixedSize()
     }
 
     private var legendeCharge: some View {
@@ -243,6 +380,8 @@ struct PageCorrelationChargeGlycemie: View {
             ligneAide("Référence : votre moyenne des 4 semaines précédentes, hors semaine juste avant. Chaque semaine a donc la sienne : glissez le doigt sur le graphique pour la voir.")
             ligneAide("Pas de barre : moins de 5 semaines d'historique avant cette semaine, pas encore de comparaison possible.")
             ligneAide("Courbe bleue : score GRI moyen de la semaine, sur 100, échelle de droite.")
+            ligneAide("Bande grise : une transition (hausse ou baisse d'activité).")
+            ligneAide("Dessous : resucrages par jour en moyenne sur la semaine, et un point par hypo.")
             if let chargeActive {
                 ligneAide(TextesChargeActive.sources(chargeActive))
                 ligneAide(TextesChargeActive.fcMax(chargeActive.fcMax))

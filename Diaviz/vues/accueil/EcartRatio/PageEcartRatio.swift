@@ -29,7 +29,19 @@ struct PageEcartRatio: View {
 
     /// Raisons désactivées par l'utilisateur — jamais mémorisé : la page
     /// se rouvre toujours en mode strict.
+    /// Ratios sport, un par type de séance (onglet « Sport ») — calculés par
+    /// la page « Charge et glycémie », avec la même règle d'éligibilité.
+    var ratiosSport: [SuiviRatioSport] = []
+    var fenetreSportHeures: Double = 3
+
     @State private var raisonsIgnorees: Set<RaisonExclusionFenetre> = []
+    /// Onglet « Sport » choisi dans les pastilles.
+    @State private var sportChoisi = false
+
+    /// Sans aucun moment analysable, l'onglet Sport est le seul contenu.
+    private var afficheSport: Bool {
+        !ratiosSport.isEmpty && (sportChoisi || (sections.isEmpty && sectionsCompletes.isEmpty))
+    }
     @State private var resultatAvance: (sections: [ObservationRatioSection], repartitions: [SectionRepas?: RepartitionRepasMoment])?
 
     /// Vue « Tout » : repas d'avant le dernier changement de ratio inclus.
@@ -87,7 +99,7 @@ struct PageEcartRatio: View {
 
     var body: some View {
         Group {
-            if !sections.isEmpty || !sectionsCompletes.isEmpty {
+            if !sections.isEmpty || !sectionsCompletes.isEmpty || !ratiosSport.isEmpty {
                 contenu(section)
             } else {
                 ContentUnavailableView(
@@ -120,8 +132,11 @@ struct PageEcartRatio: View {
                     accroche: "Vos repas classés selon la dose injectée face à celle de votre ratio, avec le taux de bons résultats de chaque groupe.",
                     ambiance: .ratio
                 )
-                if moments.count > 1 { titreSection("Moment de la journée") }
+                if moments.count > 1 || !ratiosSport.isEmpty { titreSection("Moment de la journée") }
                 pastillesMoments
+                if afficheSport {
+                    SectionSuiviRatiosSport(suivis: ratiosSport, fenetreHeures: fenetreSportHeures)
+                } else {
                 selecteurPeriode(section)
                 bandeauModeAvance(section)
 
@@ -195,6 +210,7 @@ struct PageEcartRatio: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
@@ -394,12 +410,12 @@ struct PageEcartRatio: View {
     /// laisser respirer le texte. Icônes et teintes de la carte d'accueil.
     @ViewBuilder
     private var pastillesMoments: some View {
-        if moments.count > 1 {
+        if moments.count > 1 || !ratiosSport.isEmpty {
             ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(moments, id: \.self) { g in
-                        let actif = g == section.groupe
+                        let actif = g == section.groupe && !afficheSport
                         let vide = !sectionsActives.contains { $0.groupe == g }
                         let style = Self.styleMoment(g)
                         Button {
@@ -409,6 +425,7 @@ struct PageEcartRatio: View {
                             withTransaction(t) {
                                 groupeChoisi = .some(g)
                                 ratioChoisi = nil
+                                sportChoisi = false
                             }
                         } label: {
                             HStack(spacing: 6) {
@@ -424,6 +441,25 @@ struct PageEcartRatio: View {
                         }
                         .buttonStyle(.plain)
                         .id(g)
+                    }
+                    if !ratiosSport.isEmpty {
+                        Button {
+                            var t = Transaction(); t.disablesAnimations = true
+                            withTransaction(t) { sportChoisi = true }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "figure.run")
+                                    .foregroundStyle(afficheSport ? Color.white : Color.green)
+                                Text("Sport")
+                                    .foregroundStyle(afficheSport ? Color.white : Color.primary)
+                            }
+                            .font(.subheadline.weight(afficheSport ? .bold : .medium))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+                            .background(afficheSport ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .id("sport")
                     }
                 }
             }

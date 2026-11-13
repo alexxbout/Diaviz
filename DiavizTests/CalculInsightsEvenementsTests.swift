@@ -227,34 +227,35 @@ struct CalculInsightsEvenementsTests {
         ).isEmpty)
     }
 
-    // MARK: Épisode de charge
+    // MARK: Transition de charge
 
-    private func episode(jours: Int, debut: Date, niveau: NiveauChargeActive? = .haute) -> EpisodeCharge {
-        EpisodeCharge(
-            debut: debut, dernierJour: debut, enCours: true, niveau: niveau,
-            faits: FaitsEpisode(jours: jours, seancesParSemaine: 3, minutesSeancesParSemaine: 120, minutesMarcheParSemaine: 60),
-            chargeMoyenne: 1, reglages: [],
-            resultats: ResultatsEpisode(tempsDansLaCible: nil, scoreMoyen: nil, resucragesParJour: nil, couvertureCGM: nil)
+    private func transition(debut: Date, sens: SensTransition = .hausse, terminee: Bool = false) -> SyntheseTransitions {
+        let vide = FaitsPeriode(debut: debut, fin: debut, jours: 0, seances: 0, minutesSeances: 0, minutesMarche: 0,
+                                chargeMoyenne: 0, resucrages: 0, hypos: 0)
+        let t = TransitionCharge(
+            sens: sens, debut: debut, fin: terminee ? debut.addingTimeInterval(86_400 * 8) : nil,
+            avant: vide, pendant: vide, changements: [], semaines: [], faits: [], reglagesFin: [:]
+        )
+        return SyntheseTransitions(
+            enCours: terminee ? nil : t, depuis: debut, comparaison: nil, passees: terminee ? [t] : [],
+            frise: [], debutFrise: debut, joursSeancesFrise: [], changementsFrise: []
         )
     }
 
-    private func synthese(enCours: EpisodeCharge?, precedent: EpisodeCharge?) -> SyntheseEpisodesCharge {
-        SyntheseEpisodesCharge(enCours: enCours, precedent: precedent, comparables: [], autres: [], etatsActuels: [])
+    @Test("Transition de charge : carte pendant ses 7 premiers jours")
+    func transitionNouvelle() {
+        let debut = Calendar.current.startOfDay(for: t0)
+        let jour7 = Calendar.current.date(byAdding: .day, value: 6, to: debut) ?? debut
+        let jour8 = Calendar.current.date(byAdding: .day, value: 7, to: debut) ?? debut
+        #expect(CalculInsightsEvenements.transitionCharge(transition(debut: debut), maintenant: jour7)?.message == "Reprise d'activité · 7 jours")
+        #expect(CalculInsightsEvenements.transitionCharge(transition(debut: debut), maintenant: jour8) == nil)
     }
 
-    @Test("Épisode de charge : carte pendant 7 jours, après un épisode précédent")
-    func episodeNouveau() {
-        let avant = episode(jours: 10, debut: apres(-500, de: t0), niveau: .normale)
-        #expect(CalculInsightsEvenements.episodeCharge(synthese(enCours: episode(jours: 7, debut: t0), precedent: avant)) != nil)
-        #expect(CalculInsightsEvenements.episodeCharge(synthese(enCours: episode(jours: 8, debut: t0), precedent: avant)) == nil)
-    }
-
-    @Test("Épisode de charge : pas de carte pour le tout premier épisode, ni sans référence")
-    func episodePremierOuSansReference() {
-        let avant = episode(jours: 10, debut: apres(-500, de: t0))
-        #expect(CalculInsightsEvenements.episodeCharge(synthese(enCours: episode(jours: 3, debut: t0), precedent: nil)) == nil)
-        #expect(CalculInsightsEvenements.episodeCharge(synthese(enCours: episode(jours: 3, debut: t0, niveau: nil), precedent: avant)) == nil)
-        #expect(CalculInsightsEvenements.episodeCharge(nil) == nil)
+    @Test("Transition de charge : pas de carte sans transition en cours")
+    func transitionAbsente() {
+        let debut = Calendar.current.startOfDay(for: t0)
+        #expect(CalculInsightsEvenements.transitionCharge(transition(debut: debut, terminee: true), maintenant: debut) == nil)
+        #expect(CalculInsightsEvenements.transitionCharge(nil) == nil)
     }
 
     // MARK: Ordre

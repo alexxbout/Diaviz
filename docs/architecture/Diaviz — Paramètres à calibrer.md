@@ -89,6 +89,28 @@ Recadrage du 2026-09-27 : la « période » à vecteur de réglages constant est
 
 ---
 
+## Transitions de charge (refonte du 2026-11-13)
+
+Voir [C1 — Frise des périodes](../analyses/C1%20—%20Frise%20des%20périodes.md) § 0. Constantes dans `CalculTransitionsCharge`.
+
+| Paramètre | Valeur | Statut | Comment le recalibrer |
+| ----- | ----- | ----- | ----- |
+| Fenêtre récente d'une hausse | 4 jours | 🟢 Implémenté | La reprise est-elle vue le jour où l'utilisateur la vit ? |
+| Fenêtre récente d'une baisse | 7 jours | 🟢 Implémenté | Des week-ends sans sport ouvrent-ils des baisses ? |
+| Période d'avant | 21 jours (minimum 7) | 🟢 Implémenté | Trop court : une semaine creuse devient la référence |
+| Seuils d'entrée | +40 % / −40 % | 🟢 Implémenté | Compter les transitions jugées fausses a posteriori |
+| Jours actifs minimum d'une hausse | 2 sur 4 | 🟢 Implémenté | Une seule grosse séance ne doit pas suffire |
+| Jours actifs perdus d'une baisse | 2 par semaine | 🟢 Implémenté | Sauter une séance hebdomadaire n'est pas une baisse |
+| Fin | ≥ 7 jours, 7 derniers jours à ±25 % des 3 semaines d'avant | 🟢 Implémenté | Les transitions durent-elles le temps réel d'ajustement ? |
+| Délai de réouverture | 7 jours | 🟢 Implémenté | Allers-retours hausse / fin / hausse ? |
+| Jour actif | séance, ou ≥ 10 min de marche soutenue | 🟢 Implémenté | — |
+| Hausse comparable | ≥ 70 % de la charge de la transition en cours (baisse : ≤ 130 %) | 🟢 Implémenté | Retrouve-t-on la bonne reprise ? |
+| Frise | 31 jours | 🟢 Implémenté | Lisibilité sur iPhone |
+| Points affichés par ligne | 7 | 🟢 Implémenté | — |
+| Carte d'accueil d'une transition | 7 premiers jours | 🟢 Implémenté | Ressenti de l'utilisateur |
+
+---
+
 ## Analyses existantes
 
 Valeurs relevées dans la documentation et dans les messages de commit — **non revérifiées ligne à ligne dans le code** à la date de ce document.
@@ -120,3 +142,4 @@ Valeurs relevées dans la documentation et dans les messages de commit — **non
 | 2026-09-26 | Préfiltre des bouts de marche | heures ≥ 500 pas → blocs de 10 min (paire ≥ 1 000 pas) | Performance ; au passage, 68 bouts trouvés contre 0 : les indices de charge passés changent |
 | 2026-09-26 | Charge active — FC max de l'intensité | 190 fixe → FC max observée (pic soutenu, 12 mois ; repli 190 sous 10 séances) | 190 n'était pas la FC max de l'utilisateur. **Réécrit le poids de toutes les séances passées avec FC**, donc les indices et niveaux de charge historiques (B2/B3, badges, chronologie). Même valeur pour le pré-remplissage à l'import |
 | 2026-10-09 | Exclusions de fenêtre R1 (autre repas, IOB ≥ 0,5 u, correction y compris au repas, resucrage, sport) | — → valeurs initiales | Courbe d'un repas polluée par ses voisins. **Retire du mining et de « Repas à revoir » des repas déjà comptés** : verdicts de ratio et cartes peuvent changer ou repasser en « pas assez de recul » |
+| 2026-11-13 | Page « Charge et glycémie » : épisodes par niveau de charge | → transitions détectées sur l'activité seule (4 j / 3 sem., ±40 %, sans jours d'affilée) | Reprise de 3 séances en 4 jours non détectée par l'hystérésis à 3 jours consécutifs ; chiffres de périodes différentes sur la même carte. Le niveau de charge des badges (B1, repas, B2/B3) n'est pas modifié |

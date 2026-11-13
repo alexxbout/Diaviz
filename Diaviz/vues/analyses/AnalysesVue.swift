@@ -99,7 +99,7 @@ struct AnalysesVue: View {
                     CarteAnalyseChargeGlycemie(
                         synthese: correlationService.synthese,
                         chargeActive: ChargeActiveService.shared.synthese,
-                        episodes: correlationService.episodes,
+                        suivi: correlationService.suivi,
                         chargement: correlationService.enCalcul
                     )
                 }
@@ -173,12 +173,12 @@ private struct CarteAnalyseChargeGlycemie: View {
     /// page) sur l'apparition de l'onglet Analyses.
     let synthese: SyntheseCorrelationChargeTIR?
     var chargeActive: SyntheseChargeActive? = nil
-    var episodes: SyntheseEpisodesCharge? = nil
+    var suivi: SyntheseSuiviCharge? = nil
     var chargement: Bool = false
 
     var body: some View {
         NavigationLink {
-            PageCorrelationChargeGlycemie(synthese: synthese ?? .vide, chargeActive: chargeActive, episodes: episodes)
+            PageCorrelationChargeGlycemie(synthese: synthese ?? .vide, chargeActive: chargeActive, suivi: suivi)
         } label: {
             contenu
         }
@@ -249,13 +249,13 @@ private struct CarteAnalyseChargeGlycemie: View {
         }
     }
 
-    /// Niveau de charge active actuel — le même que partout ailleurs.
+    /// Situation actuelle : transition en cours ou activité stable — la même
+    /// phrase que la carte « En ce moment » de la page.
     private var ligneGlance: String {
-        switch chargeActive?.etat {
-        case let .disponible(_, niveau, _)?: return niveau.libelle
-        case .aucuneActiviteDeReference?:    return "Aucune activité de référence"
-        case .pasAssezDeRecul?, nil:         return "Pas encore de recul"
-        }
+        guard let t = suivi?.transitions else { return "Pas encore de recul" }
+        let titre = CarteEnCeMoment.titre(t)
+        guard let depuis = t.depuis, t.comparaison != nil else { return titre }
+        return "\(titre) depuis le \(FormatTransition.date(depuis))"
     }
 }
 

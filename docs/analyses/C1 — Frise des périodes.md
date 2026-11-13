@@ -2,9 +2,67 @@
 
 >   Retrouver ce qui était en place, et ce qui remplissait les critères de l'utilisateur, les fois précédentes où sa charge d'activité était comparable. **Descriptif strict** : aucune suggestion de dose, aucun classement « meilleur réglage ». Diaviz n'est pas un dispositif médical.
 
-**Statut** : 🟢 V1 livrée le 2026-10-18 (branche `feature/c1-episodes`), maquette validée le même jour, recadré le 2026-09-27 — enregistreur livré le 2026-09-23 (§ 2) · **Dépend de** : [Charge active (sport)](../architecture/Diaviz%20—%20Charge%20active%20(sport).md), [B1](B1%20—%20Détection%20basale.md), [R1](R1%20—%20Réponse%20glycémique%20post-repas.md)
+**Statut** : 🟢 Refonte « transitions » livrée le 2026-11-13 (§ 0, branche `feature/charge-transitions`) · V1 livrée le 2026-10-18 (branche `feature/c1-episodes`), maquette validée le même jour, recadré le 2026-09-27 — enregistreur livré le 2026-09-23 (§ 2) · **Dépend de** : [Charge active (sport)](../architecture/Diaviz%20—%20Charge%20active%20(sport).md), [B1](B1%20—%20Détection%20basale.md), [R1](R1%20—%20Réponse%20glycémique%20post-repas.md)
 
 > Le nom du fichier est conservé pour ne pas casser les liens. La « période » définie par un vecteur de réglages constant a été **abandonnée** (voir § 3) : le découpage se fait désormais par **épisode de charge**.
+
+---
+
+## 0. Refonte du 2026-11-13 — transitions de charge
+
+> **Cette section prime sur le reste du document.** Les § 5 à 9 bis décrivent la V1 (épisodes par niveau de charge, états « concluant / pas assez de recul »), retirée de l'écran le 2026-11-13. Ils restent pour l'historique des décisions ; le calcul `CalculEpisodesCharge` et ses tests sont conservés mais plus affichés.
+
+### Pourquoi
+
+Retour d'usage après quelques semaines (2026-11-13) : la page n'a servi à aucune décision.
+
+- **Incohérence** : « Moins d'activité que d'habitude » au-dessus de « +287 % vs référence ». Les deux chiffres étaient justes mais ne parlaient pas de la même période (le niveau de l'épisode, l'indice du jour, la moyenne de l'épisode).
+- **Reprise non détectée** : 3 séances en 4 jours, l'app restait en « charge basse ». Cause : 3 jours **d'affilée** exigés, un jour de repos remet le compteur à zéro, et une séance perd la moitié de son poids en 24 h. L'utilisateur avait déjà baissé sa lente.
+- **Opacité** : critères si stricts que tout restait « pas assez de recul » ; les épisodes ne se voyaient pas.
+- **Le besoin réel est la transition** : c'est le passage d'une charge à l'autre qui est critique (coucher : ratio du soir et lente ; puis ratios de la journée), avec d'abord les hypos à éviter, ensuite le temps en hyper.
+
+Question de l'écran, validée : **« Ma charge d'activité change : mes réglages suivent-ils ? »**
+
+### Détection d'une transition — l'activité seule
+
+`CalculTransitionsCharge` (pur, testé dans `CalculTransitionsChargeTests`). Rejeu jour par jour sur l'horizon de 90 jours, à partir de la moyenne journalière du stock de charge active (même stock que la charge active, demi-vie 24 h).
+
+| Règle | Valeur |
+| ----- | ----- |
+| Hausse | charge moyenne des **4** derniers jours ≥ **+40 %** de celle des **3 semaines** d'avant, et au moins **2 jours actifs** dans ces 4 jours |
+| Baisse | charge des **7** derniers jours ≤ **−40 %** des 3 semaines d'avant, et au moins **2 jours actifs par semaine en moins** (sauter la séance d'une semaine à une séance n'est pas une baisse) |
+| Fin | après **7 jours** au moins, quand les 7 derniers jours reviennent à **±25 %** des 3 semaines d'avant (la nouvelle activité est devenue l'habitude, ou l'activité est revenue à l'ancienne) |
+| Réouverture | pas de nouvelle transition de même sens dans les 7 jours qui suivent une fin |
+| Jour actif | au moins une séance, ou 10 min de marche soutenue |
+| Période d'avant minimale | 7 jours (début d'historique : comparaison signalée « sur N jours seulement ») |
+
+- **Pas de « jours d'affilée »** : un jour de repos ne remet rien à zéro.
+- **Les réglages n'ouvrent jamais une transition** : l'utilisateur les change tout le temps, activité ou pas. Ils sont montrés sur la frise ; la lente et les ratios sport sont marqués (ce sont eux qui pèsent le plus).
+- **La glycémie n'ouvre jamais une transition** : resucrages et hypos sont montrés comme conséquences. (Clore ou ouvrir sur les résultats serait circulaire, § 10.)
+- Le niveau de charge (basse / référence / haute) reste le vocabulaire des badges ailleurs (repas, nuit B1, B2/B3). La page ne l'affiche plus.
+
+### La page
+
+| Section | Contenu |
+| ----- | ----- |
+| **En ce moment** | « Reprise d'activité » / « Baisse d'activité » / « Activité stable », « Depuis le … · Ne jour ». Grand chiffre : écart de charge des 4 derniers jours face à la période d'avant **datée** (7 jours face aux 4 semaines d'avant hors transition). **Frise des 31 derniers jours** : périodes en couleur, un point par jour de séance, un losange par changement de lente ou de ratio sport (le dernier libellé), aujourd'hui. |
+| Tableau | Deux colonnes datées, couleurs de la frise en en-tête : séances, lente, resucrages par jour, hypos. Plus de « avant » flou. |
+| **Au jour le jour** | Depuis le début de la transition (7 derniers jours sinon). Au coucher (lente, ratio du soir), Journée (ratios), Après le sport (un ratio par type). Un point par nuit ou par repas, dès le premier jour : vert en cible, jaune pic ou dérive, rouge hypo, pointillé bleu nouvelle dose, pointillé gris écarté. Une phrase factuelle (« 1re nuit à 14 U sans hypo », « 3 repas : 1 hypo »). Aucun verdict sur le réglage. |
+| **La dernière hausse comparable** | La dernière transition de même sens montée à au moins 70 % de la charge de celle en cours (baisse : au plus 130 %). Ce qui avait changé (« 16 → 14 U, au 3e jour »), dernier changement au Ne jour, hypos semaine par semaine. Sans transition en cours : « La dernière transition ». |
+| **Chronologie** | Graphique inchangé + bandes grises des transitions + deux bandes alignées : resucrages par jour (moyenne de la semaine) et un point par hypo. |
+| **Transitions précédentes** | Une ligne par transition terminée. |
+
+Écrans derrière un toucher : **Lente** (dose actuelle, évolution sur les 3 dernières nuits — hypos, écart coucher → réveil, plus bas —, nuits depuis le début, doses à la dernière hausse comparable et pendant la période d'avant) ; **une transition** (séances avant → pendant, jours jusqu'au dernier changement, jour par jour, semaine par semaine, réglages à la fin).
+
+**Ratios sport** : onglet « Sport » dans « Écart de ratio » (Analyse des ratios) — un ratio par type de séance, repas jugés à la valeur actuelle, valeurs déjà utilisées. Même règle d'éligibilité que R1.
+
+### Définitions
+
+- **Hypo** : épisode sous le seuil du profil d'au moins 15 min, ou sous 54 mg/dL (règle B1), daté de son point le plus bas.
+- **Repas** : verdict R1 `bon` → en cible ; `moyen` → pic ; `mauvais` → hypo ou pic selon la cause ; écarté par `CalculEligibiliteRepas` ou sans verdict → écarté.
+- **Nuit** : hypo non expliquée par l'insuline rapide → hypo ; nuit d'observation B1 → nouvelle dose ; zone 3 stable → en cible ; tendance → dérive ; sinon écartée.
+
+Maquettes validées le 2026-11-13 (canevas Artifact « Charge et glycémie — transitions »).
 
 ---
 

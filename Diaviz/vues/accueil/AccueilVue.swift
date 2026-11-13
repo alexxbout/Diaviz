@@ -170,7 +170,7 @@ struct AccueilVue: View {
         cartes += CalculInsightsEvenements.donneesRatio(
             analyseRatioService.apercusChangementRatio, maintenant: maintenant
         )
-        cartes += [CalculInsightsEvenements.episodeCharge(correlationChargeService.episodes)].compactMap { $0 }
+        cartes += [CalculInsightsEvenements.transitionCharge(correlationChargeService.suivi?.transitions)].compactMap { $0 }
         return cartes
     }
 
@@ -604,10 +604,10 @@ struct AccueilVue: View {
                 repasARevoir = calculerRepasARevoir()
             }
             .task {
-                // Épisodes de charge pour la pile d'insights : calculés une
+                // Transitions de charge pour la pile d'insights : calculés une
                 // seule fois ici, l'onglet Analyses les rafraîchit ensuite.
                 await ChargeActiveService.shared.recalculerSiNecessaire(contexte: modelContext)
-                if correlationChargeService.episodes == nil {
+                if correlationChargeService.suivi == nil {
                     await correlationChargeService.recalculer(contexte: modelContext)
                 }
             }
@@ -631,7 +631,7 @@ struct AccueilVue: View {
                 PageCorrelationChargeGlycemie(
                     synthese: correlationChargeService.synthese ?? .vide,
                     chargeActive: chargeActive.synthese,
-                    episodes: correlationChargeService.episodes
+                    suivi: correlationChargeService.suivi
                 )
             }
             .sheet(isPresented: $afficherImportSport) {
@@ -700,7 +700,9 @@ struct AccueilVue: View {
                     repartitions: analyseRatioService.repartitions,
                     sectionsCompletes: analyseRatioService.analyseComplete.sections.filter { !$0.entrees.isEmpty },
                     repartitionsCompletes: analyseRatioService.repartitionsCompletes,
-                    analyserAvance: { analyseRatioService.analyser(raisonsIgnorees: $0, toutHistorique: $1) }
+                    analyserAvance: { analyseRatioService.analyser(raisonsIgnorees: $0, toutHistorique: $1) },
+                    ratiosSport: correlationChargeService.suivi?.ratiosSport ?? [],
+                    fenetreSportHeures: ProfilService.shared.profil.ratiosSportEffectifs.fenetreEffetHeures
                 )
             }
             .sheet(isPresented: $sheetLenteOuverte) {

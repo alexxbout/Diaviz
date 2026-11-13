@@ -208,23 +208,27 @@ nonisolated enum CalculInsightsEvenements {
         }
     }
 
-    // MARK: Épisode de charge
+    // MARK: Transition de charge
 
-    static func episodeCharge(_ synthese: SyntheseEpisodesCharge?) -> Insight? {
-        guard let episode = synthese?.enCours,
-              CalculEpisodesCharge.estNouvelEpisode(episode, precedent: synthese?.precedent),
-              let niveau = episode.niveau else { return nil }
-        let jours = episode.faits.jours
+    /// Durée d'affichage de la carte d'une transition qui commence.
+    static let joursCarteTransition = 7
+
+    static func transitionCharge(_ synthese: SyntheseTransitions?, maintenant: Date = Date()) -> Insight? {
+        guard let t = synthese?.enCours else { return nil }
+        let cal = Calendar.current
+        let jours = (cal.dateComponents([.day], from: t.debut, to: cal.startOfDay(for: maintenant)).day ?? 0) + 1
+        guard jours <= joursCarteTransition else { return nil }
+        let titre = t.sens == .hausse ? "Reprise d'activité" : "Baisse d'activité"
         return Insight(
-            id: idDeterministe("episode|\(Int(episode.debut.timeIntervalSince1970))"),
+            id: idDeterministe("transition|\(Int(t.debut.timeIntervalSince1970))"),
             categorie: .informatif,
             titre: "Charge",
-            message: "Nouvel épisode · \(niveau.libelleEpisode) · \(jours) jour\(jours > 1 ? "s" : "")",
-            microVisuel: .grandeIcone(systemName: "flame.fill"),
+            message: "\(titre) · \(jours) jour\(jours > 1 ? "s" : "")",
+            microVisuel: .grandeIcone(systemName: t.sens == .hausse ? "arrow.up.right" : "arrow.down.right"),
             lienAnalyse: nil,
-            date: episode.debut,
+            date: t.debut,
             icone: "flame.fill",
-            libelleLien: "Voir l'épisode →",
+            libelleLien: "Voir la page →",
             destination: .chargeEtGlycemie
         )
     }
@@ -262,13 +266,3 @@ nonisolated enum CalculInsightsEvenements {
     }
 }
 
-nonisolated private extension NiveauChargeActive {
-    /// Niveau en un mot, pour la ligne unique d'une carte.
-    var libelleEpisode: String {
-        switch self {
-        case .basse:   "basse"
-        case .normale: "référence"
-        case .haute:   "haute"
-        }
-    }
-}
