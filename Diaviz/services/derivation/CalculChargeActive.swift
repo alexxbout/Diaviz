@@ -58,25 +58,39 @@ nonisolated struct ContributionCharge: Sendable, Equatable {
 /// Niveau de charge active — **seul** vocabulaire « charge basse / normale /
 /// haute » de l'app. Accueil exclu : il affiche des faits (minutes), pas un
 /// niveau.
+///
+/// Depuis le 2026-11-13, le niveau **affiché** (badges repas, nuit B1,
+/// soirs B2/B3, recherche du coucher) vient des transitions de charge
+/// (`CalculTransitionsCharge`) : haute = hausse d'activité en cours, basse
+/// = baisse en cours, normale = activité stable. La même lecture que la page
+/// « Charge et glycémie ». L'hystérésis historique (`JourChargeActive.niveau`)
+/// ne sert plus qu'aux épisodes C1, plus affichés.
 nonisolated enum NiveauChargeActive: String, Sendable, Equatable, CaseIterable {
     case basse, normale, haute
 
     var libelle: String {
         switch self {
-        case .basse:   "Charge active basse"
-        case .normale: "Charge active dans la référence"
-        case .haute:   "Charge active haute"
+        case .basse:   "Activité en baisse"
+        case .normale: "Activité stable"
+        case .haute:   "Activité en hausse"
         }
     }
 
-    /// « basse » / « dans la référence » / « haute » — pour les pastilles.
+    /// « en baisse » / « stable » / « en hausse » — pour les pastilles.
     var libelleCourt: String {
         switch self {
-        case .basse:   "basse"
-        case .normale: "dans la référence"
-        case .haute:   "haute"
+        case .basse:   "en baisse"
+        case .normale: "stable"
+        case .haute:   "en hausse"
         }
     }
+}
+
+/// État d'un jour vu par les transitions de charge.
+nonisolated struct EtatTransitionJour: Sendable, Equatable {
+    let niveau: NiveauChargeActive
+    /// Début de la transition (ou de l'activité stable) en cours ce jour-là.
+    let depuis: Date
 }
 
 nonisolated enum EtatChargeActive: Sendable, Equatable {
@@ -149,6 +163,9 @@ nonisolated struct ContexteChargeActive: Sendable {
     /// Chronologique, `CalculChargeActive.horizonJours` jours jusqu'à aujourd'hui.
     let jours: [JourChargeActive]
     let calendrier: Calendar
+    /// État de chaque jour selon les transitions (par début de jour) — source
+    /// des niveaux affichés. Vide sur un contexte d'un seul jour.
+    var etatsTransition: [Date: EtatTransitionJour] = [:]
 
     static let vide = ContexteChargeActive(
         contributions: [], debutHistorique: nil, marcheIncluse: false, fcMax: .theorique,
@@ -172,12 +189,14 @@ nonisolated struct ContexteChargeActive: Sendable {
     }
 
     func niveau(le date: Date) -> NiveauChargeActive? {
-        jour(contenant: date)?.niveau
+        guard !etatsTransition.isEmpty else { return jour(contenant: date)?.niveau }
+        return etatsTransition[calendrier.startOfDay(for: date)]?.niveau
     }
 
     /// Niveau par début de jour — entrée des calculateurs purs B2/B3.
     var niveauxParJour: [Date: NiveauChargeActive] {
-        Dictionary(jours.compactMap { j in j.niveau.map { (j.jour, $0) } }, uniquingKeysWith: { a, _ in a })
+        guard etatsTransition.isEmpty else { return etatsTransition.mapValues(\.niveau) }
+        return Dictionary(jours.compactMap { j in j.niveau.map { (j.jour, $0) } }, uniquingKeysWith: { a, _ in a })
     }
 
     /// Lecture à un instant : indice et niveau du jour qui le contient (jour
@@ -196,11 +215,22 @@ nonisolated struct ContexteChargeActive: Sendable {
             contributions: contributions, seances: [], bouts: [], debutHistorique: debutHistorique,
             jusqua: instant, horizonJours: 1, calendrier: calendrier
         ).last
+        let indice = jourLu?.indice
+            ?? CalculChargeActive.chargeActive(a: instant, contributions: contributions) / normale
+        if !etatsTransition.isEmpty {
+            guard let etat = etatsTransition[calendrier.startOfDay(for: instant)] else {
+                return SyntheseChargeActive(etat: .pasAssezDeRecul, marcheIncluse: marcheIncluse, fcMax: fcMax)
+            }
+            let jours = (calendrier.dateComponents([.day], from: etat.depuis, to: calendrier.startOfDay(for: instant)).day ?? 0) + 1
+            return SyntheseChargeActive(
+                etat: .disponible(indice: indice, niveau: etat.niveau, depuisJours: jours),
+                marcheIncluse: marcheIncluse,
+                fcMax: fcMax
+            )
+        }
         guard let niveau = jourLu?.niveau else {
             return SyntheseChargeActive(etat: .pasAssezDeRecul, marcheIncluse: marcheIncluse, fcMax: fcMax)
         }
-        let indice = jourLu?.indice
-            ?? CalculChargeActive.chargeActive(a: instant, contributions: contributions) / normale
         return SyntheseChargeActive(
             etat: .disponible(indice: indice, niveau: niveau, depuisJours: jourLu?.depuisJours),
             marcheIncluse: marcheIncluse,
@@ -551,7 +581,7 @@ nonisolated enum CalculChargeActive {
         calendrier: Calendar = .current
     ) -> ContexteChargeActive {
         let apports = contributions(seances: seances, bouts: bouts ?? [], fcMax: fcMax.bpm)
-        return ContexteChargeActive(
+        var contexte = ContexteChargeActive(
             contributions: apports,
             debutHistorique: debutHistorique,
             marcheIncluse: bouts != nil,
@@ -563,6 +593,12 @@ nonisolated enum CalculChargeActive {
             ),
             calendrier: calendrier
         )
+        // Niveaux affichés = transitions (seulement sur un vrai horizon : un
+        // contexte d'un jour n'a pas de période d'avant).
+        if horizonJours > CalculTransitionsCharge.fenetreAvantJours {
+            contexte.etatsTransition = CalculTransitionsCharge.etatsParJour(charge: contexte, maintenant: maintenant)
+        }
+        return contexte
     }
 
     /// Lecture à `maintenant` (raccourci de `contexte(...).synthese(a:)`).

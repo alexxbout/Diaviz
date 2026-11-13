@@ -40,7 +40,7 @@ Question de l'écran, validée : **« Ma charge d'activité change : mes réglag
 - Une transition qui commence avant la fin de la précédente (refermée la veille) la raccourcit : la première séance d'une reprise lui appartient toujours.
 - **Les réglages n'ouvrent jamais une transition** : l'utilisateur les change tout le temps, activité ou pas. Ils sont montrés sur la frise ; la lente et les ratios sport sont marqués (ce sont eux qui pèsent le plus).
 - **La glycémie n'ouvre jamais une transition** : resucrages et hypos sont montrés comme conséquences. (Clore ou ouvrir sur les résultats serait circulaire, § 10.)
-- Le niveau de charge (basse / référence / haute) reste le vocabulaire des badges ailleurs (repas, nuit B1, B2/B3). La page ne l'affiche plus.
+- **Badges alignés (2026-11-13)** : le niveau affiché ailleurs — validation d'un repas, verdict de nuit B1, pastilles et critère « même charge » des soirs B2/B3, recherche du coucher — vient des transitions (`ContexteChargeActive.etatsTransition`, calculé avec le contexte de charge) : « Activité en hausse / en baisse / stable », orange / bleu / neutre, « depuis N j » = depuis le début de la transition. Un jour = un état, partout. L'hystérésis historique ne sert plus qu'aux épisodes C1, plus affichés.
 
 ### La page
 

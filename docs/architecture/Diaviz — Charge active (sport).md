@@ -160,6 +160,8 @@ Un niveau par jour : **basse / dans la référence / haute** (code : `basse`, `n
 
 ## 4. Où la charge apparaît
 
+> **Depuis le 2026-11-13**, le niveau affiché par les badges ci-dessous vient des **transitions de charge** (C1 § 0), plus de l'hystérésis du § 3.6 : « Activité en hausse » (orange), « en baisse » (bleu), « stable » (neutre), « depuis N j » comptés depuis le début de la transition. La page « Charge et glycémie » n'affiche plus de niveau. Le tableau ci-dessous décrit l'emplacement des badges ; leurs libellés ont changé en conséquence.
+
 Un seul contexte, calculé une fois sur 90 jours, alimente tout. **Un jour = un niveau, partout.** À l'écran, « référence », jamais « normale », jamais un nombre brut.
 
 | Écran | Ce qui s'affiche |

@@ -165,6 +165,27 @@ struct CalculTransitionsChargeTests {
         #expect(analyser(seances, historique: historique).enCours == nil)
     }
 
+    // MARK: - Badges
+
+    @Test func lesBadgesLisentLesTransitions() {
+        // Même scénario que la reprise : le niveau affiché ailleurs (repas,
+        // nuit, soirs) dit « en hausse » depuis le début de la reprise.
+        let seances = reguliere(depuis: 120, jusqua: 7, pas: 7) + [seance(2), seance(1), seance(0)]
+        let contexte = CalculChargeActive.contexte(
+            seances: seances, bouts: nil, debutHistorique: seances.map(\.debut).min(), fcMax: .theorique,
+            maintenant: maintenant, calendrier: cal
+        )
+        #expect(contexte.niveau(le: maintenant) == .haute)
+        #expect(contexte.niveau(le: jour(5)) == .normale)
+        #expect(contexte.niveauxParJour[jour(1)] == .haute)
+        guard case let .disponible(_, niveau, depuisJours) = contexte.synthese(a: maintenant).etat else {
+            Issue.record("synthèse indisponible")
+            return
+        }
+        #expect(niveau == .haute)
+        #expect(depuisJours == 3)
+    }
+
     // MARK: - Suivi
 
     @Test func resumeDesNuitsApresUnChangementDeDose() {

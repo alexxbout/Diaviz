@@ -219,6 +219,8 @@ nonisolated struct SyntheseTransitions: Sendable, Equatable {
     let changementsFrise: [ChangementReglageDate]
     /// Les 31 jours de la frise, du plus ancien à aujourd'hui.
     var joursFrise: [JourFrise] = []
+    /// Toutes les périodes de l'horizon (frise non bornée).
+    var periodesHorizon: [PeriodeFrise] = []
 
     static let vide = SyntheseTransitions(
         enCours: nil, depuis: nil, comparaison: nil, passees: [], frise: [],
@@ -489,8 +491,30 @@ nonisolated enum CalculTransitionsCharge {
                 case .ratio:              return false
                 }
             },
-            joursFrise: joursFrise
+            joursFrise: joursFrise,
+            periodesHorizon: periodes
         )
+    }
+
+    /// État de chaque jour de l'horizon selon les transitions — source des
+    /// niveaux de charge affichés ailleurs (badges). Seule la charge compte :
+    /// les réglages et la glycémie ne changent pas les bornes.
+    static func etatsParJour(charge: ContexteChargeActive, maintenant: Date) -> [Date: EtatTransitionJour] {
+        let synthese = analyser(
+            charge: charge, historique: .vide, seances: [], resucrages: [], hypos: [], glycemies: [],
+            maintenant: maintenant
+        )
+        var etats: [Date: EtatTransitionJour] = [:]
+        for jour in charge.jours {
+            guard let p = synthese.periodesHorizon.last(where: { $0.debut <= jour.jour && jour.jour < $0.fin }) else { continue }
+            switch p.nature {
+            case .hausse:          etats[jour.jour] = EtatTransitionJour(niveau: .haute, depuis: p.debut)
+            case .baisse:          etats[jour.jour] = EtatTransitionJour(niveau: .basse, depuis: p.debut)
+            case .stable:          etats[jour.jour] = EtatTransitionJour(niveau: .normale, depuis: p.debut)
+            case .debutHistorique: continue
+            }
+        }
+        return etats
     }
 
     // MARK: Faits

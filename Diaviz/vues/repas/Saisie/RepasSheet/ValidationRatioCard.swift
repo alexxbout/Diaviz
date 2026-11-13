@@ -186,7 +186,7 @@ private struct FeuilleExplicationValidation: View {
 
                 if case let .disponible(_, niveau, depuisJours)? = chargeSynthese?.etat {
                     Section {
-                        LabeledContent("Charge active", value: libelleCharge(niveau, depuisJours: depuisJours))
+                        LabeledContent("Activité physique", value: libelleCharge(niveau, depuisJours: depuisJours))
                     }
                 }
             }
