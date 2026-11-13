@@ -40,7 +40,7 @@ struct PageCorrelationChargeGlycemie: View {
                 TitreSectionEpisode(texte: "En ce moment")
                 CarteEnCeMoment(suivi: suivi)
                 if let c = suivi?.transitions.comparaison {
-                    TableauComparaison(comparaison: c, enCours: suivi?.transitions.enCours)
+                    TableauComparaison(comparaison: c, enCours: suivi?.transitions.enCours, joursFrise: suivi?.transitions.joursFrise ?? [])
                 }
                 if let suivi {
                     TitreSectionEpisode(texte: "Au jour le jour")

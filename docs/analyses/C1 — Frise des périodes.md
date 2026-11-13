@@ -37,6 +37,7 @@ Question de l'écran, validée : **« Ma charge d'activité change : mes réglag
 | Période d'avant minimale | 7 jours (début d'historique : comparaison signalée « sur N jours seulement ») |
 
 - **Pas de « jours d'affilée »** : un jour de repos ne remet rien à zéro.
+- Une transition qui commence avant la fin de la précédente (refermée la veille) la raccourcit : la première séance d'une reprise lui appartient toujours.
 - **Les réglages n'ouvrent jamais une transition** : l'utilisateur les change tout le temps, activité ou pas. Ils sont montrés sur la frise ; la lente et les ratios sport sont marqués (ce sont eux qui pèsent le plus).
 - **La glycémie n'ouvre jamais une transition** : resucrages et hypos sont montrés comme conséquences. (Clore ou ouvrir sur les résultats serait circulaire, § 10.)
 - Le niveau de charge (basse / référence / haute) reste le vocabulaire des badges ailleurs (repas, nuit B1, B2/B3). La page ne l'affiche plus.
@@ -45,8 +46,8 @@ Question de l'écran, validée : **« Ma charge d'activité change : mes réglag
 
 | Section | Contenu |
 | ----- | ----- |
-| **En ce moment** | « Reprise d'activité » / « Baisse d'activité » / « Activité stable », « Depuis le … · Ne jour ». Grand chiffre : écart de charge des 4 derniers jours face à la période d'avant **datée** (7 jours face aux 4 semaines d'avant hors transition). **Frise des 31 derniers jours** : périodes en couleur, un point par jour de séance, un losange par changement de lente ou de ratio sport (le dernier libellé), aujourd'hui. |
-| Tableau | Deux colonnes datées, couleurs de la frise en en-tête : séances, lente, resucrages par jour, hypos. Plus de « avant » flou. |
+| **En ce moment** | « Reprise d'activité » / « Baisse d'activité » / « Activité stable », « Depuis le … · Ne jour ». Chiffre principal **en faits** : « 2 séances en 3 jours », « contre 1 par semaine du 21 oct. au 10 nov. » (itération du 13 nov. : un % sur une base calme explosait — +798 % — et bougeait au fil de la journée ; le % ne sert plus qu'à détecter). Bascule **Jours / Calendrier** (gardée sur l'appareil) : barres de minutes de séance par jour sur fond de période, ou calendrier lundi → dimanche (numéro du jour, rond orange plein un jour de séance, point bleu dessous si la lente ou un ratio a changé, fond de la période). Couleurs : orange hausse, bleu baisse, gris sinon ; la période en cours n'a pas de couleur propre. **Toucher un jour** : séances, marche, resucrages, hypos, lente du jour, réglages modifiés. |
+| Tableau | « Comparé au … → … » une fois, puis une ligne par mesure : valeur actuelle en gras à droite, « avant : … » en petit dessous (séances, lente avec date du changement, resucrages par jour, hypos). |
 | **Au jour le jour** | Depuis le début de la transition (7 derniers jours sinon). Au coucher (lente, ratio du soir), Journée (ratios), Après le sport (un ratio par type). Un point par nuit ou par repas, dès le premier jour : vert en cible, jaune pic ou dérive, rouge hypo, pointillé bleu nouvelle dose, pointillé gris écarté. Une phrase factuelle (« 1re nuit à 14 U sans hypo », « 3 repas : 1 hypo »). Aucun verdict sur le réglage. |
 | **La dernière hausse comparable** | La dernière transition de même sens montée à au moins 70 % de la charge de celle en cours (baisse : au plus 130 %). Ce qui avait changé (« 16 → 14 U, au 3e jour »), dernier changement au Ne jour, hypos semaine par semaine. Sans transition en cours : « La dernière transition ». |
 | **Chronologie** | Graphique inchangé + bandes grises des transitions + deux bandes alignées : resucrages par jour (moyenne de la semaine) et un point par hypo. |

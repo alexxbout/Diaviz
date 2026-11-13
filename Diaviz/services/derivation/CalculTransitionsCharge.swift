@@ -164,6 +164,24 @@ nonisolated struct PeriodeFrise: Sendable, Equatable, Identifiable {
     var id: Date { debut }
 }
 
+/// Un jour de la frise : ce qui s'est passé, pour la vue par jours, le
+/// calendrier et le détail au toucher.
+nonisolated struct JourFrise: Sendable, Equatable, Identifiable {
+    let jour: Date
+    let nature: NatureFrise
+    let seances: [SeanceResumee]
+    let minutesSeances: Double
+    let minutesMarche: Double
+    let resucrages: Int
+    let hypos: Int
+    /// Lente en place à la fin du jour (ou maintenant).
+    let lente: Double?
+    /// Changements de lente ou de ratio ce jour-là.
+    let changements: [ChangementReglageDate]
+
+    var id: Date { jour }
+}
+
 /// Lecture de la situation actuelle (carte « En ce moment »).
 nonisolated struct ComparaisonActuelle: Sendable, Equatable {
     /// Charge des jours récents / charge de la période d'avant − 1. `nil`
@@ -199,6 +217,8 @@ nonisolated struct SyntheseTransitions: Sendable, Equatable {
     let joursSeancesFrise: [Date]
     /// Changements de lente et de ratios sport dans la fenêtre de la frise.
     let changementsFrise: [ChangementReglageDate]
+    /// Les 31 jours de la frise, du plus ancien à aujourd'hui.
+    var joursFrise: [JourFrise] = []
 
     static let vide = SyntheseTransitions(
         enCours: nil, depuis: nil, comparaison: nil, passees: [], frise: [],
@@ -437,6 +457,23 @@ nonisolated enum CalculTransitionsCharge {
 
         let depuis: Date? = enCours?.debut ?? passees.first?.fin ?? premierLisible.map(date)
 
+        let joursFrise: [JourFrise] = (0..<Self.joursFrise).compactMap { k -> JourFrise? in
+            guard let jour = cal.date(byAdding: .day, value: k, to: debutFrise),
+                  let lendemain = cal.date(byAdding: .day, value: 1, to: jour) else { return nil }
+            let faitsJour = joursParDate[jour]
+            return JourFrise(
+                jour: jour,
+                nature: frise.last { $0.debut <= jour }?.nature ?? .debutHistorique,
+                seances: seances.filter { $0.debut >= jour && $0.debut < lendemain }.sorted { $0.debut < $1.debut },
+                minutesSeances: faitsJour?.minutesSeances ?? 0,
+                minutesMarche: faitsJour?.minutesMarche ?? 0,
+                resucrages: resucrages.filter { $0 >= jour && $0 < lendemain }.count,
+                hypos: hypos.filter { $0.date >= jour && $0.date < lendemain }.count,
+                lente: historique.valeur(.lente, a: min(lendemain, maintenant).addingTimeInterval(-1)),
+                changements: changements.filter { $0.date >= jour && $0.date < lendemain }
+            )
+        }
+
         return SyntheseTransitions(
             enCours: enCours,
             depuis: depuis,
@@ -451,7 +488,8 @@ nonisolated enum CalculTransitionsCharge {
                 case .lente, .ratioSport: return true
                 case .ratio:              return false
                 }
-            }
+            },
+            joursFrise: joursFrise
         )
     }
 

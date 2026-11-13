@@ -169,8 +169,44 @@ struct LegendePastilles: View {
 
 // MARK: - En ce moment
 
+/// Teintes de la carte : une couleur par nature de période (orange hausse,
+/// bleu baisse — paire lisible par la plupart des daltonismes), la période
+/// en cours sans couleur propre.
+enum TeintesCharge {
+    static let seance = Color(red: 0.76, green: 0.37, blue: 0.0)
+    static let barre = Color.orange
+    static let reglage = Color.blue
+
+    static func fond(_ n: NatureFrise) -> Color {
+        switch n {
+        case .hausse:                  Color.orange.opacity(0.18)
+        case .baisse:                  Color.blue.opacity(0.14)
+        case .stable, .debutHistorique: Color(.systemGray6)
+        }
+    }
+
+    static func texte(_ n: NatureFrise) -> Color {
+        switch n {
+        case .hausse:                  Color(red: 0.63, green: 0.32, blue: 0.04)
+        case .baisse:                  Color(red: 0.12, green: 0.36, blue: 0.66)
+        case .stable, .debutHistorique: Color.secondary
+        }
+    }
+}
+
+/// Vue de la frise choisie : barres par jour ou calendrier.
+enum VueFriseCharge: String, CaseIterable {
+    case jours, calendrier
+    var libelle: String { self == .jours ? "Jours" : "Calendrier" }
+}
+
 struct CarteEnCeMoment: View {
     let suivi: SyntheseSuiviCharge?
+
+    /// Préférence d'affichage propre à l'appareil, pas une saisie.
+    @AppStorage("chargeEtGlycemie.vueFrise") private var vue: VueFriseCharge = .jours
+    @State private var jourChoisi: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduireAnimations
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -213,6 +249,20 @@ struct CarteEnCeMoment: View {
         }
     }
 
+    /// Chiffre principal : un fait, pas un pourcentage (un % sur une base
+    /// faible explose et bouge au fil de la journée).
+    static func faitPrincipal(_ c: ComparaisonActuelle, enTransition: Bool) -> (titre: String, detail: String) {
+        let seances = FormatTransition.compte(c.courant.seances, "séance")
+        let titre = enTransition
+            ? "\(seances) en \(FormatTransition.compte(c.courant.jours, "jour"))"
+            : "\(seances) sur \(FormatTransition.compte(c.courant.jours, "jour"))"
+        let parSemaine = FormatTransition.nombre(c.avant.seancesParSemaine)
+        let detail = enTransition
+            ? "contre \(parSemaine) par semaine du \(FormatTransition.date(c.avant.debut)) au \(FormatTransition.date(c.avant.dernierJour(.current)))"
+            : "contre \(parSemaine) par semaine les \(FormatTransition.compte(c.avant.jours, "jour")) d'avant"
+        return (titre, detail)
+    }
+
     @ViewBuilder
     private func contenu(_ t: SyntheseTransitions) -> some View {
         let i = icone(t)
@@ -234,15 +284,11 @@ struct CarteEnCeMoment: View {
             }
         }
         if let c = t.comparaison {
+            let fait = Self.faitPrincipal(c, enTransition: t.enCours != nil)
             Divider()
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(c.ecart.map(FormatTransition.ecart) ?? "—")
-                    .font(.title.bold())
-                    .monospacedDigit()
-                Text(legende(c, enTransition: t.enCours != nil))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fait.titre).font(.title2.bold())
+                Text(fait.detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if c.historiqueCourt {
                 Text("Comparaison sur \(FormatTransition.compte(c.avant.jours, "jour")) seulement : votre historique commence le \(FormatTransition.date(c.avant.debut)).")
@@ -251,14 +297,204 @@ struct CarteEnCeMoment: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        if !t.frise.isEmpty {
-            FriseCharge(transitions: t)
-                .frame(height: 104)
-            HStack(spacing: 14) {
-                HStack(spacing: 5) { Circle().fill(Color.orange).frame(width: 8, height: 8); Text("Séance") }
-                HStack(spacing: 5) {
-                    Rectangle().fill(Color.blue).frame(width: 7, height: 7).rotationEffect(.degrees(45))
-                    Text("Lente ou ratio sport modifié")
+        if !t.joursFrise.isEmpty {
+            Picker("Affichage", selection: $vue) {
+                ForEach(VueFriseCharge.allCases, id: \.self) { Text($0.libelle).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.top, 4)
+
+            let choisi = jourChoisi.flatMap { j in t.joursFrise.first { $0.jour == j } } ?? t.joursFrise.last
+            Group {
+                switch vue {
+                case .jours:      VisuelJoursCharge(jours: t.joursFrise, choisi: choisi?.jour, choisir: choisir)
+                case .calendrier: VisuelCalendrierCharge(jours: t.joursFrise, choisi: choisi?.jour, choisir: choisir)
+                }
+            }
+            .transaction { $0.animation = nil }
+            if let choisi {
+                DetailJourCharge(jour: choisi, enCours: t.enCours != nil && choisi.jour >= (t.enCours?.debut ?? .distantFuture))
+            }
+        }
+    }
+
+    private func choisir(_ jour: Date) {
+        jourChoisi = jour
+    }
+}
+
+// MARK: - Vue par jours
+
+/// Une barre par jour (minutes de séance, marche en gris), fond de la
+/// période, trait pointillé quand la lente ou un ratio a changé.
+struct VisuelJoursCharge: View {
+    let jours: [JourFrise]
+    let choisi: Date?
+    let choisir: (Date) -> Void
+
+    private let hauteur: CGFloat = 96
+
+    private var maxMinutes: Double {
+        max(jours.map { max($0.minutesSeances, $0.minutesMarche) }.max() ?? 0, 60)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            libellesPeriodes.frame(height: 14)
+            HStack(spacing: 0) {
+                ForEach(jours) { j in colonne(j) }
+            }
+            .frame(height: hauteur)
+            .overlay(alignment: .bottom) { Rectangle().fill(Color(.separator)).frame(height: 1) }
+            dates.frame(height: 14)
+            HStack(spacing: 12) {
+                HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(TeintesCharge.barre).frame(width: 7, height: 11); Text("Séance") }
+                HStack(spacing: 5) { RoundedRectangle(cornerRadius: 1).fill(Color(.systemGray3)).frame(width: 7, height: 6); Text("Marche") }
+                HStack(spacing: 5) { TraitPointille().stroke(TeintesCharge.reglage, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])).frame(width: 2, height: 11); Text("Réglage modifié") }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.top, 4)
+        }
+    }
+
+    private func colonne(_ j: JourFrise) -> some View {
+        let estChoisi = j.jour == choisi
+        let hSeance = CGFloat(j.minutesSeances / maxMinutes) * (hauteur - 12)
+        let hMarche = CGFloat(j.minutesMarche / maxMinutes) * (hauteur - 12) * 0.6
+        return Button { choisir(j.jour) } label: {
+            ZStack(alignment: .bottom) {
+                Rectangle().fill(TeintesCharge.fond(j.nature))
+                if !j.changements.isEmpty {
+                    TraitPointille()
+                        .stroke(TeintesCharge.reglage.opacity(0.75), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+                        .frame(width: 2)
+                        .padding(.top, 4)
+                }
+                if j.minutesSeances > 0 {
+                    UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2)
+                        .fill(estChoisi ? TeintesCharge.seance : TeintesCharge.barre)
+                        .frame(height: max(hSeance, 4))
+                        .padding(.horizontal, 1.5)
+                } else if j.minutesMarche > 0 {
+                    UnevenRoundedRectangle(topLeadingRadius: 1, topTrailingRadius: 1)
+                        .fill(Color(.systemGray3))
+                        .frame(height: max(hMarche, 3))
+                        .padding(.horizontal, 1.5)
+                }
+            }
+            .overlay {
+                if estChoisi { Rectangle().strokeBorder(Color.accentColor, lineWidth: 2) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: estChoisi)
+        .accessibilityLabel(DetailJourCharge.resumeAccessible(j))
+        .accessibilityAddTraits(estChoisi ? .isSelected : [])
+    }
+
+    /// Nom de chaque période au-dessus de son début ; la période en cours
+    /// calée à droite.
+    private var libellesPeriodes: some View {
+        GeometryReader { geo in
+            let largeur = geo.size.width / CGFloat(max(jours.count, 1))
+            let segments = SegmentsFrise.segments(jours)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { index, s in
+                    let dernier = index == segments.count - 1
+                    let texte = Text(dernier && s.nature != .stable && s.nature != .debutHistorique ? "En cours" : FormatTransition.libelle(s.nature))
+                        .font(.caption2.weight(dernier ? .semibold : .regular))
+                        .foregroundStyle(TeintesCharge.texte(s.nature))
+                    if dernier {
+                        texte.frame(width: geo.size.width, alignment: .trailing)
+                    } else if CGFloat(s.longueur) * largeur >= 44 {
+                        texte.offset(x: CGFloat(s.debut) * largeur)
+                    }
+                }
+            }
+        }
+    }
+
+    private var dates: some View {
+        HStack {
+            if let premier = jours.first { Text(FormatTransition.date(premier.jour)) }
+            Spacer()
+            Text("Auj.").fontWeight(.semibold).foregroundStyle(.primary)
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// Suites de jours de même nature (index de début, longueur).
+enum SegmentsFrise {
+    static func segments(_ jours: [JourFrise]) -> [(nature: NatureFrise, debut: Int, longueur: Int)] {
+        var resultat: [(nature: NatureFrise, debut: Int, longueur: Int)] = []
+        for (i, j) in jours.enumerated() {
+            if let dernier = resultat.last, dernier.nature == j.nature {
+                resultat[resultat.count - 1].longueur += 1
+            } else {
+                resultat.append((j.nature, i, 1))
+            }
+        }
+        return resultat
+    }
+}
+
+nonisolated struct TraitPointille: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        return p
+    }
+}
+
+// MARK: - Calendrier
+
+/// Semaines du lundi au dimanche. Dans chaque case, un élément par étage :
+/// le numéro du jour (rond orange plein un jour de séance), puis un point
+/// bleu si un réglage a changé. Le fond donne la période.
+struct VisuelCalendrierCharge: View {
+    let jours: [JourFrise]
+    let choisi: Date?
+    let choisir: (Date) -> Void
+
+    private let colonnes = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+
+    private var cases: [(date: Date, jour: JourFrise?)] {
+        var cal = Calendar.current
+        cal.firstWeekday = 2
+        guard let premier = jours.first?.jour, let dernier = jours.last?.jour,
+              let debut = cal.dateInterval(of: .weekOfYear, for: premier)?.start,
+              let finSemaine = cal.dateInterval(of: .weekOfYear, for: dernier)?.end else { return [] }
+        let parJour = Dictionary(jours.map { ($0.jour, $0) }, uniquingKeysWith: { a, _ in a })
+        var resultat: [(Date, JourFrise?)] = []
+        var d = debut
+        while d < finSemaine {
+            resultat.append((d, parJour[cal.startOfDay(for: d)]))
+            d = cal.date(byAdding: .day, value: 1, to: d) ?? finSemaine
+        }
+        return resultat
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: colonnes, spacing: 4) {
+                ForEach(["L", "M", "M", "J", "V", "S", "D"].indices, id: \.self) { i in
+                    Text(["L", "M", "M", "J", "V", "S", "D"][i])
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                ForEach(cases, id: \.date) { c in cellule(date: c.date, jour: c.jour) }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { legende }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 12) { legendeFond(.hausse, "Hausse"); legendeFond(.baisse, "Baisse") }
+                    HStack(spacing: 12) { legendeSeance; legendeReglage }
                 }
             }
             .font(.caption)
@@ -266,185 +502,183 @@ struct CarteEnCeMoment: View {
         }
     }
 
-    private func legende(_ c: ComparaisonActuelle, enTransition: Bool) -> String {
-        guard c.ecart != nil else {
-            return "aucune activité du \(FormatTransition.date(c.avant.debut)) au \(FormatTransition.date(c.avant.dernierJour(.current)))"
+    @ViewBuilder private var legende: some View {
+        legendeFond(.hausse, "Hausse")
+        legendeFond(.baisse, "Baisse")
+        legendeSeance
+        legendeReglage
+    }
+
+    private func legendeFond(_ n: NatureFrise, _ texte: String) -> some View {
+        HStack(spacing: 5) { RoundedRectangle(cornerRadius: 3).fill(TeintesCharge.fond(n)).frame(width: 12, height: 12); Text(texte) }.fixedSize()
+    }
+
+    private var legendeSeance: some View {
+        HStack(spacing: 5) { Circle().fill(TeintesCharge.seance).frame(width: 12, height: 12); Text("Séance") }.fixedSize()
+    }
+
+    private var legendeReglage: some View {
+        HStack(spacing: 5) { Circle().fill(TeintesCharge.reglage).frame(width: 5, height: 5); Text("Réglage modifié") }.fixedSize()
+    }
+
+    @ViewBuilder
+    private func cellule(date: Date, jour: JourFrise?) -> some View {
+        let numero = "\(Calendar.current.component(.day, from: date))"
+        if let jour {
+            let estChoisi = jour.jour == choisi
+            let estAujourdhui = Calendar.current.isDateInToday(jour.jour)
+            let seance = !jour.seances.isEmpty || jour.minutesSeances > 0
+            Button { choisir(jour.jour) } label: {
+                VStack(spacing: 3) {
+                    Text(numero)
+                        .font(.footnote.weight(seance || estAujourdhui ? .semibold : .regular))
+                        .foregroundStyle(seance ? Color.white : Color.primary)
+                        .frame(width: 28, height: 28)
+                        .background { if seance { Circle().fill(TeintesCharge.seance) } }
+                        .overlay { if estAujourdhui { Circle().strokeBorder(Color.primary, lineWidth: 2).padding(-2) } }
+                    Circle()
+                        .fill(jour.changements.isEmpty ? Color.clear : TeintesCharge.reglage)
+                        .frame(width: 5, height: 5)
+                }
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .padding(.top, 2)
+                .background(TeintesCharge.fond(jour.nature), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    if estChoisi {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.selection, trigger: estChoisi)
+            .accessibilityLabel(DetailJourCharge.resumeAccessible(jour))
+            .accessibilityAddTraits(estChoisi ? .isSelected : [])
+        } else {
+            Text(numero)
+                .font(.footnote)
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .accessibilityHidden(true)
         }
-        let recents = c.joursRecents == 1 ? "aujourd'hui" : "les \(c.joursRecents) derniers jours"
-        if enTransition {
-            return "de charge \(c.joursRecents == 1 ? "aujourd'hui" : "sur " + recents), comparés au \(FormatTransition.date(c.avant.debut)) → \(FormatTransition.date(c.avant.dernierJour(.current)))"
-        }
-        return "de charge sur \(recents), comparés aux \(FormatTransition.compte(c.avant.jours, "jour")) d'avant"
     }
 }
 
-// MARK: - Frise
+// MARK: - Détail d'un jour
 
-/// Les 31 derniers jours : périodes en couleur, séances, changements de
-/// lente ou de ratio sport, aujourd'hui.
-struct FriseCharge: View {
-    let transitions: SyntheseTransitions
+struct DetailJourCharge: View {
+    let jour: JourFrise
+    let enCours: Bool
 
-    var body: some View {
-        Canvas { ctx, size in
-            let cal = Calendar.current
-            let debut = transitions.debutFrise
-            let fin = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date())) ?? Date()
-            let total = max(fin.timeIntervalSince(debut), 1)
-            let marge: CGFloat = 2
-            let largeur = size.width - 2 * marge
-            func x(_ d: Date) -> CGFloat { marge + CGFloat(d.timeIntervalSince(debut) / total) * largeur }
-
-            let yLibelle: CGFloat = 10, yBarre: CGFloat = 20, hBarre: CGFloat = 14
-            let ySeance: CGFloat = 46, yChangement: CGFloat = 64, yDates: CGFloat = 94
-
-            // Périodes et leur nom.
-            var finLibelle: CGFloat = -.infinity
-            for (index, p) in transitions.frise.enumerated() {
-                let x0 = x(p.debut), x1 = x(p.fin)
-                let rect = CGRect(x: x0, y: yBarre, width: max(x1 - x0, 1), height: hBarre)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(FormatTransition.couleur(p.nature)))
-                let estEnCours = index == transitions.frise.count - 1 && transitions.enCours != nil
-                let nom = estEnCours && p.nature == .hausse ? "Reprise" : FormatTransition.libelle(p.nature)
-                let texte = ctx.resolve(Text(nom).font(.caption2.weight(estEnCours ? .semibold : .regular))
-                    .foregroundStyle(estEnCours ? Color.orange : Color.secondary))
-                let l = texte.measure(in: size).width
-                if estEnCours, x1 - l >= finLibelle + 6 {
-                    ctx.draw(texte, at: CGPoint(x: x1, y: yLibelle), anchor: .trailing)
-                    finLibelle = x1
-                } else if x1 - x0 >= l + 4, x0 >= finLibelle + 6 {
-                    ctx.draw(texte, at: CGPoint(x: x0, y: yLibelle), anchor: .leading)
-                    finLibelle = x0 + l
-                }
-            }
-
-            // Séances.
-            for jour in transitions.joursSeancesFrise {
-                let cx = x(jour.addingTimeInterval(12 * 3600))
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - 3.5, y: ySeance - 3.5, width: 7, height: 7)), with: .color(.orange))
-            }
-
-            // Changements de lente ou de ratio sport.
-            for c in transitions.changementsFrise {
-                let cx = x(c.date)
-                var losange = Path()
-                losange.move(to: CGPoint(x: cx, y: yChangement - 5))
-                losange.addLine(to: CGPoint(x: cx + 5, y: yChangement))
-                losange.addLine(to: CGPoint(x: cx, y: yChangement + 5))
-                losange.addLine(to: CGPoint(x: cx - 5, y: yChangement))
-                losange.closeSubpath()
-                ctx.fill(losange, with: .color(.blue))
-            }
-            if let dernier = transitions.changementsFrise.last {
-                let cx = x(dernier.date)
-                let texte = ctx.resolve(Text(FormatTransition.changement(dernier)).font(.caption2).foregroundStyle(Color.blue))
-                let l = texte.measure(in: size).width
-                if cx - 9 - l >= 0 {
-                    ctx.draw(texte, at: CGPoint(x: cx - 9, y: yChangement + 13), anchor: .trailing)
-                } else {
-                    ctx.draw(texte, at: CGPoint(x: cx + 9, y: yChangement + 13), anchor: .leading)
-                }
-            }
-
-            // Aujourd'hui.
-            let xAuj = x(Date())
-            var trait = Path()
-            trait.move(to: CGPoint(x: xAuj, y: yBarre - 3))
-            trait.addLine(to: CGPoint(x: xAuj, y: ySeance + 8))
-            ctx.stroke(trait, with: .color(.primary), lineWidth: 1.5)
-
-            // Dates : début, débuts de période, aujourd'hui.
-            let auj = ctx.resolve(Text("Auj.").font(.caption2.weight(.semibold)))
-            let lAuj = auj.measure(in: size).width
-            ctx.draw(auj, at: CGPoint(x: size.width, y: yDates), anchor: .trailing)
-            var finDate: CGFloat = -.infinity
-            let reperes = [debut] + transitions.frise.dropFirst().map(\.debut)
-            for (index, d) in reperes.enumerated() {
-                let texte = ctx.resolve(Text(FormatTransition.date(d)).font(.caption2).foregroundStyle(Color.secondary))
-                let l = texte.measure(in: size).width
-                let px = index == 0 ? marge : min(max(x(d) - l / 2, marge), size.width - l)
-                guard px >= finDate + 6, px + l <= size.width - lAuj - 6 else { continue }
-                ctx.draw(texte, at: CGPoint(x: px, y: yDates), anchor: .leading)
-                finDate = px + l
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel(description)
+    static func titre(_ d: Date) -> String {
+        let texte = d.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).locale(FormatTransition.locale))
+        return texte.prefix(1).uppercased() + texte.dropFirst()
     }
 
-    private var description: String {
-        let periodes = transitions.frise.map {
-            "\(FormatTransition.libelle($0.nature)) à partir du \(FormatTransition.date($0.debut))"
+    static func seances(_ j: JourFrise) -> String {
+        guard !j.seances.isEmpty else { return j.minutesSeances > 0 ? DureeActivite.texte(j.minutesSeances) : "Aucune" }
+        return j.seances.map { "\($0.type) · \(DureeActivite.texte(Double($0.minutes)))" }.joined(separator: ", ")
+    }
+
+    static func resumeAccessible(_ j: JourFrise) -> String {
+        var parties = [titre(j.jour), FormatTransition.libelle(j.nature)]
+        if !j.seances.isEmpty || j.minutesSeances > 0 { parties.append("séance : \(seances(j))") }
+        if !j.changements.isEmpty { parties.append(j.changements.map(FormatTransition.changement).joined(separator: ", ")) }
+        return parties.joined(separator: ", ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(Self.titre(jour.jour)).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(enCours && jour.nature == .hausse ? "Hausse en cours" : enCours && jour.nature == .baisse ? "Baisse en cours" : FormatTransition.libelle(jour.nature))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(TeintesCharge.texte(jour.nature))
+            }
+            .padding(.bottom, 4)
+            ligne("Séance", Self.seances(jour))
+            if jour.minutesMarche >= 1 { ligne("Marche soutenue", DureeActivite.texte(jour.minutesMarche)) }
+            ligne("Resucrages", "\(jour.resucrages)")
+            ligne("Hypos", "\(jour.hypos)")
+            ligne("Lente", FormatTransition.dose(jour.lente))
+            ForEach(jour.changements) { c in
+                ligne("Réglage modifié", FormatTransition.changement(c), accent: true)
+            }
         }
-        let changements = transitions.changementsFrise.map {
-            "\(FormatTransition.changement($0)) le \(FormatTransition.date($0.date))"
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.tertiarySystemFill).opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func ligne(_ titre: String, _ valeur: String, accent: Bool = false) -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(alignment: .firstTextBaseline) {
+                Text(titre)
+                Spacer(minLength: 8)
+                Text(valeur)
+                    .foregroundStyle(accent ? TeintesCharge.reglage : Color.secondary)
+                    .fontWeight(accent ? .semibold : .regular)
+                    .multilineTextAlignment(.trailing)
+            }
+            .font(.subheadline)
+            .foregroundStyle(accent ? TeintesCharge.reglage : Color.primary)
+            .padding(.vertical, 8)
         }
-        return (["Frise des 31 derniers jours"] + periodes + ["\(transitions.joursSeancesFrise.count) jours avec séance"] + changements)
-            .joined(separator: ". ")
     }
 }
 
 // MARK: - Tableau avant / maintenant
 
+/// Une ligne par mesure : la valeur actuelle en gras à droite, l'avant en
+/// petit dessous. La période d'avant est datée une fois, au-dessus.
 struct TableauComparaison: View {
     let comparaison: ComparaisonActuelle
     let enCours: TransitionCharge?
+    var joursFrise: [JourFrise] = []
 
     var body: some View {
         let c = comparaison
-        VStack(spacing: 0) {
-            ligne(
-                "",
-                enTete(couleur: FormatTransition.couleur(.stable), texte: "\(FormatTransition.date(c.avant.debut)) → \(FormatTransition.date(c.avant.dernierJour(.current)))", fort: false),
-                enTete(
-                    couleur: FormatTransition.couleur(enCours.map { $0.sens == .hausse ? .hausse : .baisse } ?? .stable),
-                    texte: enCours.map { "Depuis le \(FormatTransition.date($0.debut))" } ?? "7 derniers jours",
-                    fort: true
-                ),
-                entete: true
-            )
-            Divider().padding(.leading, 16)
-            ligne("Séances",
-                  Text("\(FormatTransition.nombre(c.avant.seancesParSemaine)) / sem."),
-                  Text("\(c.courant.seances) en \(c.courant.jours) j"))
-            Divider().padding(.leading, 16)
-            ligne("Lente",
-                  Text(FormatTransition.dose(c.lenteAvant)),
-                  Text(c.lenteDebut != nil && c.lenteDebut != c.lenteActuelle
-                       ? "\(FormatTransition.nombre(c.lenteDebut ?? 0)) → \(FormatTransition.dose(c.lenteActuelle))"
-                       : FormatTransition.dose(c.lenteActuelle)))
-            Divider().padding(.leading, 16)
-            ligne("Resucrages",
-                  Text("\(FormatTransition.nombre(c.avant.resucragesParJour)) / jour"),
-                  Text("\(FormatTransition.nombre(c.courant.resucragesParJour)) / jour"))
-            Divider().padding(.leading, 16)
-            ligne("Hypos",
-                  Text("\(c.avant.hypos) en \(c.avant.jours) j"),
-                  Text("\(c.courant.hypos) en \(c.courant.jours) j"))
-        }
-        .surfaceCarte()
-    }
-
-    private func enTete(couleur: Color, texte: String, fort: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            RoundedRectangle(cornerRadius: 2).fill(couleur).frame(width: 9, height: 9)
-            Text(texte)
-                .font(.caption.weight(fort ? .semibold : .regular))
-                .foregroundStyle(fort ? Color.primary : Color.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 8) {
+            SousTitreSectionEpisode(texte: "Comparé au \(FormatTransition.date(c.avant.debut)) → \(FormatTransition.date(c.avant.dernierJour(.current))).")
+            ListeEpisode {
+                ligne("Séances",
+                      "\(c.courant.seances) en \(FormatTransition.compte(c.courant.jours, "jour"))",
+                      "avant : \(FormatTransition.nombre(c.avant.seancesParSemaine)) par semaine")
+                ligne("Lente", FormatTransition.dose(c.lenteActuelle), avantLente)
+                ligne("Resucrages",
+                      "\(FormatTransition.nombre(c.courant.resucragesParJour)) par jour",
+                      "avant : \(FormatTransition.nombre(c.avant.resucragesParJour)) par jour")
+                ligne("Hypos",
+                      "\(c.courant.hypos) en \(FormatTransition.compte(c.courant.jours, "jour"))",
+                      "avant : \(FormatTransition.nombre(Double(c.avant.hypos) / Double(max(c.avant.jours, 1)) * 7)) par semaine")
+            }
         }
     }
 
-    private func ligne(_ titre: String, _ a: some View, _ b: some View, entete: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(titre).frame(maxWidth: .infinity, alignment: .leading)
-            a.foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            b.fontWeight(entete ? nil : .semibold).frame(maxWidth: .infinity, alignment: .leading)
+    private var avantLente: String {
+        let c = comparaison
+        var texte = "avant : \(FormatTransition.dose(c.lenteAvant))"
+        if let changement = joursFrise.filter({ $0.jour >= c.courant.debut }).flatMap(\.changements).last(where: { $0.reglage == .lente }) {
+            texte += " · changée le \(FormatTransition.date(changement.date))"
         }
-        .font(.subheadline)
-        .monospacedDigit()
+        return texte
+    }
+
+    private func ligne(_ titre: String, _ valeur: String, _ avant: String) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(titre)
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(valeur).font(.body.weight(.semibold)).monospacedDigit()
+                Text(avant).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+            }
+        }
         .padding(.horizontal, 16)
-        .padding(.vertical, entete ? 9 : 11)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
