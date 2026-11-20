@@ -102,6 +102,7 @@ Voir [C1 — Frise des périodes](../analyses/C1%20—%20Frise%20des%20périodes
 | Jours actifs minimum d'une hausse | 2 sur 4 | 🟢 Implémenté | Une seule grosse séance ne doit pas suffire |
 | Jours actifs perdus d'une baisse | 2 par semaine | 🟢 Implémenté | Sauter une séance hebdomadaire n'est pas une baisse |
 | Fin | ≥ 7 jours, 7 derniers jours à ±25 % des 3 semaines d'avant | 🟢 Implémenté | Les transitions durent-elles le temps réel d'ajustement ? |
+| Fin d'une hausse (activité retombée) | 4 derniers jours sans jour actif, ou charge ≤ +25 % des 3 semaines d'avant la hausse ; datée au lendemain du dernier jour actif | 🟢 Implémenté | La fin tombe-t-elle quand les réglages reviennent ? |
 | Délai de réouverture | 7 jours | 🟢 Implémenté | Allers-retours hausse / fin / hausse ? |
 | Jour actif | séance, ou ≥ 10 min de marche soutenue | 🟢 Implémenté | — |
 | Hausse comparable | ≥ 70 % de la charge de la transition en cours (baisse : ≤ 130 %) | 🟢 Implémenté | Retrouve-t-on la bonne reprise ? |
@@ -143,3 +144,4 @@ Valeurs relevées dans la documentation et dans les messages de commit — **non
 | 2026-09-26 | Charge active — FC max de l'intensité | 190 fixe → FC max observée (pic soutenu, 12 mois ; repli 190 sous 10 séances) | 190 n'était pas la FC max de l'utilisateur. **Réécrit le poids de toutes les séances passées avec FC**, donc les indices et niveaux de charge historiques (B2/B3, badges, chronologie). Même valeur pour le pré-remplissage à l'import |
 | 2026-10-09 | Exclusions de fenêtre R1 (autre repas, IOB ≥ 0,5 u, correction y compris au repas, resucrage, sport) | — → valeurs initiales | Courbe d'un repas polluée par ses voisins. **Retire du mining et de « Repas à revoir » des repas déjà comptés** : verdicts de ratio et cartes peuvent changer ou repasser en « pas assez de recul » |
 | 2026-11-13 | Page « Charge et glycémie » : épisodes par niveau de charge | → transitions détectées sur l'activité seule (4 j / 3 sem., ±40 %, sans jours d'affilée) | Reprise de 3 séances en 4 jours non détectée par l'hystérésis à 3 jours consécutifs ; chiffres de périodes différentes sur la même carte. Le niveau de charge des badges (B1, repas, B2/B3) n'est pas modifié |
+| 2026-11-20 | Fin d'une hausse | retour à ±25 % ou baisse seulement → aussi quand l'activité retombe (4 j sans jour actif, ou ≤ +25 % de l'avant-hausse) | Reprise de 3 séances puis 7 jours sans activité toujours « en hausse » ; l'utilisateur avait déjà remis ses ratios |

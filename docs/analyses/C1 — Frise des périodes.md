@@ -32,6 +32,7 @@ Question de l'écran, validée : **« Ma charge d'activité change : mes réglag
 | Hausse | charge moyenne des **4** derniers jours ≥ **+40 %** de celle des **3 semaines** d'avant, et au moins **2 jours actifs** dans ces 4 jours |
 | Baisse | charge des **7** derniers jours ≤ **−40 %** des 3 semaines d'avant, et au moins **2 jours actifs par semaine en moins** (sauter la séance d'une semaine à une séance n'est pas une baisse) |
 | Fin | après **7 jours** au moins, quand les 7 derniers jours reviennent à **±25 %** des 3 semaines d'avant (la nouvelle activité est devenue l'habitude, ou l'activité est revenue à l'ancienne) |
+| Fin d'une hausse quand l'activité retombe | dès que les **4 derniers jours** ne comptent **aucun jour actif**, ou que leur charge retombe à **+25 % au plus** des 3 semaines qui précédaient la hausse. Datée au **lendemain du dernier jour actif**, pas au jour où on le constate. Ajouté le 2026-11-20 : une reprise de 3 séances suivie de 7 jours sans activité restait « en hausse », car l'arrêt n'était pas assez net pour une baisse et l'activité n'était pas « habituelle » non plus |
 | Réouverture | pas de nouvelle transition de même sens dans les 7 jours qui suivent une fin |
 | Jour actif | au moins une séance, ou 10 min de marche soutenue |
 | Période d'avant minimale | 7 jours (début d'historique : comparaison signalée « sur N jours seulement ») |

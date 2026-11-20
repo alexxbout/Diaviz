@@ -253,6 +253,9 @@ nonisolated struct SyntheseTransitions: Sendable, Equatable {
 /// - Fin : après 7 jours au moins, dès que les 7 derniers jours reviennent
 ///   à ±25 % des 3 semaines d'avant — la nouvelle activité est devenue
 ///   l'habitude, ou l'activité est revenue à l'ancienne.
+/// - Fin d'une hausse quand l'activité retombe : 4 derniers jours sans jour
+///   actif, ou à +25 % au plus des 3 semaines d'avant la hausse. Datée au
+///   lendemain du dernier jour actif.
 ///
 /// Pas de « jours d'affilée » : un jour de repos ne remet rien à zéro.
 /// Doc : `docs/analyses/C1 — Frise des périodes.md`.
@@ -363,6 +366,22 @@ nonisolated enum CalculTransitionsCharge {
             bornes[bornes.count - 1] = derniere
             derniereFermeture[derniere.sens] = debut
         }
+        /// Hausse ouverte en `debut` : aucun jour actif sur les 4 derniers
+        /// jours (la fenêtre qui l'a ouverte), ou leur charge est retombée à
+        /// +25 % au plus des 3 semaines qui précédaient la hausse.
+        /// L'activité s'est arrêtée, même si elle n'est pas assez basse pour
+        /// une baisse : sans ça, une reprise de quelques séances restait
+        /// « en hausse » des jours après la dernière.
+        func activiteRetombee(_ debut: Int, a i: Int) -> Bool {
+            let debutRecent = i - joursRecentsHausse + 1
+            guard debutRecent > debut else { return false }
+            if !(debutRecent...i).contains(where: { actifs[$0] }) { return true }
+            let avant = (debut - fenetreAvantJours..<debut).filter { $0 >= 0 && valide[$0] }
+            guard !avant.isEmpty else { return false }
+            let mB = avant.reduce(0) { $0 + stocks[$1] } / Double(avant.count)
+            let mA = (debutRecent...i).reduce(0) { $0 + stocks[$1] } / Double(joursRecentsHausse)
+            return mB > 1e-9 && mA <= mB * (1 + seuilRetour)
+        }
         func fermer(a fin: Int) {
             guard var derniere = bornes.last, derniere.fin == nil else { return }
             derniere.fin = fin
@@ -393,6 +412,11 @@ nonisolated enum CalculTransitionsCharge {
                     let d = max(debutHausse(i), ouverte.debut + 1)
                     fermer(a: d)
                     bornes.append((.hausse, d, nil))
+                } else if ouverte.sens == .hausse, activiteRetombee(ouverte.debut, a: i) {
+                    // Fin datée au lendemain du dernier jour actif : c'est
+                    // là que la hausse s'est arrêtée, pas le jour où on le voit.
+                    let dernierActif = (ouverte.debut...i).last { actifs[$0] } ?? ouverte.debut
+                    fermer(a: min(i + 1, max(dernierActif + 1, ouverte.debut + 1)))
                 } else if i - ouverte.debut + 1 >= dureeMinimumJours, let r7, abs(r7 - 1) <= seuilRetour {
                     fermer(a: i + 1)
                 }

@@ -122,6 +122,25 @@ struct CalculTransitionsChargeTests {
         #expect((hausse?.pendant.jours ?? 0) >= C.dureeMinimumJours)
     }
 
+    @Test func hausseSeTermineQuandLesSeancesSArretent() {
+        // Exemple : activité régulière puis arrêt, deux séances,
+        // trois soirs de reprise, puis plus rien depuis 7 jours. La hausse ne
+        // doit plus être en cours : elle s'arrête au lendemain de la dernière
+        // séance, même si l'arrêt n'est pas assez net pour une baisse.
+        let seances = (50...120).filter { [0, 2, 4].contains($0 % 7) }.map(seance)
+            + [seance(13), seance(12), seance(9), seance(8), seance(7)]
+        let t = analyser(seances)
+        #expect(t.enCours?.sens != .hausse, "frise \(t.frise.map { "\($0.nature)@\($0.debut)" })")
+        let hausse = t.passees.first { $0.sens == .hausse }
+        #expect(hausse?.fin == jour(6), "fin \(String(describing: hausse?.fin))")
+    }
+
+    @Test func uneSeanceTousLesTroisJoursGardeLaHausse() {
+        let seances = reguliere(depuis: 120, jusqua: 14, pas: 7) + [seance(10), seance(7), seance(4), seance(1)]
+        let t = analyser(seances)
+        #expect(t.enCours?.sens == .hausse, "frise \(t.frise.map { "\($0.nature)@\($0.debut)" })")
+    }
+
     // MARK: - Frise
 
     @Test func friseCouvreLesTrenteEtUnDerniersJours() {
