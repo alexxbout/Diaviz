@@ -390,8 +390,28 @@ private struct PillsSurBandeau: View {
     @State private var positionGlissee: CGFloat?
     @State private var debutGlissement: CGFloat = 0
 
+    /// Largeur de l'écran disponible, mesurée sur toute la largeur de la page.
+    @State private var largeurPage: CGFloat = 0
+
+    /// Retrait de la barre de chaque côté : marge de la page + marge du texte
+    /// de la carte. La barre s'aligne sur le titre et ne déborde jamais.
+    private static let retraitLateral: CGFloat = 32
+
     private var surBandeau: Bool { !(bandeau?.replie ?? false) }
-    private var largeurOnglet: CGFloat { max(largeurs.values.max() ?? 0, 60) }
+    /// Largeur que chaque onglet peut prendre dans la carte (`nil` avant mesure).
+    private var largeurMaxOnglet: CGFloat? {
+        guard largeurPage > 0 else { return nil }
+        return (largeurPage - 2 * Self.retraitLateral - 8) / CGFloat(items.count)
+    }
+    /// Libellés avec icônes trop larges pour la carte : on ne garde que le texte.
+    private var sansIcones: Bool {
+        guard let max = largeurMaxOnglet, let besoin = largeurs.values.max() else { return false }
+        return besoin > max
+    }
+    private var largeurOnglet: CGFloat {
+        let naturelle = max(largeurs.values.max() ?? 0, 60)
+        return largeurMaxOnglet.map { min(naturelle, $0) } ?? naturelle
+    }
     private var rangSelection: Int { items.firstIndex { $0.id == selection } ?? 0 }
     private var positionRepos: CGFloat { CGFloat(rangSelection) * largeurOnglet }
     private var position: CGFloat { positionGlissee ?? positionRepos }
@@ -434,6 +454,7 @@ private struct PillsSurBandeau: View {
         .glassEffect(reduireTransparence ? .identity : .regular.interactive(), in: .capsule)
         .padding(.top, haut)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeurPage = $0 }
         .sensoryFeedback(.selection, trigger: rangSousPilule)
         .animation(reduireAnimations ? nil : .smooth(duration: 0.25), value: surBandeau)
         .animation(ressort, value: positionGlissee == nil)
@@ -446,7 +467,18 @@ private struct PillsSurBandeau: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 14)
+            // Mesurée toujours avec icône : c'est elle qui décide si l'icône
+            // tient, la version texte seul est affichée par-dessus au besoin.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeurs[item.id] = $0 }
+            .hidden()
+            .overlay {
+                Label(item.titre, systemImage: item.icone)
+                    .labelStyle(sansIcones ? AnyLabelStyle.titreSeul : .avecIcone)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 10)
+            }
             .frame(width: largeurOnglet)
             .foregroundStyle(actif ? teinteActive : (surBandeau ? Color.white : Color.primary))
             .animation(reduireAnimations ? nil : .smooth(duration: 0.2), value: actif)
@@ -486,6 +518,18 @@ private struct PillsSurBandeau: View {
         withAnimation(ressort) {
             positionGlissee = nil
             selection = items[r].id
+        }
+    }
+}
+
+/// Bascule de style de libellé des onglets, selon la place disponible.
+private enum AnyLabelStyle: LabelStyle {
+    case titreSeul, avecIcone
+
+    func makeBody(configuration: Configuration) -> some View {
+        switch self {
+        case .titreSeul: Label(configuration).labelStyle(.titleOnly)
+        case .avecIcone: Label(configuration).labelStyle(.titleAndIcon)
         }
     }
 }

@@ -18,6 +18,7 @@ final class EtatBandeau {
     /// Bord inférieur du bandeau, depuis le haut de l'écran. Sert aux
     /// contrôles posés sur le bandeau qui restent ensuite sous la barre.
     var basBandeau: CGFloat = 0
+
     /// Marges de la page que le bandeau annule pour aller bord à bord.
     let debordHorizontal: CGFloat
     let debordHaut: CGFloat
@@ -44,10 +45,6 @@ private struct PageAvecBandeau: ViewModifier {
             // Le défilement commence sous la barre d'état : c'est le bandeau
             // qui réserve lui-même cette hauteur (`margeHaute`).
             .ignoresSafeArea(.container, edges: .top)
-            // Le flou de bord d'iOS 26 voilait le haut du bandeau d'une bande
-            // blanche : il ne revient qu'une fois le bandeau passé dessous,
-            // quand du contenu défile réellement sous la barre.
-            .scrollEdgeEffectHidden(!etat.replie, for: .top)
             .background {
                 GeometryReader { proxy in
                     Color.clear
@@ -68,9 +65,6 @@ private struct PageAvecBandeau: ViewModifier {
                         .animation(.easeInOut(duration: 0.2), value: etat.replie)
                 }
             }
-            // Heure, batterie et boutons en blanc tant qu'ils sont posés sur
-            // le dégradé.
-            .toolbarColorScheme(etat.replie ? nil : .dark, for: .navigationBar)
     }
 }
 

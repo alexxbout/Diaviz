@@ -204,6 +204,9 @@ struct EnTeteAnalyse: View {
     /// (`pageAvecBandeau`) ; absent, l'en-tête reste une carte arrondie.
     @Environment(EtatBandeau.self) private var bandeau: EtatBandeau?
     @Environment(\.accessibilityReduceMotion) private var reduireAnimations
+    @State private var arrivee = Date()
+    @State private var animationArriveeTerminee = false
+    @State private var decalagesArrivee = DecalagesArrivee()
 
     var body: some View {
         Group {
@@ -222,89 +225,83 @@ struct EnTeteAnalyse: View {
         .accessibilityLabel([surtitre, titre, accroche].compactMap { $0 }.joined(separator: ". "))
     }
 
-    /// Bandeau bord à bord : sort des marges de la page et remonte sous la
-    /// barre d'état et la barre de navigation, qui flottent par-dessus.
+    /// En-tête d'une page à bandeau : une carte comme les autres, dans les
+    /// marges de la page et à la hauteur de son contenu, avec une typographie
+    /// plus ample et une ombre légère.
     ///
-    /// Tiré vers le bas en haut de page, le dégradé s'étire depuis son bord
-    /// inférieur au lieu de laisser apparaître le fond gris au-dessus.
+    /// La page ignore la zone sûre du haut (`pageAvecBandeau`) : la carte
+    /// réserve elle-même la hauteur des barres au-dessus d'elle.
     private func enBandeau(_ etat: EtatBandeau) -> some View {
         contenu
-            .padding(.top, etat.margeHaute)
-            .padding(.horizontal, 4)
-            .padding(.bottom, 4 + reserveBas)
-            .frame(
-                maxWidth: .infinity,
-                minHeight: etat.margeHaute + Self.hauteurMinimale + reserveBas,
-                alignment: .bottomLeading
-            )
-            .background(alignment: .bottom) {
+            .padding(.bottom, reserveBas)
+            .frame(maxWidth: .infinity, alignment: .bottomLeading)
+            .background {
                 let parallaxe = !reduireAnimations
-                fondBandeau
+                let repos = etat.margeHaute + Self.ecartSousBarre
+                fond
+                    // Au défilement, le dégradé remonte moins vite que le
+                    // texte : effet de profondeur, coupé par Réduire les
+                    // animations. Décalé *dans* la carte, qui reste en place.
                     .visualEffect { vue, proxy in
                         let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
-                        let hauteur = max(proxy.size.height, 1)
-                        let tire = max(0, y)
-                        // Au défilement, le dégradé remonte moins vite que le
-                        // texte : effet de profondeur, coupé par Réduire les
-                        // animations.
-                        let retard = parallaxe ? max(0, -y) * 0.4 : 0
-                        return vue
-                            .scaleEffect(x: 1, y: (hauteur + tire) / hauteur, anchor: .bottom)
-                            .offset(y: retard)
+                        return vue.offset(y: parallaxe ? max(0, repos - y) * 0.4 : 0)
                     }
-                    // Coupe le dégradé décalé au bas du bandeau, sans brider
-                    // l'étirement vers le haut.
-                    .mask(alignment: .bottom) {
-                        Rectangle().padding(.top, -4000)
-                    }
+                    .clipShape(NiveauCarte.carte.forme)
+                    .shadow(color: .black.opacity(0.14), radius: 12, x: 0, y: 6)
             }
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.frame(in: .scrollView(axis: .vertical)).maxY
             } action: { bas in
                 etat.basBandeau = bas
-                // Replié dès que le bas du bandeau passe sous la barre de
+                // Replié dès que le bas de la carte passe sous la barre de
                 // navigation : la barre reprend alors le titre en petit.
                 etat.replie = bas - reserveBas < etat.margeHaute + 24
             }
-            .padding(.horizontal, -etat.debordHorizontal)
-            .padding(.top, -etat.debordHaut)
+            // Même écart sous la barre sur toutes les pages, égal à la marge
+            // latérale des cartes, quelle que soit la marge haute de la page.
+            .padding(.top, etat.margeHaute + Self.ecartSousBarre - etat.debordHaut)
     }
 
-    private var fond: some View { degrade(pleinEcran: false) }
+    /// Écart entre la barre de navigation et la carte : la marge latérale
+    /// des pages.
+    private static let ecartSousBarre: CGFloat = 16
 
-    private var fondBandeau: some View { degrade(pleinEcran: true) }
-
-    /// En carte, la lueur est en haut. En bandeau, le haut passe sous l'heure
-    /// et le bouton retour : il reste profond, pour qu'ils se lisent en blanc,
-    /// et la lueur descend derrière le titre — le bandeau se lit d'un bloc
-    /// au lieu d'un haut délavé posé sur un bas dense.
-    private func degrade(pleinEcran: Bool) -> some View {
+    private var fond: some View {
         let p = ambiance.palette
-        let couleurs: [Color] = pleinEcran
-            ? [
-                p.profond, p.fond,   p.profond,
-                p.milieu,  p.halo,   p.second,
-                p.fond,    p.milieu, p.profond,
-            ]
-            : [
-                p.halo,    p.milieu, p.second,
-                p.milieu,  p.fond,   p.milieu,
-                p.fond,    p.profond, p.fond,
-            ]
-        return MeshGradient(
-            width: 3,
-            height: 3,
-            points: [
-                // Grille volontairement irrégulière : une grille droite
-                // produit des bandes horizontales, un point décalé suffit à
-                // faire couler la couleur en diagonale.
-                .init(0.00, 0.00), .init(0.55, 0.00), .init(1.00, 0.00),
-                .init(0.00, 0.45), .init(0.38, 0.58), .init(1.00, 0.38),
-                .init(0.00, 1.00), .init(0.62, 1.00), .init(1.00, 1.00),
-            ],
-            colors: couleurs,
-            colorSpace: .perceptual
-        )
+        let couleurs: [Color] = [
+            p.halo,    p.milieu, p.second,
+            p.milieu,  p.fond,   p.milieu,
+            p.fond,    p.profond, p.fond,
+        ]
+        // À l'arrivée sur la page, les courants de couleur glissent vers leur
+        // place et le grain retombe à sa densité, sur `dureeArrivee`, puis
+        // tout s'arrête : une matière qui se pose, pas une animation qui
+        // tourne pendant la lecture. Rien ne bouge avec Réduire les
+        // animations.
+        let fige = animationArriveeTerminee || reduireAnimations
+        return TimelineView(.animation(paused: fige)) { contexte in
+            let ecoule = fige ? Self.dureeArrivee : contexte.date.timeIntervalSince(arrivee)
+            let x = min(1, max(0, ecoule / Self.dureeArrivee))
+            // Courbe douce aux deux bouts (smootherstep) : départ et arrivée
+            // sans à-coup.
+            let lisse: Double = x * x * x * (x * (6 * x - 15) + 10)
+            let reste = Float(1 - lisse)
+            let d = decalagesArrivee
+            MeshGradient(
+                width: 3,
+                height: 3,
+                points: [
+                    // Grille volontairement irrégulière : une grille droite
+                    // produit des bandes horizontales, un point décalé suffit à
+                    // faire couler la couleur en diagonale.
+                    // Les points de bord ne glissent que le long de leur bord.
+                    SIMD2<Float>(0, 0), SIMD2<Float>(0.55 + d.x1 * reste, 0), SIMD2<Float>(1, 0),
+                    SIMD2<Float>(0, 0.45 + d.y3 * reste), SIMD2<Float>(0.38 + d.x4 * reste, 0.58 + d.y4 * reste), SIMD2<Float>(1, 0.38 + d.y5 * reste),
+                    SIMD2<Float>(0, 1), SIMD2<Float>(0.62 + d.x7 * reste, 1), SIMD2<Float>(1, 1),
+                ],
+                colors: couleurs,
+                colorSpace: .perceptual
+            )
         // Grain appliqué **au dégradé**, pas en calque au-dessus : le shader
         // reçoit la couleur déjà rendue et la fait varier pixel par pixel.
         // Un calque d'image tuilée trahissait sa trame sur les grandes
@@ -315,11 +312,38 @@ struct EnTeteAnalyse: View {
                 // matière, pas se deviner. Le bruit reste centré sur zéro,
                 // donc il ne change pas la luminosité moyenne du dégradé et
                 // le texte blanc garde son contraste.
-                .float(colorScheme == .dark ? 0.22 : 0.15),
+                .float((colorScheme == .dark ? 0.17 : 0.11) * (1 + 0.5 * reste)),
                 .float(ambiance.graineGrain)
             )
         )
+        }
+        .task {
+            guard !animationArriveeTerminee else { return }
+            // Départ à l'apparition réelle, pas à la création de la vue, et
+            // d'un point différent à chaque ouverture.
+            decalagesArrivee = .aleatoires()
+            arrivee = .now
+            try? await Task.sleep(for: .seconds(Self.dureeArrivee))
+            animationArriveeTerminee = true
+        }
     }
+
+    /// Écart de départ des points mobiles du dégradé, tiré au hasard à
+    /// chaque arrivée sur la page.
+    struct DecalagesArrivee {
+        var x1: Float = 0, y3: Float = 0, x4: Float = 0, y4: Float = 0, y5: Float = 0, x7: Float = 0
+
+        static func aleatoires() -> Self {
+            func tirage(_ amplitude: Float) -> Float {
+                // Jamais trop près de zéro : le mouvement doit se voir.
+                Float.random(in: amplitude * 0.5...amplitude) * (Bool.random() ? 1 : -1)
+            }
+            return Self(x1: tirage(0.35), y3: tirage(0.3), x4: tirage(0.3), y4: tirage(0.3), y5: tirage(0.3), x7: tirage(0.35))
+        }
+    }
+
+    /// Durée de l'animation d'arrivée du dégradé.
+    private static let dureeArrivee: Double = 3.5
 
     /// Badge en haut, titre et accroche en bas — le `Spacer` les repousse
     /// chacun vers son bord. Les trois étaient auparavant collés au bas de la
