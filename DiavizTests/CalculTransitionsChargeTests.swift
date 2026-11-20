@@ -150,6 +150,9 @@ struct CalculTransitionsChargeTests {
         #expect(t.frise.first?.debut == t.debutFrise)
         #expect(t.frise.last?.nature == .hausse)
         #expect(t.joursSeancesFrise.contains(jour(0)))
+        // Les jours plus anciens restent consultables ; la frise en est la fin.
+        #expect(t.joursHorizon.count > t.joursFrise.count)
+        #expect(Array(t.joursHorizon.suffix(t.joursFrise.count)) == t.joursFrise)
     }
 
     // MARK: - Réglages

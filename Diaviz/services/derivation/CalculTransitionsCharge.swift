@@ -221,6 +221,9 @@ nonisolated struct SyntheseTransitions: Sendable, Equatable {
     var joursFrise: [JourFrise] = []
     /// Toutes les périodes de l'horizon (frise non bornée).
     var periodesHorizon: [PeriodeFrise] = []
+    /// Tous les jours de l'horizon (90 jours), du plus ancien à aujourd'hui :
+    /// pour consulter les semaines précédentes.
+    var joursHorizon: [JourFrise] = []
 
     static let vide = SyntheseTransitions(
         enCours: nil, depuis: nil, comparaison: nil, passees: [], frise: [],
@@ -483,13 +486,14 @@ nonisolated enum CalculTransitionsCharge {
 
         let depuis: Date? = enCours?.debut ?? passees.first?.fin ?? premierLisible.map(date)
 
-        let joursFrise: [JourFrise] = (0..<Self.joursFrise).compactMap { k -> JourFrise? in
-            guard let jour = cal.date(byAdding: .day, value: k, to: debutFrise),
-                  let lendemain = cal.date(byAdding: .day, value: 1, to: jour) else { return nil }
+        // Tous les jours de l'horizon, pour remonter dans le temps ; la
+        // frise de la carte en est la fin.
+        let joursHorizon: [JourFrise] = horizon.compactMap { jour -> JourFrise? in
+            guard let lendemain = cal.date(byAdding: .day, value: 1, to: jour) else { return nil }
             let faitsJour = joursParDate[jour]
             return JourFrise(
                 jour: jour,
-                nature: frise.last { $0.debut <= jour }?.nature ?? .debutHistorique,
+                nature: periodes.last { $0.debut <= jour }?.nature ?? .debutHistorique,
                 seances: seances.filter { $0.debut >= jour && $0.debut < lendemain }.sorted { $0.debut < $1.debut },
                 minutesSeances: faitsJour?.minutesSeances ?? 0,
                 minutesMarche: faitsJour?.minutesMarche ?? 0,
@@ -499,6 +503,7 @@ nonisolated enum CalculTransitionsCharge {
                 changements: changements.filter { $0.date >= jour && $0.date < lendemain }
             )
         }
+        let joursFrise = joursHorizon.filter { $0.jour >= debutFrise }
 
         return SyntheseTransitions(
             enCours: enCours,
@@ -516,7 +521,8 @@ nonisolated enum CalculTransitionsCharge {
                 }
             },
             joursFrise: joursFrise,
-            periodesHorizon: periodes
+            periodesHorizon: periodes,
+            joursHorizon: joursHorizon
         )
     }
 

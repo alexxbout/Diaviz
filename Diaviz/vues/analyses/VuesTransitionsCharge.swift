@@ -297,35 +297,110 @@ struct CarteEnCeMoment: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        if !t.joursFrise.isEmpty {
+        if !t.joursHorizon.isEmpty {
             Picker("Affichage", selection: $vue) {
                 ForEach(VueFriseCharge.allCases, id: \.self) { Text($0.libelle).tag($0) }
             }
             .pickerStyle(.segmented)
             .padding(.top, 4)
 
-            let choisi = jourChoisi.flatMap { j in t.joursFrise.first { $0.jour == j } } ?? t.joursFrise.last
+            let tous = t.joursHorizon
+            let index = jourChoisi.flatMap { j in tous.firstIndex { $0.jour == j } } ?? tous.count - 1
+            let page = PageFrise.contenant(index, vue: vue, jours: tous)
+            NavigationPeriode(
+                libelle: page.libelle,
+                vue: vue,
+                precedente: page.debut > 0 ? { choisir(tous[page.debut - 1].jour) } : nil,
+                suivante: page.fin + 1 < tous.count ? { choisir(tous[PageFrise.contenant(page.fin + 1, vue: vue, jours: tous).fin].jour) } : nil
+            )
+            let joursPage = Array(tous[page.debut...page.fin])
             Group {
                 switch vue {
-                case .jours:      VisuelJoursCharge(jours: t.joursFrise, choisi: choisi?.jour, choisir: choisir)
-                case .calendrier: VisuelCalendrierCharge(jours: t.joursFrise, choisi: choisi?.jour, choisir: choisir)
+                case .jours:
+                    VisuelJoursCharge(jours: joursPage, choisi: tous[index].jour, finAujourdhui: page.fin == tous.count - 1, choisir: choisir)
+                case .calendrier:
+                    VisuelCalendrierCharge(jours: joursPage, mois: tous[index].jour, choisi: tous[index].jour, choisir: choisir)
                 }
             }
             .transaction { $0.animation = nil }
-            if let choisi, let index = t.joursFrise.firstIndex(where: { $0.jour == choisi.jour }) {
-                let jours = t.joursFrise
-                DetailJourCharge(
-                    jour: choisi,
-                    enCours: t.enCours != nil && choisi.jour >= (t.enCours?.debut ?? .distantFuture),
-                    precedent: index > 0 ? { choisir(jours[index - 1].jour) } : nil,
-                    suivant: index + 1 < jours.count ? { choisir(jours[index + 1].jour) } : nil
-                )
-            }
+            DetailJourCharge(
+                jour: tous[index],
+                enCours: t.enCours != nil && tous[index].jour >= (t.enCours?.debut ?? .distantFuture),
+                precedent: index > 0 ? { choisir(tous[index - 1].jour) } : nil,
+                suivant: index + 1 < tous.count ? { choisir(tous[index + 1].jour) } : nil
+            )
         }
     }
 
     private func choisir(_ jour: Date) {
         jourChoisi = jour
+    }
+}
+
+/// Page affichée de la frise : 31 jours (vue Jours), un mois (Calendrier).
+/// La page suit toujours le jour choisi : changer de période choisit son
+/// dernier jour, et les flèches du détail passent d'une page à l'autre.
+struct PageFrise: Equatable {
+    /// Index inclus dans les jours de l'horizon.
+    let debut: Int
+    let fin: Int
+    let libelle: String
+
+    static let joursParPage = CalculTransitionsCharge.joursFrise
+
+    static func contenant(_ index: Int, vue: VueFriseCharge, jours: [JourFrise]) -> PageFrise {
+        let dernier = jours.count - 1
+        switch vue {
+        case .jours:
+            // Pages de 31 jours comptées depuis aujourd'hui ; la plus
+            // ancienne est calée sur le premier jour pour rester pleine.
+            let rang = (dernier - index) / joursParPage
+            var fin = dernier - rang * joursParPage
+            var debut = fin - joursParPage + 1
+            if debut < 0 { debut = 0; fin = min(joursParPage - 1, dernier) }
+            let texte = "\(FormatTransition.date(jours[debut].jour)) – \(fin == dernier ? "aujourd'hui" : FormatTransition.date(jours[fin].jour))"
+            return PageFrise(debut: debut, fin: fin, libelle: texte)
+        case .calendrier:
+            let cal = Calendar.current
+            let jour = jours[index].jour
+            let debut = jours.firstIndex { cal.isDate($0.jour, equalTo: jour, toGranularity: .month) } ?? index
+            let fin = jours.lastIndex { cal.isDate($0.jour, equalTo: jour, toGranularity: .month) } ?? index
+            let mois = jour.formatted(.dateTime.month(.wide).year().locale(FormatTransition.locale))
+            return PageFrise(debut: debut, fin: fin, libelle: mois.prefix(1).uppercased() + mois.dropFirst())
+        }
+    }
+}
+
+/// Période affichée et flèches pour remonter dans le temps.
+struct NavigationPeriode: View {
+    let libelle: String
+    let vue: VueFriseCharge
+    let precedente: (() -> Void)?
+    let suivante: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            fleche("chevron.left", vue == .jours ? "31 jours précédents" : "Mois précédent", action: precedente)
+            Text(libelle)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
+            fleche("chevron.right", vue == .jours ? "31 jours suivants" : "Mois suivant", action: suivante)
+        }
+        .padding(.horizontal, -12)
+    }
+
+    private func fleche(_ symbole: String, _ libelle: String, action: (() -> Void)?) -> some View {
+        Button { action?() } label: {
+            Image(systemName: symbole)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(action == nil ? Color.secondary.opacity(0.4) : Color.accentColor)
+        .disabled(action == nil)
+        .accessibilityLabel(libelle)
     }
 }
 
@@ -342,6 +417,8 @@ struct CarteEnCeMoment: View {
 struct VisuelJoursCharge: View {
     let jours: [JourFrise]
     let choisi: Date?
+    /// La page finit aujourd'hui : « En cours » et « Auj. » à droite.
+    var finAujourdhui = true
     let choisir: (Date) -> Void
 
     private let hauteur: CGFloat = 96
@@ -445,7 +522,7 @@ struct VisuelJoursCharge: View {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(segments.enumerated()), id: \.offset) { index, s in
                     let dernier = index == segments.count - 1
-                    let texte = Text(dernier && s.nature != .stable && s.nature != .debutHistorique ? "En cours" : FormatTransition.libelle(s.nature))
+                    let texte = Text(dernier && finAujourdhui && s.nature != .stable && s.nature != .debutHistorique ? "En cours" : FormatTransition.libelle(s.nature))
                         .font(.caption2.weight(dernier ? .semibold : .regular))
                         .foregroundStyle(TeintesCharge.texte(s.nature))
                     if dernier {
@@ -462,7 +539,11 @@ struct VisuelJoursCharge: View {
         HStack {
             if let premier = jours.first { Text(FormatTransition.date(premier.jour)) }
             Spacer()
-            Text("Auj.").fontWeight(.semibold).foregroundStyle(.primary)
+            if finAujourdhui {
+                Text("Auj.").fontWeight(.semibold).foregroundStyle(.primary)
+            } else if let dernier = jours.last {
+                Text(FormatTransition.date(dernier.jour))
+            }
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
@@ -500,6 +581,8 @@ nonisolated struct TraitPointille: Shape {
 /// bleu si un réglage a changé. Le fond donne la période.
 struct VisuelCalendrierCharge: View {
     let jours: [JourFrise]
+    /// Un jour du mois affiché.
+    let mois: Date
     let choisi: Date?
     let choisir: (Date) -> Void
 
@@ -508,9 +591,11 @@ struct VisuelCalendrierCharge: View {
     private var cases: [(date: Date, jour: JourFrise?)] {
         var cal = Calendar.current
         cal.firstWeekday = 2
-        guard let premier = jours.first?.jour, let dernier = jours.last?.jour,
-              let debut = cal.dateInterval(of: .weekOfYear, for: premier)?.start,
-              let finSemaine = cal.dateInterval(of: .weekOfYear, for: dernier)?.end else { return [] }
+        // Semaines entières du mois : les jours hors du mois, ou hors de
+        // l'historique, restent en gris sans être touchables.
+        guard let intervalle = cal.dateInterval(of: .month, for: mois),
+              let debut = cal.dateInterval(of: .weekOfYear, for: intervalle.start)?.start,
+              let finSemaine = cal.dateInterval(of: .weekOfYear, for: intervalle.end.addingTimeInterval(-1))?.end else { return [] }
         let parJour = Dictionary(jours.map { ($0.jour, $0) }, uniquingKeysWith: { a, _ in a })
         var resultat: [(Date, JourFrise?)] = []
         var d = debut
