@@ -524,7 +524,7 @@ rubrique("Synthèse glycémique", "Indicateurs du consensus international, évol
     c += `<h3>Répartition du temps par zone (consensus international 2019)</h3>` + barreZones(S);
   }
   c += `<h2>Évolution jour par jour</h2>`;
-  c += `<div class="legende"><span>Score du jour = 100 − GRI (indice de risque glycémique, Klonoff 2022) ; il baisse surtout avec les hypos.</span></div>`;
+  c += `<div class="legende"><span>GRI (Glycemia Risk Index, Klonoff 2022) : indice de 0 à 100 qui combine le temps passé hors cible, en pondérant plus les hypos et les valeurs extrêmes (&lt; 54 ×3, 54–69 ×2,4, &gt; 250 ×1,6, 181–250 ×0,8). Score du jour = 100 − GRI : plus il est haut, mieux c'est.</span></div>`;
   c += `<div class="legende"><span><i style="background:${C.tbr2}"></i>&lt; 54</span><span><i style="background:${C.tbr1}"></i>54–69</span><span><i style="background:${C.tir}"></i>70–180</span><span><i style="background:${C.tar1}"></i>181–250</span><span><i style="background:${C.tar2}"></i>&gt; 250</span><span>pointillé : objectif 70 % dans la cible</span></div>`;
   c += grapheScores();
   const avecScore = J.filter(j => j.score);
