@@ -5,6 +5,7 @@
 
 import Foundation
 import SwiftData
+import UIKit
 
 // MARK: - Période
 
@@ -89,6 +90,10 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
     let verdictBasale: VerdictBasaleR?
     /// Paramètres configurés dans le profil au moment de la génération.
     let reglages: [ReglageR]
+    /// Icônes SF Symbols rendues en PNG (data URI), par clé :
+    /// `repas`, `rapide`, `lente`, `correction`, `param`,
+    /// `resuc:<intention>`, `sport:<type>`. Absentes → le gabarit n'affiche rien.
+    let icones: [String: String]
 
     nonisolated struct ReglageR: Encodable, Sendable {
         let groupe: String
@@ -555,8 +560,42 @@ enum RapportMedecinDonnees {
             nuits: nuitsR,
             soirs: soirsR,
             verdictBasale: verdictBasale,
-            reglages: reglages(profil)
+            reglages: reglages(profil),
+            icones: icones()
         )
+    }
+
+    // MARK: - Icônes
+
+    /// Rend chaque symbole en PNG @3x, teinté, à insérer comme image.
+    private static func icones() -> [String: String] {
+        func uri(_ nom: String, _ couleur: UIColor) -> String? {
+            let config = UIImage.SymbolConfiguration(pointSize: 30, weight: .semibold)
+            guard let image = UIImage(systemName: nom, withConfiguration: config)?
+                .withTintColor(couleur, renderingMode: .alwaysOriginal) else { return nil }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2
+            let rendu = UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+                image.draw(at: .zero)
+            }
+            return rendu.pngData().map { "data:image/png;base64,\($0.base64EncodedString())" }
+        }
+        func hex(_ v: UInt32) -> UIColor {
+            UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+                    blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+        }
+        var d: [String: String] = [:]
+        let fixes: [(String, String, UInt32)] = [
+            ("repas", "fork.knife", 0x7F56D9),
+            ("rapide", "syringe.fill", 0x7F56D9),
+            ("correction", "syringe.fill", 0xEA580C),
+            ("lente", "syringe.fill", 0x2563EB),
+            ("param", "gearshape.fill", 0x111111),
+        ]
+        for (cle, nom, couleur) in fixes { d[cle] = uri(nom, hex(couleur)) }
+        for intention in IntentionResucrage.allCases { d["resuc:" + intention.rawValue] = uri(intention.icone, hex(0xDC2626)) }
+        for type in TypeSport.allCases { d["sport:" + type.rawValue] = uri(type.icone, hex(0x0369A1)) }
+        return d
     }
 
     // MARK: - Paramètres configurés
