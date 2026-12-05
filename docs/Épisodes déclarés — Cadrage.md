@@ -40,7 +40,7 @@ Certaines périodes (un traitement par corticoïdes, une maladie) dérèglent la
 | **Accueil** | Encart en tête tant qu'un épisode tourne : titre, « Jour 3 sur 5 », depuis quand, barre de progression (absente si durée indéterminée), trois chiffres face à l'habituel (moyenne, temps dans la cible, rapide par jour), boutons « Voir le détail » et « Terminer ». |
 | **Démarrer** (sheet) | Catégorie (Médicament, Maladie, Voyage, Cycle, Autre) sur une seule ligne qui défile horizontalement, titre, note, début, durée prévue, switches « Exclure des analyses » et « Inclure au rapport médecin ». |
 | **Terminer** (sheet) | Fin : maintenant, date prévue ou autre. Bandeau si la durée prévue est dépassée. Titre, bilan en une phrase. |
-| **Journal** | Nouvelle carte « Épisodes » entre Resucrage et Mes données. Bord accentué quand un épisode tourne. |
+| **Journal** | Nouvelle carte « Épisodes » entre Resucrage et Mes données. Teinte jaune ambré, sans bordure, même pendant un épisode. |
 | **Liste** | Carte de présentation, épisode en cours, épisodes passés. À droite de chaque ligne : temps dans la cible sur l'épisode et écart avec l'habituel. Sous le titre : barre bas / cible / haut. Pas de courbe : illisible sur plusieurs jours à cette taille. |
 | **Détail** | Voir § 4. |
 
