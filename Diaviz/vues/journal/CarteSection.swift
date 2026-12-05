@@ -9,10 +9,9 @@ import SwiftUI
 
 /// Carte de section compacte du Journal, sur le fond de carte standard :
 ///
-/// - **Fond** : `surfaceCarte()`, blanc (gris foncé en mode sombre), comme
-///   toutes les cartes posées sur le fond de page. Plus de teinte ni d'ombre
-///   colorée : les trois couches de la même couleur (fond, ombre, titre)
-///   faisaient « flash ».
+/// - **Fond** : `surfaceCarte(fond:)`, teinté à 6 % de la couleur du
+///   domaine. Pas d'ombre colorée ni de titre teinté : les trois couches de
+///   la même couleur (fond, ombre, titre) faisaient « flash ».
 /// - **Icône** : la seule touche de couleur — badge circulaire plein
 ///   `couleur.gradient`, SF Symbol blanc, comme les icônes de Réglages ou de
 ///   Santé. `couleur` est celle du domaine (`DomaineDiaviz`).
@@ -71,7 +70,7 @@ struct CarteSection: View {
         // enregistrées aujourd'hui ») — sans plancher commun les trois
         // cartes n'avaient pas la même hauteur.
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-        .surfaceCarte()
+        .surfaceCarte(fond: couleur.opacity(0.06))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(titre), \(sousTitreEffectif)")
         .accessibilityAddTraits(.isButton)

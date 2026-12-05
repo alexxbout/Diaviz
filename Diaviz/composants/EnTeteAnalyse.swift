@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// Carte de présentation posée en tête d'une page d'analyse : un dégradé
-/// génératif grainé, le nom de l'analyse et une phrase qui dit ce qu'elle
+/// génératif fixe, le nom de l'analyse et une phrase qui dit ce qu'elle
 /// observe.
 ///
 /// **Aucun asset.** Une image aurait dû être déclinée en @2x/@3x, refaite pour
@@ -22,7 +22,7 @@ import SwiftUI
 /// page regarde, la conclusion appartient aux cartes qui suivent.
 struct EnTeteAnalyse: View {
 
-    /// Ambiance d'une page d'analyse. Le **sujet** (icône, grain) est propre à
+    /// Ambiance d'une page d'analyse. Le **sujet** (icône) est propre à
     /// la page ; la **couleur** vient de son domaine (`DomaineDiaviz`) : deux
     /// analyses du même domaine portent la même teinte, une page ne s'invente
     /// pas sa couleur. Les pages qui n'analysent rien (Mes données,
@@ -32,10 +32,11 @@ struct EnTeteAnalyse: View {
         case nuit
         /// Hypos au coucher — domaine Nuit.
         case coucher
-        /// Détail du score — graphite neutre. Teinte **fixe** : elle ne suit
-        /// pas la valeur du score, sinon la carte annoncerait le verdict avant
-        /// qu'on l'ait lu. Ni vert (cible) ni une couleur de domaine : le
-        /// score les résume tous.
+        /// Détail du score — vert-jaune fixe. Exception à la règle des
+        /// domaines, choisie par Alexandre le 6 décembre 2026 : le bandeau
+        /// garde la teinte historique du score. Teinte **fixe** : elle ne
+        /// suit pas la valeur du score, sinon la carte annoncerait le verdict
+        /// avant qu'on l'ait lu.
         case score
         /// Écart de ratio (R1) — domaine Repas.
         case ratio
@@ -47,22 +48,6 @@ struct EnTeteAnalyse: View {
         case chargeActivite
         /// Détail d'un épisode déclaré — domaine Épisodes.
         case episodes
-
-        /// Décale le motif de bruit d'une analyse à l'autre : deux cartes
-        /// affichées l'une sous l'autre partageraient sinon exactement le même
-        /// grain, ce que l'œil repère.
-        var graineGrain: Float {
-            switch self {
-            case .nuit:         0
-            case .coucher:      137
-            case .score:        271
-            case .ratio:        419
-            case .glucides:     563
-            case .repasARevoir: 853
-            case .chargeActivite: 1129
-            case .episodes:     1283
-            }
-        }
 
         /// SF Symbol du badge — le sujet de la page, pas sa conclusion.
         var icone: String {
@@ -98,8 +83,18 @@ struct EnTeteAnalyse: View {
         /// ne s'éclaircit pas — il resterait sous le texte blanc — il change
         /// de valeur en gardant sa densité.
         var palette: (profond: Color, fond: Color, milieu: Color, halo: Color, second: Color) {
-            Self.palette(du: domaine)
+            if self == .score { return Self.paletteScore }
+            return Self.palette(du: domaine)
         }
+
+        /// Vert-jaune du détail du score, hors règle des domaines.
+        private static let paletteScore: (profond: Color, fond: Color, milieu: Color, halo: Color, second: Color) = (
+            Color(sombre: (0x0D, 0x2A, 0x18), clair: (0x18, 0x45, 0x2A)),
+            Color(sombre: (0x14, 0x40, 0x20), clair: (0x22, 0x5E, 0x33)),
+            Color(sombre: (0x33, 0x76, 0x2C), clair: (0x44, 0x88, 0x3A)),
+            Color(sombre: (0x8C, 0xD4, 0x40), clair: (0x88, 0xBC, 0x46)),
+            Color(sombre: (0xD2, 0xDE, 0x3E), clair: (0xC2, 0xCC, 0x4A))
+        )
 
         /// Une palette par domaine, déclinée de sa couleur (`DomaineDiaviz`).
         private static func palette(du domaine: DomaineDiaviz) -> (profond: Color, fond: Color, milieu: Color, halo: Color, second: Color) {
@@ -166,9 +161,6 @@ struct EnTeteAnalyse: View {
         }
     }
 
-    /// Le grain est plus discret en mode clair : sur un fond lumineux, la
-    /// même amplitude se lit comme de la saleté plutôt que comme une matière.
-    @Environment(\.colorScheme) private var colorScheme
 
     var surtitre: String? = nil
     let titre: String
@@ -187,9 +179,6 @@ struct EnTeteAnalyse: View {
     /// (`pageAvecBandeau`) ; absent, l'en-tête reste une carte arrondie.
     @Environment(EtatBandeau.self) private var bandeau: EtatBandeau?
     @Environment(\.accessibilityReduceMotion) private var reduireAnimations
-    @State private var arrivee = Date()
-    @State private var animationArriveeTerminee = false
-    @State private var decalagesArrivee = DecalagesArrivee()
 
     var body: some View {
         Group {
@@ -256,77 +245,23 @@ struct EnTeteAnalyse: View {
             p.milieu,  p.fond,   p.milieu,
             p.fond,    p.profond, p.fond,
         ]
-        // À l'arrivée sur la page, les courants de couleur glissent vers leur
-        // place et le grain retombe à sa densité, sur `dureeArrivee`, puis
-        // tout s'arrête : une matière qui se pose, pas une animation qui
-        // tourne pendant la lecture. Rien ne bouge avec Réduire les
-        // animations.
-        let fige = animationArriveeTerminee || reduireAnimations
-        return TimelineView(.animation(paused: fige)) { contexte in
-            let ecoule = fige ? Self.dureeArrivee : contexte.date.timeIntervalSince(arrivee)
-            let x = min(1, max(0, ecoule / Self.dureeArrivee))
-            // Courbe douce aux deux bouts (smootherstep) : départ et arrivée
-            // sans à-coup.
-            let lisse: Double = x * x * x * (x * (6 * x - 15) + 10)
-            let reste = Float(1 - lisse)
-            let d = decalagesArrivee
-            MeshGradient(
-                width: 3,
-                height: 3,
-                points: [
-                    // Grille volontairement irrégulière : une grille droite
-                    // produit des bandes horizontales, un point décalé suffit à
-                    // faire couler la couleur en diagonale.
-                    // Les points de bord ne glissent que le long de leur bord.
-                    SIMD2<Float>(0, 0), SIMD2<Float>(0.55 + d.x1 * reste, 0), SIMD2<Float>(1, 0),
-                    SIMD2<Float>(0, 0.45 + d.y3 * reste), SIMD2<Float>(0.38 + d.x4 * reste, 0.58 + d.y4 * reste), SIMD2<Float>(1, 0.38 + d.y5 * reste),
-                    SIMD2<Float>(0, 1), SIMD2<Float>(0.62 + d.x7 * reste, 1), SIMD2<Float>(1, 1),
-                ],
-                colors: couleurs,
-                colorSpace: .perceptual
-            )
-        // Grain appliqué **au dégradé**, pas en calque au-dessus : le shader
-        // reçoit la couleur déjà rendue et la fait varier pixel par pixel.
-        // Un calque d'image tuilée trahissait sa trame sur les grandes
-        // largeurs et changeait de densité selon l'échelle de l'écran.
-        .colorEffect(
-            ShaderLibrary.grainDiaviz(
-                // Amplitude assumée : le grain doit se voir comme une
-                // matière, pas se deviner. Le bruit reste centré sur zéro,
-                // donc il ne change pas la luminosité moyenne du dégradé et
-                // le texte blanc garde son contraste.
-                .float((colorScheme == .dark ? 0.17 : 0.11) * (1 + 0.5 * reste)),
-                .float(ambiance.graineGrain)
-            )
+        // Dégradé fixe, sans grain ni animation d'arrivée : il s'affiche
+        // directement dans sa position finale.
+        return MeshGradient(
+            width: 3,
+            height: 3,
+            points: [
+                // Grille volontairement irrégulière : une grille droite
+                // produit des bandes horizontales, un point décalé suffit à
+                // faire couler la couleur en diagonale.
+                SIMD2<Float>(0, 0), SIMD2<Float>(0.55, 0), SIMD2<Float>(1, 0),
+                SIMD2<Float>(0, 0.45), SIMD2<Float>(0.38, 0.58), SIMD2<Float>(1, 0.38),
+                SIMD2<Float>(0, 1), SIMD2<Float>(0.62, 1), SIMD2<Float>(1, 1),
+            ],
+            colors: couleurs,
+            colorSpace: .perceptual
         )
-        }
-        .task {
-            guard !animationArriveeTerminee else { return }
-            // Départ à l'apparition réelle, pas à la création de la vue, et
-            // d'un point différent à chaque ouverture.
-            decalagesArrivee = .aleatoires()
-            arrivee = .now
-            try? await Task.sleep(for: .seconds(Self.dureeArrivee))
-            animationArriveeTerminee = true
-        }
     }
-
-    /// Écart de départ des points mobiles du dégradé, tiré au hasard à
-    /// chaque arrivée sur la page.
-    struct DecalagesArrivee {
-        var x1: Float = 0, y3: Float = 0, x4: Float = 0, y4: Float = 0, y5: Float = 0, x7: Float = 0
-
-        static func aleatoires() -> Self {
-            func tirage(_ amplitude: Float) -> Float {
-                // Jamais trop près de zéro : le mouvement doit se voir.
-                Float.random(in: amplitude * 0.5...amplitude) * (Bool.random() ? 1 : -1)
-            }
-            return Self(x1: tirage(0.35), y3: tirage(0.3), x4: tirage(0.3), y4: tirage(0.3), y5: tirage(0.3), x7: tirage(0.35))
-        }
-    }
-
-    /// Durée de l'animation d'arrivée du dégradé.
-    private static let dureeArrivee: Double = 3.5
 
     /// Badge en haut, titre et accroche en bas — le `Spacer` les repousse
     /// chacun vers son bord. Les trois étaient auparavant collés au bas de la

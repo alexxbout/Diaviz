@@ -13,7 +13,7 @@ Règle de présentation de l'app, posée le 6 décembre 2026. Maquettes : artefa
 | Registre et détail | Repas, Médications, Activités sportives, Resucrage, liste des Épisodes, détail d'un repas ou d'une séance | Grand titre système, pas de bandeau |
 | Réglages et contenu | Profil, Mes données, Bibliothèque, Rapport médecin | Grand titre système, liste groupée |
 
-Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre à la page. Le détail du score, qui résume tous les domaines, est en graphite neutre.
+Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre à la page. **Exception : le détail du score** garde un bandeau vert-jaune fixe (choix d'Alexandre, 6 décembre 2026). Il résume tous les domaines et ne suit pas la valeur du score.
 
 ## Couleurs (`PaletteDiaviz.swift`)
 
@@ -37,7 +37,7 @@ Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre 
 
 ## Cartes
 
-- Fond de carte standard (`surfaceCarte()`) sur le fond groupé. Pas de fond teinté sur les cartes de navigation.
+- Fond de carte standard (`surfaceCarte()`) sur le fond groupé. Exception : les cartes du Journal ont un fond teinté léger, à 6 % de la couleur du domaine.
 - **Pas d'ombre colorée** sous une carte de contenu.
 - La couleur du domaine vit dans la pastille (badge plein, icône blanche) et les icônes. Titre en couleur de texte principale, chevron gris tertiaire.
 - Les icônes de la liste du Profil restent multicolores, comme Réglages : ce sont des repères, pas des domaines.
