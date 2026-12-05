@@ -62,6 +62,10 @@ struct SectionEpisodesEnCours: View {
     }
 }
 
+/// Une question : « un épisode tourne, où en est-il ? ». Toute la carte ouvre
+/// le détail. « Terminer » passe par l'appui long, le détail, ou un petit
+/// bouton qui n'apparaît qu'une fois la durée prévue dépassée (maquette v3
+/// validée le 2026-12-05).
 struct CarteEpisodeEnCours: View {
     let episode: EpisodeDeclare
     let tous: [EpisodeDeclare]
@@ -84,99 +88,110 @@ struct CarteEpisodeEnCours: View {
     }
 
     private var contenu: some View {
-        let bornes = episode.bornes
-        let avancement = CalculEpisodesDeclares.avancement(bornes, maintenant: Date())
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                IconeCategorieEpisode(categorie: episode.categorie)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Épisode en cours")
-                        .font(.caption.weight(.semibold))
+        let avancement = CalculEpisodesDeclares.avancement(episode.bornes, maintenant: Date())
+        let teinteJour: Color = avancement.depasse ? .orange : .primary
+        let forme = NiveauCarte.carte.forme
+        return Button(action: onDetail) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "smallcircle.filled.circle")
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(TeinteEpisode.couleur)
-                    Text(episode.titreAffiche)
-                        .font(.title3.bold())
-                        .lineLimit(2)
-                    Text(ligneAvancement(avancement) + " · Depuis le \(FormatEpisode.date(episode.debut))")
+                    Text("ÉPISODE EN COURS")
+                        .font(.footnote.weight(.bold))
+                        .tracking(0.6)
+                        .foregroundStyle(TeinteEpisode.couleur)
+                    Spacer(minLength: 8)
+                    Text(ligneJour(avancement))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(teinteJour)
+                        .monospacedDigit()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+
+                Text(episode.titreAffiche)
+                    .font(.title2.bold())
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .padding(.top, 8)
+
+                if let progression = avancement.progression {
+                    ProgressView(value: min(1, progression))
+                        .tint(avancement.depasse ? .orange : TeinteEpisode.couleur)
+                        .padding(.top, 12)
+                } else {
+                    Text(depuis)
                         .font(.subheadline)
-                        .foregroundStyle(avancement.depasse ? .orange : .secondary)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 6)
                 }
-                Spacer(minLength: 0)
-            }
 
-            if let progression = avancement.progression {
-                ProgressView(value: progression)
-                    .tint(avancement.depasse ? .orange : TeinteEpisode.couleur)
-            }
-
-            chiffres
-
-            HStack(spacing: 10) {
-                Button(action: onDetail) {
-                    Text("Voir le détail").frame(maxWidth: .infinity)
+                // Ligne du bas : la comparaison dès qu'elle tient ; avant, le
+                // début de l'épisode quand la barre a remplacé « Depuis… ».
+                let basDeCarte = fait ?? (avancement.progression != nil ? depuis : nil)
+                if basDeCarte != nil || avancement.depasse {
+                    HStack(alignment: .center) {
+                        if let basDeCarte {
+                            Text(basDeCarte)
+                                .font(.subheadline)
+                                .foregroundStyle(fait != nil ? .primary : .secondary)
+                                .monospacedDigit()
+                        }
+                        Spacer(minLength: 8)
+                        if avancement.depasse {
+                            Button("Terminer", action: onTerminer)
+                                .font(.subheadline.weight(.semibold))
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .tint(.primary)
+                        }
+                    }
+                    .padding(.top, 12)
                 }
-                .buttonStyle(.bordered)
-                Button(action: onTerminer) {
-                    Text("Terminer").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
             }
-            .controlSize(.large)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                forme.fill(Color(.secondarySystemGroupedBackground))
+                forme.fill(LinearGradient(
+                    colors: [TeinteEpisode.couleur.opacity(0.14), TeinteEpisode.couleur.opacity(0.06)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+            }
+            .overlay(forme.strokeBorder(TeinteEpisode.couleur, lineWidth: 3))
+            .contentShape(forme)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCarte()
-        .overlay(NiveauCarte.carte.forme.strokeBorder(TeinteEpisode.couleur.opacity(0.55), lineWidth: 1.5))
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Voir le détail", systemImage: "chevron.right", action: onDetail)
+            Button("Terminer l'épisode", systemImage: "stop.circle", action: onTerminer)
+        }
+        .accessibilityHint("Ouvre le détail de l'épisode")
+        .accessibilityAction(named: "Terminer l'épisode", onTerminer)
     }
 
-    private func ligneAvancement(_ a: AvancementEpisode) -> String {
+    private func ligneJour(_ a: AvancementEpisode) -> String {
         guard let sur = a.sur else { return "Jour \(a.jour)" }
         return a.depasse ? "Jour \(a.jour), prévu sur \(sur)" : "Jour \(a.jour) sur \(sur)"
     }
 
-    @ViewBuilder
-    private var chiffres: some View {
-        let c = synthese?.comparaison
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
-                chiffre("Moyenne", FormatEpisode.mgdl(c?.episode.moyenne),
-                        habituel: c?.habituel.moyenne.map { "\($0)" }, comparable: c?.comparable == true)
-                chiffre("Dans la cible", FormatEpisode.pourcent(c?.episode.tir),
-                        habituel: c?.habituel.tir.map { FormatEpisode.pourcent($0) }, comparable: c?.comparable == true)
-                chiffre("Rapide", FormatEpisode.unitesParJour(c?.episode.rapideParJour),
-                        habituel: c?.habituel.rapideParJour.map { FormatEpisode.unitesParJour($0) }, comparable: c?.comparable == true)
-            }
-            .redacted(reason: synthese == nil ? .placeholder : [])
-            if let c, !c.comparable {
-                Label(
-                    c.tropCourt ? "Trop court pour comparer : 48 h et 70 % de capteur au moins."
-                                : "Habituel indisponible : trop peu de données les 14 jours avant.",
-                    systemImage: "circle.dashed"
-                )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-        }
+    /// Durée indéterminée : « Depuis aujourd'hui, 8:05 », « Depuis hier,
+    /// 21:30 » ou « Depuis le 27 nov. ».
+    private var depuis: String {
+        let cal = Calendar.current
+        if cal.isDateInToday(episode.debut) { return "Depuis aujourd'hui, \(FormatEpisode.heure(episode.debut))" }
+        if cal.isDateInYesterday(episode.debut) { return "Depuis hier, \(FormatEpisode.heure(episode.debut))" }
+        return "Depuis le \(FormatEpisode.date(episode.debut))"
     }
 
-    private func chiffre(_ titre: String, _ valeur: String, habituel: String?, comparable: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(titre)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(valeur)
-                .font(.headline)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            if comparable, let habituel {
-                Text("habituel \(habituel)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+    /// Seul chiffre de la carte, et seulement quand la comparaison tient
+    /// (48 h et 70 % de capteur, habituel disponible). Avant, rien.
+    private var fait: String? {
+        guard let c = synthese?.comparaison, c.comparable, let tir = c.episode.tir else { return nil }
+        let base = "Dans la cible \(FormatEpisode.pourcent(tir))"
+        guard let h = c.habituel.tir else { return base }
+        return base + " · habituel \(FormatEpisode.pourcent(h))"
     }
 }
