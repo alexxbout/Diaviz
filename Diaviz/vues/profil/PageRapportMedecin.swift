@@ -99,9 +99,9 @@ struct PageRapportMedecin: View {
 
     private var resumeContenu: String {
         let pagesDetail = avecDetail ? periode.jours : 0
-        let base = "Synthèse et AGP, score du jour, sport (avant, pendant, jusqu'à 6 h après), nuits et traitement"
-        let detail = avecDetail ? ", puis une page par jour de minuit à minuit" : ""
-        return "\(base)\(detail). Environ \(4 + pagesDetail) pages."
+        let base = "Sommaire, synthèse et AGP, charge d'activité, séances de sport (de 30 min avant à 6 h après), nuits et paramètres"
+        let detail = avecDetail ? ", puis une page par jour, du plus récent au plus ancien" : ""
+        return "\(base)\(detail). Environ \(6 + pagesDetail) pages."
     }
 
     private func generer() async {

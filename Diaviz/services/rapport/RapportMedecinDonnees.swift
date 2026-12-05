@@ -85,6 +85,8 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
         let iob: [Double]
         /// Niveau de charge d'activité du jour (`basse`, `normale`, `haute`).
         let charge: String?
+        /// Indice de charge du jour (1 = référence personnelle).
+        let chargeIndice: Double?
     }
 
     nonisolated struct RepasR: Encodable, Sendable {
@@ -246,6 +248,7 @@ enum RapportMedecinDonnees {
                 let valeur = IOBCalculateur.iob(a: instant, injections: rapides, diaHeures: dia, picMinutes: pic)
                 return (valeur * 100).rounded() / 100
             }
+            let jourCharge = contexteCharge?.jour(contenant: debutJour)
             return DonneesRapport.Jour(
                 court: formatCourt.string(from: debutJour),
                 long: formatLong.string(from: debutJour),
@@ -255,7 +258,8 @@ enum RapportMedecinDonnees {
                                          tar1: $0.tarLevel1, tar2: $0.tarLevel2)
                 },
                 iob: iob,
-                charge: contexteCharge?.niveau(le: debutJour)?.rawValue
+                charge: jourCharge?.niveau?.rawValue,
+                chargeIndice: jourCharge?.indice.map { ($0 * 100).rounded() / 100 }
             )
         }
 
