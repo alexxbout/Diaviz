@@ -7,11 +7,14 @@
 
 import SwiftUI
 
-/// Carte de section compacte du Journal, sur le fond de carte standard :
+/// Carte de section compacte du Journal, en **Liquid Glass** :
 ///
-/// - **Fond** : `surfaceCarte(fond:)`, teinté à 6 % de la couleur du
-///   domaine. Pas d'ombre colorée ni de titre teinté : les trois couches de
-///   la même couleur (fond, ombre, titre) faisaient « flash ».
+/// - **Fond** : `surfaceCarteVerre(teinte:)`, verre légèrement teinté de la
+///   couleur du domaine. Ces cartes sont de la navigation (elles poussent une
+///   page), pas des données : le verre y est à sa place.
+/// - **Lueur** : une tache floue de la couleur du domaine, derrière le verre,
+///   côté icône. Sans elle le verre n'a rien à réfracter sur le fond gris
+///   uni de la page et se lit terne. Pas d'ombre colorée ni de titre teinté.
 /// - **Icône** : la seule touche de couleur — badge circulaire plein
 ///   `couleur.gradient`, SF Symbol blanc, comme les icônes de Réglages ou de
 ///   Santé. `couleur` est celle du domaine (`DomaineDiaviz`).
@@ -70,7 +73,10 @@ struct CarteSection: View {
         // enregistrées aujourd'hui ») — sans plancher commun les trois
         // cartes n'avaient pas la même hauteur.
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-        .surfaceCarte(fond: couleur.opacity(0.06))
+        .surfaceCarteVerre(teinte: couleur.opacity(0.18))
+        .background(alignment: .leading) {
+            if Self.avecLueur { lueur }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(titre), \(sousTitreEffectif)")
         .accessibilityAddTraits(.isButton)
@@ -89,6 +95,22 @@ struct CarteSection: View {
             .background(couleur.gradient, in: Circle())
             .overlay(alignment: .topTrailing) { pastilleImport }
             .accessibilityHidden(true)
+    }
+
+    /// Essai réversible : passer à `false` retire la lueur et laisse le verre
+    /// seul sur le fond de page.
+    private static let avecLueur = true
+
+    /// Tache floue posée derrière le verre, centrée sous l'icône : le verre
+    /// la réfracte et prend la couleur du domaine sans fond peint.
+    private var lueur: some View {
+        Circle()
+            .fill(couleur.opacity(0.45))
+            .frame(width: 110, height: 110)
+            .blur(radius: 36)
+            .offset(x: -8)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 
     @ViewBuilder

@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// Carte de présentation posée en tête d'une page d'analyse : un dégradé
-/// génératif fixe, le nom de l'analyse et une phrase qui dit ce qu'elle
+/// génératif fixe au grain léger, le nom de l'analyse et une phrase qui dit ce qu'elle
 /// observe.
 ///
 /// **Aucun asset.** Une image aurait dû être déclinée en @2x/@3x, refaite pour
@@ -22,7 +22,7 @@ import SwiftUI
 /// page regarde, la conclusion appartient aux cartes qui suivent.
 struct EnTeteAnalyse: View {
 
-    /// Ambiance d'une page d'analyse. Le **sujet** (icône) est propre à
+    /// Ambiance d'une page d'analyse. Le **sujet** (icône, grain) est propre à
     /// la page ; la **couleur** vient de son domaine (`DomaineDiaviz`) : deux
     /// analyses du même domaine portent la même teinte, une page ne s'invente
     /// pas sa couleur. Les pages qui n'analysent rien (Mes données,
@@ -48,6 +48,22 @@ struct EnTeteAnalyse: View {
         case chargeActivite
         /// Détail d'un épisode déclaré — domaine Épisodes.
         case episodes
+
+        /// Décale le motif de bruit d'une analyse à l'autre : deux cartes
+        /// affichées l'une sous l'autre partageraient sinon exactement le même
+        /// grain, ce que l'œil repère.
+        var graineGrain: Float {
+            switch self {
+            case .nuit:         0
+            case .coucher:      137
+            case .score:        271
+            case .ratio:        419
+            case .glucides:     563
+            case .repasARevoir: 853
+            case .chargeActivite: 1129
+            case .episodes:     1283
+            }
+        }
 
         /// SF Symbol du badge — le sujet de la page, pas sa conclusion.
         var icone: String {
@@ -179,6 +195,9 @@ struct EnTeteAnalyse: View {
     /// (`pageAvecBandeau`) ; absent, l'en-tête reste une carte arrondie.
     @Environment(EtatBandeau.self) private var bandeau: EtatBandeau?
     @Environment(\.accessibilityReduceMotion) private var reduireAnimations
+    /// Le grain est plus discret en mode clair : sur un fond lumineux, la
+    /// même amplitude se lit comme de la saleté plutôt que comme une matière.
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -245,8 +264,8 @@ struct EnTeteAnalyse: View {
             p.milieu,  p.fond,   p.milieu,
             p.fond,    p.profond, p.fond,
         ]
-        // Dégradé fixe, sans grain ni animation d'arrivée : il s'affiche
-        // directement dans sa position finale.
+        // Dégradé fixe, sans animation d'arrivée : il s'affiche directement
+        // dans sa position finale.
         return MeshGradient(
             width: 3,
             height: 3,
@@ -260,6 +279,18 @@ struct EnTeteAnalyse: View {
             ],
             colors: couleurs,
             colorSpace: .perceptual
+        )
+        // Grain appliqué **au dégradé**, pas en calque au-dessus : le shader
+        // reçoit la couleur déjà rendue et la fait varier pixel par pixel.
+        // Volontairement léger (environ la moitié de l'ancienne amplitude,
+        // choix du 6 décembre 2026) : une texture qu'on devine, pas une
+        // matière qui s'impose. Le bruit reste centré sur zéro, donc le texte
+        // blanc garde son contraste.
+        .colorEffect(
+            ShaderLibrary.grainDiaviz(
+                .float(colorScheme == .dark ? 0.09 : 0.06),
+                .float(ambiance.graineGrain)
+            )
         )
     }
 
