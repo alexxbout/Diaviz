@@ -126,6 +126,20 @@ extension JeuDemo {
                 )
             ))
         }
+        // Un épisode passé (rhume de quatre jours, trois semaines avant la
+        // fin du jeu) pour la section « Épisodes » du Journal. Laissé dans
+        // les analyses : les captures des autres pages ne changent pas.
+        if let derniere = glycemies.last?.date {
+            let debutRhume = Calendar.current.startOfDay(for: derniere.addingTimeInterval(-21 * 86_400))
+                .addingTimeInterval(8 * 3600)
+            contexte.insert(EpisodeDeclare(
+                debut: debutRhume, fin: debutRhume.addingTimeInterval(4 * 86_400 + 3 * 3600),
+                categorie: .maladie, titre: "Rhume",
+                bilan: "Glycémies plus hautes les deux premiers jours.",
+                exclureDesAnalyses: false
+            ))
+        }
+
         // Aliments récents de la saisie (table Ciqual), les plus utilisés en
         // tête : la recherche ne s'ouvre pas sur une liste vide.
         let recents: [(cle: String, quantite: Double)] = [

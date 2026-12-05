@@ -90,6 +90,9 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
     let verdictBasale: VerdictBasaleR?
     /// Paramètres configurés dans le profil au moment de la génération.
     let reglages: [ReglageR]
+    /// Épisodes déclarés cochés « Inclure au rapport médecin » qui recoupent
+    /// la période.
+    let episodes: [EpisodeR]
     /// Icônes SF Symbols rendues en PNG (data URI), par clé :
     /// `repas`, `rapide`, `lente`, `correction`, `param`,
     /// `resuc:<intention>`, `sport:<type>`. Absentes → le gabarit n'affiche rien.
@@ -220,6 +223,27 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
     nonisolated struct VerdictBasaleR: Encodable, Sendable {
         let verdict: String
         let raison: String
+    }
+
+    /// Épisode déclaré. `jDebut` / `jFin` = jours de la période recoupés
+    /// (bornés à la période), pour la bande sur la frise des jours.
+    nonisolated struct EpisodeR: Encodable, Sendable {
+        let titre: String
+        let categorie: String
+        let dates: String
+        let jDebut: Int
+        let jFin: Int
+        let enCours: Bool
+        /// Moins de 48 h ou couverture capteur sous 70 % : pas de comparaison.
+        let tropCourt: Bool
+        let tir: Double?
+        let tirHabituel: Double?
+        let rapideJour: Double?
+        let rapideJourHabituel: Double?
+        /// Réglages modifiés pendant l'épisode et les 48 h d'après, déjà
+        /// rédigés (« Ratio dîner : 1 U / 10 g → 1 U / 8 g, le 04/12 »).
+        let reglages: [String]
+        let bilan: String?
     }
 
     nonisolated struct ParametreR: Encodable, Sendable {
@@ -561,8 +585,58 @@ enum RapportMedecinDonnees {
             soirs: soirsR,
             verdictBasale: verdictBasale,
             reglages: reglages(profil),
+            episodes: episodes(contexte: contexte, debut: debut, nombreJours: debutsJours.count,
+                               maintenant: maintenant, calendrier: calendrier),
             icones: icones()
         )
+    }
+
+    // MARK: - Épisodes déclarés
+
+    private static func episodes(
+        contexte: ModelContext, debut: Date, nombreJours: Int, maintenant: Date, calendrier: Calendar
+    ) -> [DonneesRapport.EpisodeR] {
+        let tous = (try? contexte.fetch(FetchDescriptor<EpisodeDeclare>(sortBy: [SortDescriptor(\.debut)]))) ?? []
+        let bornesTous = tous.map(\.bornes)
+        let actuelles = ChargeurEpisodesDeclares.reglagesActuels(ProfilService.shared.profil)
+        let jour = formateur("dd/MM")
+        let annee = formateur("dd/MM/yyyy")
+        func index(_ d: Date) -> Int {
+            calendrier.dateComponents([.day], from: debut, to: calendrier.startOfDay(for: d)).day ?? 0
+        }
+        return tous.compactMap { e -> DonneesRapport.EpisodeR? in
+            guard e.inclureAuRapport else { return nil }
+            let fin = e.fin ?? maintenant
+            guard e.debut < maintenant, fin >= debut else { return nil }
+            let s = ChargeurEpisodesDeclares.synthese(
+                contexte, episode: e.bornes, autres: bornesTous.filter { $0.id != e.id },
+                actuelles: actuelles, horaires: nil, maintenant: maintenant
+            )
+            let c = s.comparaison
+            let reglages = s.reglages.filter(\.estChange).map { l in
+                "\(FormatEpisode.libelle(l.reglage)) : \(FormatEpisode.valeur(l.avant, reglage: l.reglage)) → "
+                    + "\(FormatEpisode.valeur(l.apres, reglage: l.reglage))"
+                    + (l.date.map { ", le \(jour.string(from: $0))" } ?? "")
+            }
+            let duree = FormatEpisode.duree(fin.timeIntervalSince(e.debut))
+            return DonneesRapport.EpisodeR(
+                titre: e.titreAffiche,
+                categorie: e.categorie.libelle,
+                dates: e.fin == nil
+                    ? "depuis le \(annee.string(from: e.debut)) (en cours, \(duree))"
+                    : "\(annee.string(from: e.debut)) → \(annee.string(from: fin)) (\(duree))",
+                jDebut: min(max(0, index(e.debut)), nombreJours - 1),
+                jFin: min(max(0, index(fin)), nombreJours - 1),
+                enCours: e.fin == nil,
+                tropCourt: !c.comparable,
+                tir: c.episode.tir.map { ($0 * 10).rounded() / 10 },
+                tirHabituel: c.habituelDisponible ? c.habituel.tir.map { ($0 * 10).rounded() / 10 } : nil,
+                rapideJour: c.episode.rapideParJour.map { ($0 * 10).rounded() / 10 },
+                rapideJourHabituel: c.habituelDisponible ? c.habituel.rapideParJour.map { ($0 * 10).rounded() / 10 } : nil,
+                reglages: reglages,
+                bilan: e.bilan
+            )
+        }
     }
 
     // MARK: - Icônes
