@@ -1,0 +1,486 @@
+//
+//  RapportMedecinDonnees.swift
+//  diaviz
+//
+
+import Foundation
+import SwiftData
+
+// MARK: - Période
+
+/// Durées proposées pour le rapport médecin. Le rapport couvre les `jours`
+/// derniers jours civils, aujourd'hui inclus (jusqu'à l'instant de génération).
+nonisolated enum PeriodeRapport: Int, CaseIterable, Identifiable, Sendable {
+    case troisJours = 3
+    case uneSemaine = 7
+    case deuxSemaines = 14
+    case unMois = 30
+    case troisMois = 90
+
+    var id: Int { rawValue }
+    var jours: Int { rawValue }
+
+    var libelleCourt: String {
+        switch self {
+        case .troisJours:   "3 j"
+        case .uneSemaine:   "7 j"
+        case .deuxSemaines: "14 j"
+        case .unMois:       "1 mois"
+        case .troisMois:    "3 mois"
+        }
+    }
+
+    /// Le détail jour par jour fait une page par jour : on le propose par
+    /// défaut jusqu'à 2 semaines, au-delà il reste activable à la main.
+    var detailParDefaut: Bool { jours <= 14 }
+}
+
+// MARK: - Format échangé avec le gabarit HTML
+
+/// Données injectées dans `RapportMedecin.html` sous `window.DONNEES`.
+///
+/// Le format est volontairement plat et « déjà localisé » : jours repérés
+/// par leur index `j` dans la période, heures en minutes depuis minuit `m`,
+/// libellés de dates déjà en français. Le gabarit n'a ainsi aucune logique
+/// de fuseau horaire ni de calendrier : il met en page.
+///
+/// Les clés optionnelles à `nil` sont omises par `JSONEncoder` : le gabarit
+/// les traite comme absentes.
+nonisolated struct DonneesRapport: Encodable, Sendable {
+    let meta: Meta
+    let jours: [Jour]
+    let repas: [RepasR]
+    let injections: [InjectionR]
+    let resucrages: [ResucrageR]
+    let sports: [SportR]
+    let parametres: [ParametreR]
+
+    nonisolated struct Meta: Encodable, Sendable {
+        let prenom: String
+        let infos: String?
+        let periode: String
+        let genereLe: String
+        let avecDetail: Bool
+        let bandeau: String?
+    }
+
+    nonisolated struct Score: Encodable, Sendable {
+        let score: Int
+        let tir: Double
+        let tbr1: Double
+        let tbr2: Double
+        let tar1: Double
+        let tar2: Double
+    }
+
+    nonisolated struct Jour: Encodable, Sendable {
+        let court: String
+        let long: String
+        /// Glycémies du jour : `[minutes depuis minuit, mg/dL]`.
+        let g: [[Int]]
+        /// Score du jour tel que l'app le calcule (`CalculScoreJournalier`),
+        /// `nil` si la couverture capteur est insuffisante.
+        let score: Score?
+        /// IOB toutes les 15 min, 96 valeurs (U).
+        let iob: [Double]
+        /// Niveau de charge d'activité du jour (`basse`, `normale`, `haute`).
+        let charge: String?
+        /// Indice de charge du jour (1 = référence personnelle).
+        let chargeIndice: Double?
+    }
+
+    nonisolated struct RepasR: Encodable, Sendable {
+        let j: Int
+        let m: Int
+        let glucides: Int
+        let dose: Double?
+        let libelle: String
+        let contexte: String?
+    }
+
+    nonisolated struct InjectionR: Encodable, Sendable {
+        let j: Int
+        let m: Int
+        /// `lente`, `repas` ou `correction`.
+        let type: String
+        let dose: Double
+        /// `true` si le bolus est rattaché à un repas (déjà affiché avec lui).
+        let repas: Bool?
+        let nom: String?
+    }
+
+    nonisolated struct ResucrageR: Encodable, Sendable {
+        let j: Int
+        let m: Int
+        let g: Int
+        let intention: String
+        let intentionCourte: String
+        let verdict: String?
+        /// Identifiant de la séance autour de laquelle la prise a eu lieu.
+        let seance: String?
+        /// Minutes depuis le début de cette séance (négatif = avant).
+        let tSeance: Int?
+    }
+
+    nonisolated struct SportR: Encodable, Sendable {
+        let id: String
+        let j: Int
+        let m: Int
+        /// Durée d'effort déclarée (min).
+        let duree: Int
+        /// Durée début → fin, pauses comprises (min).
+        let dureeEffective: Int
+        let type: String
+        let intensite: String
+        /// `cardio`, `renforcement` ou `autre`.
+        let categorie: String
+        let iob: Double?
+        let source: String?
+        /// Glycémies de −30 min à fin + 6 h : `[minutes depuis le début, mg/dL]`.
+        let courbe: [[Int]]
+    }
+
+    nonisolated struct ParametreR: Encodable, Sendable {
+        let j: Int
+        let m: Int
+        let libelle: String
+        let avant: String
+        let apres: String
+    }
+}
+
+// MARK: - Assemblage depuis le hub
+
+/// Lit le hub SwiftData et assemble les données du rapport médecin.
+///
+/// Réutilise les calculs de l'app plutôt que de les refaire :
+/// score du jour (`CalculScoreJournalier`), verdicts de resucrage
+/// (`CalculVerdictsResucrage`), IOB (`IOBCalculateur`), charge d'activité
+/// (`ChargeActiveService`). Rien n'est écrit dans le hub.
+enum RapportMedecinDonnees {
+
+    /// Fenêtre d'observation après une séance, alignée sur le rapport.
+    static let fenetreApresSeance: TimeInterval = 6 * 3600
+    /// Marge avant une séance pour rattacher un resucrage préventif.
+    static let margeAvantSeance: TimeInterval = 60 * 60
+
+    static func construire(
+        contexte: ModelContext,
+        periode: PeriodeRapport,
+        avecDetail: Bool,
+        maintenant: Date = Date(),
+        calendrier: Calendar = .current
+    ) -> DonneesRapport {
+        let profil = ProfilService.shared.profil
+        let aujourdhui = calendrier.startOfDay(for: maintenant)
+        let debut = calendrier.date(byAdding: .day, value: -(periode.jours - 1), to: aujourdhui) ?? aujourdhui
+        let fin = maintenant
+        let debutsJours: [Date] = (0..<periode.jours).compactMap {
+            calendrier.date(byAdding: .day, value: $0, to: debut)
+        }
+
+        // Index du jour et minute dans le jour pour un instant donné.
+        func position(_ date: Date) -> (j: Int, m: Int)? {
+            let jourDate = calendrier.startOfDay(for: date)
+            guard let j = calendrier.dateComponents([.day], from: debut, to: jourDate).day,
+                  j >= 0, j < debutsJours.count else { return nil }
+            return (j, Int(date.timeIntervalSince(jourDate) / 60))
+        }
+
+        // --- Lectures du hub
+        let dia = profil.dureeActionInsulineHeures
+        let pic = profil.insulineRapide.picActionMinutes
+        let debutLecture = debut.addingTimeInterval(-max(dia, 6) * 3600)
+        let finLecture = fin.addingTimeInterval(fenetreApresSeance)
+
+        let glycemiesBrutes = (try? contexte.fetch(FetchDescriptor<GlucoseReading>(
+            predicate: #Predicate { $0.date >= debutLecture && $0.date < finLecture },
+            sortBy: [SortDescriptor(\.date)]
+        ))) ?? []
+        let injections = (try? contexte.fetch(FetchDescriptor<Injection>(
+            predicate: #Predicate { $0.heure >= debutLecture && $0.heure < finLecture },
+            sortBy: [SortDescriptor(\.heure)]
+        ))) ?? []
+        let repas = (try? contexte.fetch(FetchDescriptor<Repas>(
+            predicate: #Predicate { $0.heure >= debutLecture && $0.heure < finLecture },
+            sortBy: [SortDescriptor(\.heure)]
+        ))) ?? []
+        let resucrages = (try? contexte.fetch(FetchDescriptor<Resucrage>(
+            predicate: #Predicate { $0.date >= debutLecture && $0.date < finLecture },
+            sortBy: [SortDescriptor(\.date)]
+        ))) ?? []
+        let activites = (try? contexte.fetch(FetchDescriptor<ActiviteSportive>(
+            predicate: #Predicate { $0.dateDebut >= debutLecture && $0.dateDebut < finLecture },
+            sortBy: [SortDescriptor(\.dateDebut)]
+        ))) ?? []
+        let changements = (try? contexte.fetch(FetchDescriptor<ChangementParametre>(
+            predicate: #Predicate { $0.date >= debut && $0.date < fin },
+            sortBy: [SortDescriptor(\.date)]
+        ))) ?? []
+
+        // Une seule glycémie par minute : Dexcom et Apple Santé peuvent
+        // livrer le même échantillon deux fois.
+        var vues = Set<Int>()
+        let glycemies: [(date: Date, valeur: Int)] = glycemiesBrutes.compactMap { lecture in
+            let cle = Int(lecture.date.timeIntervalSince1970 / 60)
+            guard vues.insert(cle).inserted else { return nil }
+            return (lecture.date, lecture.valeur)
+        }
+
+        // --- Jours : glycémies, score, IOB, charge
+        let rapides = injections
+            .filter { $0.type != .lente }
+            .map { InjectionPourIOB(heure: $0.heure, dose: $0.dose) }
+        // `IOBCalculateur.iob` compte une injection future comme pleine
+        // (fraction restante = 1 pour t ≤ 0) : comme `IOBService`, on ne lui
+        // passe que les injections déjà faites et encore actives.
+        func iobA(_ instant: Date) -> Double {
+            let depuis = instant.addingTimeInterval(-dia * 3600)
+            let actives = rapides.filter { $0.heure >= depuis && $0.heure < instant }
+            return IOBCalculateur.iob(a: instant, injections: actives, diaHeures: dia, picMinutes: pic)
+        }
+        let formatCourt = formateur("EEE dd/MM")
+        let formatLong = formateur("EEEE d MMMM yyyy")
+        let contexteCharge = ChargeActiveService.shared.contexte
+
+        let jours: [DonneesRapport.Jour] = debutsJours.map { debutJour in
+            let finJour = min(calendrier.date(byAdding: .day, value: 1, to: debutJour) ?? debutJour, fin)
+            let duJour = glycemies.filter { $0.date >= debutJour && $0.date < finJour }
+            let points = duJour.map { [Int($0.date.timeIntervalSince(debutJour) / 60), $0.valeur] }
+            let faits = finJour > debutJour
+                ? CalculScoreJournalier.faits(depuis: duJour, fenetre: debutJour...finJour)
+                : nil
+            let iob: [Double] = (0..<96).map { quart in
+                let instant = debutJour.addingTimeInterval(Double(quart) * 15 * 60)
+                guard instant <= fin else { return 0 }
+                let valeur = iobA(instant)
+                return (valeur * 100).rounded() / 100
+            }
+            let jourCharge = contexteCharge?.jour(contenant: debutJour)
+            return DonneesRapport.Jour(
+                court: formatCourt.string(from: debutJour),
+                long: formatLong.string(from: debutJour),
+                g: points,
+                score: faits.map {
+                    DonneesRapport.Score(score: $0.score, tir: $0.tir, tbr1: $0.tbrLevel1, tbr2: $0.tbrLevel2,
+                                         tar1: $0.tarLevel1, tar2: $0.tarLevel2)
+                },
+                iob: iob,
+                charge: jourCharge?.niveau?.rawValue,
+                chargeIndice: jourCharge?.indice.map { ($0 * 100).rounded() / 100 }
+            )
+        }
+
+        // --- Repas (avec la somme des bolus qui leur sont rattachés)
+        var bolusParRepas: [UUID: Double] = [:]
+        for injection in injections where injection.type == .rapideRepas {
+            if let id = injection.repasAssocieId { bolusParRepas[id, default: 0] += injection.dose }
+        }
+        let horaires = profil.horairesRepas
+        let repasR: [DonneesRapport.RepasR] = repas.compactMap { unRepas in
+            guard let p = position(unRepas.heure) else { return nil }
+            let dose = bolusParRepas[unRepas.id] ?? (unRepas.totalInsuline > 0 ? unRepas.totalInsuline : nil)
+            let contexteRepas = unRepas.evenementsAffiches.map { $0.affichage }.joined(separator: ", ")
+            return DonneesRapport.RepasR(
+                j: p.j, m: p.m,
+                glucides: unRepas.totalGlucides,
+                dose: dose,
+                libelle: unRepas.section(horaires: horaires).titre,
+                contexte: contexteRepas.isEmpty ? nil : contexteRepas
+            )
+        }
+
+        // --- Injections
+        let injectionsR: [DonneesRapport.InjectionR] = injections.compactMap { injection in
+            guard let p = position(injection.heure) else { return nil }
+            let type: String
+            switch injection.type {
+            case .lente:            type = "lente"
+            case .rapideRepas:      type = "repas"
+            case .rapideCorrection: type = "correction"
+            }
+            return DonneesRapport.InjectionR(
+                j: p.j, m: p.m, type: type, dose: injection.dose,
+                repas: injection.repasAssocieId != nil ? true : nil,
+                nom: injection.nomMedicament
+            )
+        }
+
+        // --- Séances et resucrages
+        let pointsVerdict = glycemies.map { PointGlycemie(date: $0.date, valeur: Double($0.valeur)) }
+        let bornes = BornesVerdict(
+            hypoglycemie: profil.seuilsGlycemiques.hypoglycemie,
+            hyperglycemie: profil.seuilsGlycemiques.hyperglycemie
+        )
+        let datesCorrections = injections.filter { $0.type != .lente }.map { $0.heure }
+        let datesRepas = repas.map { $0.heure }
+
+        // Séance rattachée à une prise : de 1 h avant le début à 6 h après la fin.
+        func seanceAutour(_ date: Date) -> ActiviteSportive? {
+            activites.last { a in
+                date >= a.dateDebut.addingTimeInterval(-margeAvantSeance)
+                    && date <= a.dateFin.addingTimeInterval(fenetreApresSeance)
+            }
+        }
+
+        // Le jugement d'une prise faite avant ou pendant l'effort tient compte
+        // de la fin de séance : on juge donc par groupe de même fin d'effort.
+        var groupes: [Date?: [PriseAJuger]] = [:]
+        for resucrage in resucrages {
+            let prise = PriseAJuger(id: resucrage.id.uuidString, date: resucrage.date,
+                                    intention: resucrage.intention, glucides: resucrage.glucidesTotal)
+            let pendant = activites.last { a in
+                resucrage.date >= a.dateDebut.addingTimeInterval(-margeAvantSeance) && resucrage.date <= a.dateFin
+            }
+            groupes[pendant?.dateFin, default: []].append(prise)
+        }
+        var verdicts: [String: VerdictResucrage] = [:]
+        for (finEffort, prises) in groupes {
+            let resultats = CalculVerdictsResucrage.juger(
+                prises: prises, points: pointsVerdict, bornes: bornes, finEffort: finEffort,
+                correctionsInsuline: datesCorrections, repas: datesRepas
+            )
+            for resultat in resultats { verdicts[resultat.id] = resultat.verdict }
+        }
+
+        let resucragesR: [DonneesRapport.ResucrageR] = resucrages.compactMap { resucrage in
+            guard let p = position(resucrage.date) else { return nil }
+            let seance = seanceAutour(resucrage.date)
+            return DonneesRapport.ResucrageR(
+                j: p.j, m: p.m,
+                g: resucrage.glucidesTotal,
+                intention: resucrage.intention.rawValue,
+                intentionCourte: resucrage.intention == .correctifHypo ? "correctif" : "préventif",
+                verdict: verdicts[resucrage.id.uuidString]?.libelle,
+                seance: seance?.id.uuidString,
+                tSeance: seance.map { Int(resucrage.date.timeIntervalSince($0.dateDebut) / 60) }
+            )
+        }
+
+        let sportsR: [DonneesRapport.SportR] = activites.compactMap { activite in
+            guard let p = position(activite.dateDebut) else { return nil }
+            let debutCourbe = activite.dateDebut.addingTimeInterval(-30 * 60)
+            let finCourbe = activite.dateFin.addingTimeInterval(fenetreApresSeance)
+            let courbe = glycemies
+                .filter { $0.date >= debutCourbe && $0.date <= finCourbe }
+                .map { [Int($0.date.timeIntervalSince(activite.dateDebut) / 60), $0.valeur] }
+            let categorie: String
+            switch activite.type.categorie {
+            case .cardio:      categorie = "cardio"
+            case .musculation: categorie = "renforcement"
+            case .autre:       categorie = "autre"
+            }
+            let iob = activite.iobAuDebut
+                ?? iobA(activite.dateDebut)
+            return DonneesRapport.SportR(
+                id: activite.id.uuidString,
+                j: p.j, m: p.m,
+                duree: activite.dureeMinutes,
+                dureeEffective: max(activite.dureeMinutes, Int(activite.dateFin.timeIntervalSince(activite.dateDebut) / 60)),
+                type: activite.type.rawValue,
+                intensite: activite.intensite.rawValue,
+                categorie: categorie,
+                iob: (iob * 10).rounded() / 10,
+                source: activite.source == .healthKit ? "Apple Santé" : nil,
+                courbe: courbe
+            )
+        }
+
+        // --- Changements de paramètres (ratios, ISF, sport)
+        let parametresR: [DonneesRapport.ParametreR] = changements.compactMap { changement in
+            guard let p = position(changement.date), let parametre = changement.parametre else { return nil }
+            return DonneesRapport.ParametreR(
+                j: p.j, m: p.m,
+                libelle: libelle(parametre, typeSport: changement.typeSport),
+                avant: valeur(changement.ancienneValeur, parametre: parametre),
+                apres: valeur(changement.nouvelleValeur, parametre: parametre)
+            )
+        }
+
+        let formatJour = formateur("dd/MM/yyyy")
+        let formatGeneration = formateur("dd/MM/yyyy HH:mm")
+        let prenom = profil.prenom.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        #if DEMO
+        let bandeau: String? = "MODE DÉMO — DONNÉES FICTIVES"
+        #else
+        let bandeau: String? = nil
+        #endif
+
+        return DonneesRapport(
+            meta: .init(
+                prenom: prenom.isEmpty ? "Patient" : prenom,
+                infos: nil,
+                periode: "\(formatJour.string(from: debut)) – \(formatJour.string(from: fin))",
+                genereLe: formatGeneration.string(from: maintenant),
+                avecDetail: avecDetail,
+                bandeau: bandeau
+            ),
+            jours: jours,
+            repas: repasR,
+            injections: injectionsR,
+            resucrages: resucragesR,
+            sports: sportsR,
+            parametres: parametresR
+        )
+    }
+
+    // MARK: - Libellés
+
+    private static func formateur(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateFormat = format
+        return f
+    }
+
+    private static func libelle(_ parametre: ParametreSuivi, typeSport: String?) -> String {
+        switch parametre {
+        case .ratioUnique:        "Ratio"
+        case .ratioPetitDejeuner: "Ratio petit-déjeuner"
+        case .ratioDejeuner:      "Ratio déjeuner"
+        case .ratioGouter:        "Ratio goûter"
+        case .ratioDiner:         "Ratio dîner"
+        case .facteurCorrection:  "Facteur de correction"
+        case .ratioSport:         "Ratio sport" + (typeSport.map { " (\($0))" } ?? "")
+        case .fenetreEffetSport:  "Fenêtre d'effet du sport"
+        }
+    }
+
+    private static func valeur(_ v: Double?, parametre: ParametreSuivi) -> String {
+        guard let v else { return "–" }
+        let nombre = v.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "fr_FR")))
+        switch parametre {
+        case .facteurCorrection: return "\(nombre) mg/dL/U"
+        case .fenetreEffetSport: return "\(nombre) h"
+        default:                 return nombre
+        }
+    }
+
+    // MARK: - Page HTML
+
+    /// Gabarit embarqué dans l'app, complété par les données.
+    static func html(_ donnees: DonneesRapport) throws -> String {
+        guard let url = Bundle.main.url(forResource: "RapportMedecin", withExtension: "html") else {
+            throw ErreurRapport.gabaritIntrouvable
+        }
+        let gabarit = try String(contentsOf: url, encoding: .utf8)
+        let json = try JSONEncoder().encode(donnees)
+        // `</` dans une chaîne saisie (contexte de repas…) fermerait la balise
+        // <script> : on l'échappe, ce qui reste du JSON valide.
+        let texte = (String(data: json, encoding: .utf8) ?? "{}").replacingOccurrences(of: "</", with: "<\\/")
+        return gabarit.replacingOccurrences(of: "<!--DONNEES-->", with: "<script>window.DONNEES = \(texte);</script>")
+    }
+}
+
+nonisolated enum ErreurRapport: LocalizedError {
+    case gabaritIntrouvable
+    case rendu(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .gabaritIntrouvable: "Le gabarit du rapport est absent de l'app."
+        case .rendu(let detail):  "La mise en page du rapport a échoué (\(detail))."
+        }
+    }
+}
