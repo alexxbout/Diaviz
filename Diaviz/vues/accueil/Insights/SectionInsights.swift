@@ -57,7 +57,10 @@ struct SectionInsights: View {
                 )
                     .frame(maxWidth: .infinity)
             }
-            .padding(.bottom, -14)
+            // Resserrement réservé à la pile : avec une seule carte, la pile
+            // ne réserve plus de hauteur pour les cartes empilées, et ces
+            // -14 pt colleraient la carte au titre « Résumé ».
+            .padding(.bottom, insights.count > 1 ? -14 : 0)
             // Une nouvelle carte en tête (typiquement l'alerte) doit être
             // celle qu'on voit : sans ça, un index resté sur la 2ᵉ carte la
             // laisserait cachée derrière.
