@@ -42,6 +42,14 @@ struct SectionEpisodesEnCours: View {
     var body: some View {
         let visibles = enCours.filter(\.estEncoreDansLeHub)
         if !visibles.isEmpty {
+            // Sous un titre de section, comme « Nouvelle tendance » et
+            // « Résumé » : même patron, spacing 8 titre → contenu.
+            VStack(alignment: .leading, spacing: 8) {
+                Text(visibles.count > 1 ? "Épisodes en cours" : "Épisode en cours")
+                    .font(.title2.bold())
+                    .foregroundStyle(.primary)
+                    .padding(.leading, 4)
+                    .accessibilityAddTraits(.isHeader)
             VStack(spacing: 16) {
                 ForEach(visibles) { episode in
                     CarteEpisodeEnCours(
@@ -51,6 +59,7 @@ struct SectionEpisodesEnCours: View {
                         onTerminer: { episodeATerminer = episode }
                     )
                 }
+            }
             }
             .navigationDestination(item: $episodeOuvert) { episode in
                 PageDetailEpisode(episode: episode)
@@ -95,10 +104,12 @@ struct CarteEpisodeEnCours: View {
         return Button(action: onDetail) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Image(systemName: "smallcircle.filled.circle")
+                    // Le titre de section dit déjà « Épisode en cours » : la
+                    // carte porte la catégorie.
+                    Image(systemName: episode.categorie.icone)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(TeinteEpisode.couleur)
-                    Text("ÉPISODE EN COURS")
+                    Text(episode.categorie.libelle.uppercased())
                         .font(.footnote.weight(.bold))
                         .tracking(0.6)
                         .foregroundStyle(TeinteEpisode.couleur)
