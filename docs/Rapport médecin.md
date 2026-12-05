@@ -16,7 +16,7 @@ Tout reste sur l'iPhone : aucun serveur, aucune requête réseau. Le rapport ne 
 ## Contenu
 
 0. **Couverture et sommaire** : icône de l'app et lien du site, patient, période, 4 indicateurs clés, sommaire avec numéros de page, sources et méthode.
-1. **Synthèse** : score moyen, temps par zone, moyenne, GMI, CV, port du capteur, évolution du score du jour avec la décomposition GRI, AGP, hypos par heure, glucides par jour.
+1. **Synthèse** : score moyen, temps par zone, moyenne, GMI, CV, port du capteur, évolution jour par jour : courbe du score du jour, puis barres du temps par zone (0–100 %), AGP, hypos par heure, glucides par jour.
 2. **Charge d'activité et glycémie** : indice de charge jour par jour face au score et aux hypos, comparaison par niveau de charge.
 3. **Activité physique** : une carte par séance (plus récente d'abord), courbe de −30 min à fin + 6 h avec resucrages, repas, bolus, corrections et lente.
 6. **Résumé jour par jour** : une ligne par jour avec une bande 0–24 h colorée par zone, date cliquable vers la page du jour, les motifs « journée marquante » : hypo < 54, hypo de nuit (0 h–6 h), hypo dans les 6 h après le sport, changement de réglage (nommé, avec avant → après), ~10 % des scores les plus bas, meilleur jour.
