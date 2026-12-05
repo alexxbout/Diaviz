@@ -36,6 +36,10 @@ struct JournalVue: View {
     /// quel que soit l'écrivain.
     @Query private var resucrages: [Resucrage]
 
+    /// Épisodes déclarés — lus en `@Query` pour le même motif : ils
+    /// s'écrivent depuis l'accueil comme depuis leur page.
+    @Query(sort: \EpisodeDeclare.debut, order: .reverse) private var episodes: [EpisodeDeclare]
+
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
@@ -105,6 +109,26 @@ struct JournalVue: View {
                     .compositingGroup()
                     .shadow(color: Color.red.opacity(0.45), radius: 16, x: 0, y: 8)
 
+                    // Bord accentué tant qu'un épisode tourne : l'état se
+                    // voit sans ouvrir la page.
+                    NavigationLink(destination: PageEpisodes()) {
+                        CarteSection(
+                            icone: "calendar.badge.clock",
+                            titre: "Épisodes",
+                            sousTitre: sousTitreEpisodes,
+                            couleur: TeinteEpisode.couleur
+                        )
+                        .overlay {
+                            if episodeEnCours != nil {
+                                NiveauCarte.carte.forme
+                                    .strokeBorder(TeinteEpisode.couleur, lineWidth: 2)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .compositingGroup()
+                    .shadow(color: TeinteEpisode.couleur.opacity(0.45), radius: 16, x: 0, y: 8)
+
                     // Même page que Profil → Données : l'inventaire appartient
                     // au corpus, mais le réflexe « où sont mes données » mène
                     // ici, où vivent déjà les quatre familles de faits.
@@ -153,6 +177,19 @@ struct JournalVue: View {
         let n = sportService.nombreActivitesAujourdhui
         guard n > 0 else { return "Aucune activité aujourd'hui" }
         return "\(n) activité\(n > 1 ? "s" : "") enregistrée\(n > 1 ? "s" : "") aujourd'hui"
+    }
+
+    private var episodeEnCours: EpisodeDeclare? {
+        episodes.first { $0.estEncoreDansLeHub && $0.estEnCours }
+    }
+
+    /// Sous-titre de la carte « Épisodes » : l'épisode qui tourne et son
+    /// jour, sinon un rappel de ce qu'on y fait.
+    private var sousTitreEpisodes: String {
+        guard let e = episodeEnCours else { return "Aucun épisode en cours" }
+        let jour = CalculEpisodesDeclares.avancement(e.bornes, maintenant: Date()).jour
+        let autres = episodes.count { $0.estEncoreDansLeHub && $0.estEnCours } - 1
+        return "\(e.titreAffiche) · jour \(jour)" + (autres > 0 ? " · +\(autres) en cours" : "")
     }
 
     /// Sous-titre de la carte « Resucrage » — compteur du jour, accordé au

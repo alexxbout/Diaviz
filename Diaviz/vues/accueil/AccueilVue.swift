@@ -419,6 +419,10 @@ struct AccueilVue: View {
                     // partout puisque les cartes se lisent maintenant comme
                     // une liste plate.
                     VStack(spacing: 16) {
+                        // Épisodes déclarés en cours — en tête, avant les
+                        // tendances. Rien n'est affiché sans épisode.
+                        SectionEpisodesEnCours()
+
                         // Section « Nouvelles tendances » — pile des
                         // observations ML, désormais en tête de page.
                         // Entièrement masquée tant qu'aucune observation

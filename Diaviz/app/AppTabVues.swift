@@ -258,6 +258,9 @@ struct AppTabVues: View {
             // Activité de l'accueil n'attend plus B1, B2/B3 ni la synchro CGM.
             let chargeAnticipee = Task { await ChargeActiveService.shared.demarrerSiAutorise(contexte: modelContext) }
             demarrerServicesPreferences()
+            // Rappels des épisodes en cours : reprogrammés à chaque lancement
+            // (un épisode venu d'iCloud ou modifié ailleurs y est repris).
+            RappelsEpisodes.synchroniser(contexte: modelContext)
             sessionActivitesService.demarrer(contexte: modelContext)
             repasService.demarrer(contexte: modelContext)
             analyseRatioService.recalculer(depuis: repasService.repas, contexte: modelContext)

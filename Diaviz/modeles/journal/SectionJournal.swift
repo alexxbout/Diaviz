@@ -14,6 +14,7 @@ nonisolated enum SectionJournal: String, Hashable, CaseIterable, Identifiable {
     case repas
     case medications
     case sport
+    case episodes
 
     var id: String { rawValue }
 
@@ -23,6 +24,7 @@ nonisolated enum SectionJournal: String, Hashable, CaseIterable, Identifiable {
         case .repas:       "fork.knife"
         case .medications: "syringe"
         case .sport:       "figure.run"
+        case .episodes:    "calendar.badge.clock"
         }
     }
 
@@ -33,6 +35,7 @@ nonisolated enum SectionJournal: String, Hashable, CaseIterable, Identifiable {
         case .repas:       "Repas"
         case .medications: "Médications"
         case .sport:       "Sport"
+        case .episodes:    "Épisodes"
         }
     }
 }
