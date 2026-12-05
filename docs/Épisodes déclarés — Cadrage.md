@@ -2,7 +2,7 @@
 
 > Borner à la main une période particulière (traitement, maladie, voyage), puis la consulter et la comparer à l'habituel. **Descriptif strict** : aucune suggestion de dose. Diaviz n'est pas un dispositif médical.
 
-**Statut** : 🟡 En cadrage (2026-12-05), maquettes v2 · **Rien n'est développé** · **Voir** : [C1 — Frise des périodes](analyses/C1%20—%20Frise%20des%20périodes.md) (affichage des réglages), [Assembleur Score quotidien (GRI)](architecture/Diaviz%20—%20Assembleur%20Score%20quotidien%20(GRI).md), [Hub d'événements](architecture/Architecture%20données%20—%20Hub%20d'événements.md)
+**Statut** : 🟠 Cadrage validé le 2026-12-05 (maquettes v2), développement lancé dans Diaviz-Dev · **Voir** : [C1 — Frise des périodes](analyses/C1%20—%20Frise%20des%20périodes.md) (affichage des réglages), [Assembleur Score quotidien (GRI)](architecture/Diaviz%20—%20Assembleur%20Score%20quotidien%20(GRI).md), [Hub d'événements](architecture/Architecture%20données%20—%20Hub%20d'événements.md)
 
 ---
 
@@ -38,7 +38,7 @@ Certaines périodes (un traitement par corticoïdes, une maladie) dérèglent la
 | Écran | Contenu |
 | ----- | ----- |
 | **Accueil** | Encart en tête tant qu'un épisode tourne : titre, « Jour 3 sur 5 », depuis quand, barre de progression (absente si durée indéterminée), trois chiffres face à l'habituel (moyenne, temps dans la cible, rapide par jour), boutons « Voir le détail » et « Terminer ». |
-| **Démarrer** (sheet) | Catégorie (Médicament, Maladie, Voyage, Cycle, Autre), titre, note, début, durée prévue, switches « Exclure des analyses » et « Inclure au rapport médecin ». |
+| **Démarrer** (sheet) | Catégorie (Médicament, Maladie, Voyage, Cycle, Autre) sur une seule ligne qui défile horizontalement, titre, note, début, durée prévue, switches « Exclure des analyses » et « Inclure au rapport médecin ». |
 | **Terminer** (sheet) | Fin : maintenant, date prévue ou autre. Bandeau si la durée prévue est dépassée. Titre, bilan en une phrase. |
 | **Journal** | Nouvelle carte « Épisodes » entre Resucrage et Mes données. Bord accentué quand un épisode tourne. |
 | **Liste** | Carte de présentation, épisode en cours, épisodes passés. À droite de chaque ligne : temps dans la cible sur l'épisode et écart avec l'habituel. Sous le titre : barre bas / cible / haut. Pas de courbe : illisible sur plusieurs jours à cette taille. |
@@ -100,6 +100,8 @@ Switch coché par défaut. Un épisode coché qui recoupe la période exportée 
 ---
 
 ## 7. Questions ouvertes
+
+> **2026-12-05** : cadrage validé tel quel. Choix retenus pour la V1 : le switch « Exclure des analyses » est gardé et branché sur les analyses ; l'épisode ne remplace pas `Medicament` ; le nom « Épisodes » est gardé ; démarrage depuis le Journal.
 
 1. **« Exclure des analyses »** — le garder revient à reprendre le rôle de `PeriodePause` : il faut alors brancher sur les épisodes les trois calculs qui filtrent déjà `PeriodePause` (`AnalyseBasaleService`, `CorrelationChargeTIRService`, `ChargeurFaitsCoucher`), plus R1 et les tendances. Le retirer : un épisode sous traitement fausse B1, C1 et les tendances.
 2. **Lien avec `Medicament`** — l'épisode liste les prises enregistrées, ou il les remplace ? M1 (impact médicaments) est bloqué faute d'UI de saisie : les épisodes peuvent le débloquer en partie.
