@@ -43,13 +43,12 @@ struct PageEpisodes: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("Épisodes")
-        .navigationBarTitleDisplayMode(.large)
+        .pageAvecBandeau(titre: "Épisodes")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Démarrer maintenant", systemImage: "play.fill") { sheet = .demarrer }
-                    Button("Ajouter un épisode passé", systemImage: "calendar.badge.plus") { sheet = .passe }
+                    Button("Nouvel épisode", systemImage: "play.fill") { sheet = .demarrer }
+                    Button("Épisode passé", systemImage: "calendar.badge.plus") { sheet = .passe }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -61,33 +60,26 @@ struct PageEpisodes: View {
         }
     }
 
+    /// Carte de présentation commune aux pages de l'app, puis, tant
+    /// qu'aucun épisode n'existe, le bouton pour démarrer le premier.
+    @ViewBuilder
     private func presentation(vide: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Image(systemName: "calendar.badge.clock")
-                    .font(.title2)
-                    .foregroundStyle(TeinteEpisode.couleur)
-                Text("Bornez une période particulière")
-                    .font(.headline)
+        EnTeteAnalyse(
+            surtitre: "Journal",
+            titre: "Épisodes",
+            accroche: "Traitement, maladie, voyage : bornez une période, puis retrouvez ses glycémies face à votre habituel.",
+            ambiance: .episodes
+        )
+        if vide {
+            Button {
+                sheet = .demarrer
+            } label: {
+                Text("Démarrer un épisode").frame(maxWidth: .infinity)
             }
-            Text("Traitement, maladie, voyage : démarrez un épisode, puis retrouvez ses glycémies face à votre habituel.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            if vide {
-                Button {
-                    sheet = .demarrer
-                } label: {
-                    Text("Démarrer un épisode").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(TeinteEpisode.couleur)
-                .controlSize(.large)
-                .padding(.top, 4)
-            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding(.top, 8)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCarte(fond: TeinteEpisode.couleur.opacity(0.10))
     }
 
     private func lien(_ episode: EpisodeDeclare, tous: [EpisodeDeclare]) -> some View {

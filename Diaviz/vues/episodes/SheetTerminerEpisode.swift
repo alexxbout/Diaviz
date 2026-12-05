@@ -96,7 +96,6 @@ struct SheetTerminerEpisode: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(TeinteEpisode.couleur)
                         .controlSize(.large)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)

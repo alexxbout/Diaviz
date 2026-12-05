@@ -7,8 +7,24 @@ import SwiftUI
 
 /// Teinte et formats partagés par les écrans des épisodes déclarés.
 enum TeinteEpisode {
-    /// Bleu-vert profond (#0A6E6B) de la carte « Épisodes » du Journal.
-    static let couleur = Color(red: 0x0A / 255, green: 0x6E / 255, blue: 0x6B / 255)
+    /// Violet système de la carte « Épisodes » du Journal, dans la même
+    /// famille de couleurs iOS que les autres cartes (bleu, vert, orange…).
+    /// Le bleu-vert #0A6E6B d'origine a été écarté (2026-12-05).
+    static let couleur = Color.purple
+}
+
+extension CategorieEpisode {
+    /// Teinte de l'icône de catégorie, comme les icônes des moments de la
+    /// page « Écart de ratio ».
+    var teinte: Color {
+        switch self {
+        case .medicament: .blue
+        case .maladie:    .red
+        case .voyage:     .cyan
+        case .cycle:      .pink
+        case .autre:      .gray
+        }
+    }
 }
 
 enum FormatEpisode {
@@ -149,7 +165,7 @@ struct IconeCategorieEpisode: View {
             .font(.system(size: taille * 0.45, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: taille, height: taille)
-            .background(TeinteEpisode.couleur.gradient, in: Circle())
+            .background(categorie.teinte.gradient, in: Circle())
             .accessibilityLabel(categorie.libelle)
     }
 }

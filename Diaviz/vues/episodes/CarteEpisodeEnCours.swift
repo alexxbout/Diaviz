@@ -120,7 +120,6 @@ struct CarteEpisodeEnCours: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
-            .tint(TeinteEpisode.couleur)
             .controlSize(.large)
         }
         .padding(16)

@@ -170,7 +170,6 @@ struct SheetEpisode: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(TeinteEpisode.couleur)
                     .controlSize(.large)
                     .disabled(!datesValides)
                     .listRowInsets(EdgeInsets())
@@ -203,15 +202,16 @@ struct SheetEpisode: View {
                         Button {
                             categorie = c
                         } label: {
-                            Label(c.libelle, systemImage: c.icone)
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .foregroundStyle(choisie ? Color.white : Color.primary)
-                                .background(
-                                    choisie ? AnyShapeStyle(TeinteEpisode.couleur) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
-                                    in: Capsule()
-                                )
+                            HStack(spacing: 6) {
+                                Image(systemName: c.icone)
+                                    .foregroundStyle(choisie ? Color.white : c.teinte)
+                                Text(c.libelle)
+                                    .foregroundStyle(choisie ? Color.white : Color.primary)
+                            }
+                            .font(.subheadline.weight(choisie ? .bold : .medium))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+                            .background(choisie ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .id(c)
@@ -220,14 +220,15 @@ struct SheetEpisode: View {
                 }
                 .fixedSize()
             }
+            .scrollIndicators(.hidden)
             .contentMargins(.horizontal, 16, for: .scrollContent)
             .sensoryFeedback(.selection, trigger: categorie)
             .task {
                 try? await Task.sleep(for: .milliseconds(150))
-                withAnimation { proxy.scrollTo(categorie, anchor: .center) }
+                withAnimation(.snappy) { proxy.scrollTo(categorie, anchor: .center) }
             }
             .onChange(of: categorie) { _, c in
-                withAnimation { proxy.scrollTo(c, anchor: .center) }
+                withAnimation(.snappy) { proxy.scrollTo(c, anchor: .center) }
             }
         }
         .padding(.vertical, 4)

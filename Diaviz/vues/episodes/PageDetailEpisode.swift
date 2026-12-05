@@ -111,7 +111,6 @@ struct PageDetailEpisode: View {
                         Spacer()
                         Button("Terminer") { terminer = true }
                             .buttonStyle(.borderedProminent)
-                            .tint(TeinteEpisode.couleur)
                     }
                     if let p = a.progression {
                         ProgressView(value: p).tint(a.depasse ? .orange : TeinteEpisode.couleur)
@@ -306,7 +305,6 @@ struct PageDetailEpisode: View {
             ))
             .padding(.horizontal, 16).padding(.vertical, 11)
         }
-        .tint(TeinteEpisode.couleur)
         .surfaceCarte()
     }
 }
