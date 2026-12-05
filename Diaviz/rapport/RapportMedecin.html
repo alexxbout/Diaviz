@@ -237,6 +237,23 @@ SPORT.forEach((liste, i) => liste.forEach(s => {
     resucs: (D.resucrages || []).filter(r => r.seance === s.id) });
 }));
 seances.forEach(s => s.delta = (s.debut != null && s.fin != null) ? s.fin - s.debut : null);
+// Repas et insuline autour de chaque séance (de −30 min à fin + 6 h), en
+// minutes depuis le début de la séance. Un bolus rattaché à un repas est
+// porté par le repas.
+const delai = t => `${t < 0 ? "−" : "+"}${Math.floor(Math.abs(t) / 60) ? Math.floor(Math.abs(t) / 60) + " h " : ""}${String(Math.round(Math.abs(t) % 60)).padStart(Math.floor(Math.abs(t) / 60) ? 2 : 1, "0")}${Math.floor(Math.abs(t) / 60) ? "" : " min"}`;
+seances.forEach(s => {
+  const t0 = s.j * 1440 + s.m, dans = e => { const t = e.j * 1440 + e.m - t0; return t >= -30 && t <= s.finMin + 360 ? t : null; };
+  s.autour = [];
+  for (const r of (D.repas || [])) { const t = dans(r); if (t != null) s.autour.push({ type: "repas", t, coul: C.repas, court: `${r.glucides} g${r.dose != null ? " · " + fr(r.dose, 1) + " U" : ""}`, long: `${esc(r.libelle || "Repas")} ${r.glucides} g${r.dose != null ? `, bolus ${fr(r.dose, 1)} U` : ""} à ${delai(t)}` }); }
+  for (const e of (D.injections || [])) {
+    if (e.type === "repas" && e.repas) continue;
+    const t = dans(e); if (t == null) continue;
+    const coul = e.type === "lente" ? C.lente : e.type === "correction" ? C.correction : C.bolus;
+    const nom = e.type === "lente" ? "lente" : e.type === "correction" ? "corr." : "bolus";
+    s.autour.push({ type: "inj", t, coul, court: `${fr(e.dose, 1)} U`, long: `${nom} ${fr(e.dose, 1)} U à ${delai(t)}` });
+  }
+  s.autour.sort((a, b) => a.t - b.t);
+});
 const couleurSeance = s => s.categorie === "renforcement" ? "#7F56D9" : s.intensite === "Intense" ? "#DC2626" : s.intensite === "Modérée" ? "#0EA5E9" : "#22C55E";
 
 function miniSport(s, w = 330, h = 160) {
@@ -247,10 +264,20 @@ function miniSport(s, w = 330, h = 160) {
   for (const v of [70, 180]) o += `<line x1="${pl}" x2="${w}" y1="${Y(v)}" y2="${Y(v)}" stroke="${couleurG(v)}" stroke-dasharray="2 3" stroke-width=".7"/><text x="${pl - 3}" y="${Y(v) + 3}" font-size="8" text-anchor="end" fill="${C.mute}">${v}</text>`;
   const c = (s.courbe || []).filter(([t]) => t >= tmin && t <= tmax);
   for (let k = 1; k < c.length; k++) if (c[k][0] - c[k - 1][0] <= 15) o += `<line x1="${X(c[k - 1][0])}" y1="${Y(c[k - 1][1])}" x2="${X(c[k][0])}" y2="${Y(c[k][1])}" stroke="${couleurG((c[k][1] + c[k - 1][1]) / 2)}" stroke-width="1.8"/>`;
-  for (const r of s.resucs) {
-    const t = r.tSeance; if (t == null || t < tmin || t > tmax) continue;
-    const v = valeurA(c, t, 20) ?? 120;
-    o += `<circle cx="${X(t)}" cy="${Y(v)}" r="4" fill="${C.resuc}"/><text x="${X(t)}" y="${Y(v) - 6}" font-size="8" text-anchor="middle" fill="${C.resuc}">${r.g} g</text>`;
+  // Repères : resucrages, repas et insuline, avec le symbole de la légende.
+  const reperes = s.resucs.filter(r => r.tSeance != null && r.tSeance >= tmin && r.tSeance <= tmax)
+    .map(r => ({ type: "resuc", t: r.tSeance, coul: C.resuc, court: `${r.g} g` }))
+    .concat(s.autour).sort((a, b) => a.t - b.t);
+  let finEtiquette = -1e9, cran = 0;
+  for (const e of reperes) {
+    const v = valeurA(c, e.t, 20) ?? 120, x = X(e.t);
+    o += `<line x1="${x}" x2="${x}" y1="${pt}" y2="${pt + ph}" stroke="${e.coul}" stroke-width="1" stroke-dasharray="3 2" opacity=".55"/>`;
+    o += symbole(e.type, x, Y(v), e.coul, 1.05);
+    // Étiquettes en escalier quand elles se touchent.
+    cran = x - finEtiquette < 4 ? (cran + 1) % 3 : 0;
+    const ye = Math.max(pt + 7, Y(v) - 7 - cran * 9);
+    o += `<text x="${x}" y="${ye}" font-size="7.5" text-anchor="middle" fill="${e.coul}" font-weight="600">${esc(e.court)}</text>`;
+    finEtiquette = x + e.court.length * 2.2;
   }
   o += `<text x="${X(0) + 2}" y="${pt - 3}" font-size="8" fill="${C.sport}">${s.finMin} min</text>`;
   for (let hh = 0; hh <= 6; hh += 2) o += `<text x="${X(s.finMin + hh * 60)}" y="${h - 4}" font-size="8" text-anchor="middle" fill="${C.mute}">${hh === 0 ? "fin" : "+" + hh + " h"}</text>`;
@@ -517,11 +544,11 @@ rubrique("Activité physique", "Chaque séance de 30 min avant à 6 h après la 
   }
   const carte = s => {
     const rs = s.resucs.map(r => `${r.g} g ${esc(r.intentionCourte || "")}${r.verdict ? " → " + esc(r.verdict) : ""}`).join(" · ");
-    return `<div class="carte"><b>${esc(s.jour.court)} ${hhmm(s.m)} · ${esc(s.type)} · ${esc(s.intensite)}</b><br><span class="sub">début ${s.debut ?? "–"} → fin ${s.fin ?? "–"}${s.delta != null ? ` (${s.delta > 0 ? "+" : ""}${s.delta})` : ""} · min. 6 h <b class="${s.mini != null && s.mini < 70 ? "ko" : ""}">${s.mini ?? "–"}</b> · IOB ${s.iob == null ? "–" : fr(s.iob, 1) + " U"}</span>${rs ? `<br><span class="sub" style="color:${C.resuc}">${rs}</span>` : ""}${miniSport(s)}</div>`;
+    return `<div class="carte"><b>${esc(s.jour.court)} ${hhmm(s.m)} · ${esc(s.type)} · ${esc(s.intensite)}</b><br><span class="sub">début ${s.debut ?? "–"} → fin ${s.fin ?? "–"}${s.delta != null ? ` (${s.delta > 0 ? "+" : ""}${s.delta})` : ""} · min. 6 h <b class="${s.mini != null && s.mini < 70 ? "ko" : ""}">${s.mini ?? "–"}</b> · IOB ${s.iob == null ? "–" : fr(s.iob, 1) + " U"}</span>${rs ? `<br><span class="sub" style="color:${C.resuc}">${rs}</span>` : ""}${s.autour.length ? `<br><span class="sub" style="color:${C.repas}">${s.autour.map(e => e.long).join(" · ")}</span>` : ""}${miniSport(s)}</div>`;
   };
-  const sousTitre = "Courbe colorée par zone · bande bleue = séance · points rouges = resucrages";
+  const sousTitre = "Courbe colorée par zone · bande bleue = séance · symboles : ■ repas, ● resucrage, ▲ insuline (même code couleur que les journées)";
   page("Activité physique", sousTitre, tete + `<div class="grille-sport">${recentes.slice(0, 6).map(carte).join("")}</div>`);
-  for (const bloc of morceaux(recentes.slice(6), 8)) page("Activité physique — suite", sousTitre, `<div class="grille-sport">${bloc.map(carte).join("")}</div>`);
+  for (const bloc of morceaux(recentes.slice(6), 6)) page("Activité physique — suite", sousTitre, `<div class="grille-sport">${bloc.map(carte).join("")}</div>`);
 }
 
 // --- 4. Nuits et paramètres (allégé)
