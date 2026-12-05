@@ -38,6 +38,12 @@ Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre 
 ## Cartes
 
 - Fond de carte standard (`surfaceCarte()`) sur le fond groupé. Exception : les cartes du Journal ont un fond teinté léger, à 6 % de la couleur du domaine.
+- **Le Journal est un résumé du jour** (choix du 6 décembre 2026, maquette 6a), façon app Santé :
+  - Repas, Médications, Activités sportives en **pleine largeur** : en-tête (pastille, nom du domaine en couleur, heure de la dernière saisie, chevron), chiffre du jour en grand avec son unité (glucides du jour et nombre de repas, unités d'insuline toutes confondues et nombre d'injections, durée cumulée et nombre de séances), **frise 24 h** avec un point par saisie et la portion écoulée plus foncée.
+  - Journée vide : « Rien aujourd'hui » et la dernière saisie (« · hier : course, 42 min »), sans frise.
+  - Resucrage et Épisodes en **demi-largeur** (une colonne en très grande taille de texte) : nombre du jour et dernier resucrage ; épisode en cours (« J3 ») ou « Aucun ».
+  - Mes données en **simple ligne**, façon cellule de liste groupée.
+  - La journée est le jour calendaire local.
 - **Pas d'ombre colorée** sous une carte de contenu.
 - La couleur du domaine vit dans la pastille (badge plein, icône blanche) et les icônes. Titre en couleur de texte principale, chevron gris tertiaire.
 - Les icônes de la liste du Profil restent multicolores, comme Réglages : ce sont des repères, pas des domaines.
