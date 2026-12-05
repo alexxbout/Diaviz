@@ -421,33 +421,6 @@ const legendeJour = `<div class="legende">`
   + `<span>${svg(10, 10, symbole("param", 5, 5, C.param, .9))}Paramètre</span>`
   + `<span><i style="background:${C.sport};opacity:.4"></i>Sport</span><span>Symboles reportés sur la courbe à l'heure de l'événement</span></div>`;
 
-// ------------------------------------------------------------ faisceaux (repas, nuits)
-// Courbes alignées sur un même instant (t en minutes relatives) : médiane et
-// zone 25–75 % par pas de 10 min, courbes individuelles en gris si demandé.
-function faisceau(series, t0, t1, w, h, { lignes = false, reperes = [], graduations = [] } = {}) {
-  const pl = 26, pr = 6, pt = 6, pb = 14, pw = w - pl - pr, ph = h - pt - pb, vmin = 40, vmax = 300;
-  const X = t => pl + (t - t0) / (t1 - t0) * pw, Y = v => pt + ph - (Math.min(vmax, Math.max(vmin, v)) - vmin) / (vmax - vmin) * ph;
-  let o = `<rect x="${pl}" y="${Y(180)}" width="${pw}" height="${Y(70) - Y(180)}" fill="${C.tir}" opacity=".08"/>`;
-  for (const v of [54, 70, 180, 250]) o += `<line x1="${pl}" x2="${pl + pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v === 70 || v === 180 ? C.tir : C.grid}" stroke-dasharray="3 3" stroke-width=".8"/><text x="${pl - 3}" y="${Y(v) + 3}" font-size="7.5" text-anchor="end" fill="${C.mute}">${v}</text>`;
-  for (const [t, l] of graduations) o += `<text x="${X(t)}" y="${h - 3}" font-size="7.5" text-anchor="middle" fill="${C.mute}">${l}</text>`;
-  for (const t of reperes) o += `<line x1="${X(t)}" x2="${X(t)}" y1="${pt}" y2="${pt + ph}" stroke="#555" stroke-dasharray="2 2" stroke-width=".8"/>`;
-  const trace = (pts, attr) => { let seg = [], r = ""; const fin = () => { if (seg.length > 1) r += `<polyline fill="none" ${attr} points="${seg.join(" ")}"/>`; seg = []; };
-    for (const p of pts) { if (p) seg.push(`${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`); else fin(); } fin(); return r; };
-  if (lignes) for (const sr of series) o += trace(sr.filter(([t]) => t >= t0 && t <= t1), `stroke="#9CA3AF" stroke-width=".7" opacity=".55"`);
-  const med = [], q1 = [], q3 = [];
-  for (let t = t0; t <= t1; t += 10) {
-    const v = series.map(sr => valeurA(sr, t, 8)).filter(x => x != null).sort((a, b) => a - b);
-    if (v.length >= 2) { med.push([t, quantile(v, .5)]); q1.push([t, quantile(v, .25)]); q3.push([t, quantile(v, .75)]); } else { med.push(null); q1.push(null); q3.push(null); }
-  }
-  const ok = med.map((m, k) => m ? k : -1).filter(k => k >= 0);
-  if (ok.length > 1) {
-    const haut = ok.map(k => `${X(q3[k][0]).toFixed(1)},${Y(q3[k][1]).toFixed(1)}`), bas = ok.slice().reverse().map(k => `${X(q1[k][0]).toFixed(1)},${Y(q1[k][1]).toFixed(1)}`);
-    o += `<polygon points="${haut.concat(bas).join(" ")}" fill="#1F2937" opacity=".13"/>`;
-    for (let k = 1; k < med.length; k++) if (med[k] && med[k - 1]) o += `<line x1="${X(med[k - 1][0]).toFixed(1)}" y1="${Y(med[k - 1][1]).toFixed(1)}" x2="${X(med[k][0]).toFixed(1)}" y2="${Y(med[k][1]).toFixed(1)}" stroke="${couleurG(med[k][1])}" stroke-width="2.2" stroke-linecap="round"/>`;
-  } else o += `<text x="${pl + pw / 2}" y="${pt + ph / 2}" font-size="9" text-anchor="middle" fill="${C.mute}">Pas assez de courbes</text>`;
-  return svg(w, h, o);
-}
-
 // ------------------------------------------------------------ charge d'activité
 function grapheCharge(w = LARGEUR, h = 330) {
   const pl = 30, pr = 38, pt = 10, pb = 38, ph = h - pt - pb, pw = w - pl - pr, bw = pw / NB, pas = etiquettesJours(NB);
@@ -606,100 +579,6 @@ rubrique("Activité physique", "Chaque séance de 30 min avant à 6 h après la 
   for (const bloc of morceaux(recentes.slice(6), 6)) page("Activité physique — suite", sousTitre, `<div class="grille-sport">${bloc.map(carte).join("")}</div>`);
 }
 
-// --- 4. Repas : réponse glycémique par moment de la journée
-rubrique("Repas", "Réponse glycémique après les repas, par moment de la journée : glycémie avant, pic, hausse, retour dans la cible, verdicts de l'app.");
-{
-  // Glycémies de toute la période en minutes absolues (traverse minuit).
-  const G = J.flatMap((j, i) => j.g.map(([m, v]) => [i * 1440 + m, v]));
-  const fenetre = (t0, a, b) => G.filter(([t]) => t >= t0 + a && t <= t0 + b);
-  const repasAnalyses = (D.repas || []).filter(r => !r.exclu).map(r => {
-    const t0 = r.j * 1440 + r.m, apres = fenetre(t0, 0, 180);
-    const avant = valeurA(fenetre(t0, -20, 5).map(([t, v]) => [t - t0, v]), 0, 20);
-    if (!apres.length || avant == null) return { ...r, ok: false };
-    const pic = apres.reduce((a, b) => b[1] > a[1] ? b : a);
-    const fin3h = valeurA(apres.map(([t, v]) => [t - t0, v]), 180, 20);
-    return { ...r, ok: true, avant, pic: pic[1], delaiPic: pic[0] - t0, hausse: pic[1] - avant, fin3h,
-      au180: pic[1] > 180, hypo: fenetre(t0, 0, 240).some(([, v]) => v < 70) };
-  });
-  const med = a => { const t = a.filter(x => x != null).sort((x, y) => x - y); return t.length ? quantile(t, .5) : null; };
-  const pct = (L, f) => L.length ? `${Math.round(100 * L.filter(f).length / L.length)} %` : "–";
-  const MOMENTS = ["Petit déjeuner", "Petit-déjeuner", "Déjeuner", "En-cas", "Goûter", "Dîner", "Nuit"];
-  const groupes = {};
-  for (const r of repasAnalyses) (groupes[r.libelle || "Repas"] ||= []).push(r);
-  const ordre = Object.keys(groupes).sort((a, b) => (MOMENTS.indexOf(a) + 99) % 99 - (MOMENTS.indexOf(b) + 99) % 99);
-  let c = "";
-  if (!repasAnalyses.length) c = `<div class="note">Aucun repas saisi sur la période.</div>`;
-  else {
-    const ok = repasAnalyses.filter(r => r.ok);
-    c += `<div class="kpis">`
-      + kpi("Repas saisis", repasAnalyses.length, `${fr(repasAnalyses.length / NB, 1)} par jour`)
-      + kpi("Pic médian", ok.length ? `${Math.round(med(ok.map(r => r.pic)))} mg/dL` : "–", "dans les 3 h")
-      + kpi("Pic > 180", pct(ok, r => r.au180), "part des repas", "")
-      + kpi("Hypo dans les 4 h", pct(ok, r => r.hypo), "part des repas", ok.some(r => r.hypo) ? "ko" : "ok")
-      + `</div>`;
-    const series = r => fenetre(r.j * 1440 + r.m, -30, 240).map(([t, v]) => [t - r.j * 1440 - r.m, v]);
-    const delai = m => m == null ? "–" : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
-    const carte = k => {
-      const L = groupes[k], O = L.filter(r => r.ok);
-      const v = { bon: L.filter(r => r.verdict === "bon").length, moyen: L.filter(r => r.verdict === "moyen").length, mauvais: L.filter(r => r.verdict === "mauvais").length };
-      const verdicts = v.bon + v.moyen + v.mauvais ? ` · verdicts <span class="ok">${v.bon} bon</span> · <span class="warn">${v.moyen} moyen</span> · <span class="ko">${v.mauvais} mauvais</span>` : "";
-      const dose = med(L.map(r => r.dose));
-      return `<div class="carte"><b style="font-size:11.5px">${ICO.repas}${esc(k)}</b> <span class="sub">${L.length} repas · ${fr(med(L.map(r => r.glucides)))} g · bolus ${dose == null ? "–" : fr(dose, 1) + " U"} (médianes)</span>`
-        + faisceau(O.map(series), -30, 240, 330, 135, { reperes: [0], graduations: [[0, "repas"], [60, "+1 h"], [120, "+2 h"], [180, "+3 h"], [240, "+4 h"]] })
-        + `<div class="sub">Avant <b>${fr(med(O.map(r => r.avant)))}</b> · pic <b>${fr(med(O.map(r => r.pic)))}</b> à ${delai(med(O.map(r => r.delaiPic)))} · à 3 h <b>${fr(med(O.map(r => r.fin3h)))}</b> · pic &gt; 180 : ${pct(O, r => r.au180)}${verdicts}</div></div>`;
-    };
-    c += `<h3>Courbe médiane après le repas, par moment</h3><div class="grille-sport">${ordre.slice(0, 4).map(carte).join("")}</div>`;
-    c += `<div class="sub">Trait : médiane des repas, coloré par zone. Zone grise : la moitié des repas (25–75 %). Valeurs en mg/dL. Repas exclus des analyses par le patient écartés.</div>`;
-    const forts = ok.slice().sort((a, b) => b.hausse - a.hausse).slice(0, 6);
-    c += `<h3>Repas avec la plus forte hausse</h3><table><tr><th>Date</th><th>Repas</th><th class="n">Glucides</th><th class="n">Bolus</th><th class="n">Avant</th><th class="n">Pic</th><th class="n">Hausse</th><th>Contexte</th></tr>`;
-    c += forts.map(r => `<tr><td${aDetail(r.j) ? ` data-jour="${r.j}" style="color:#1D9E75;font-weight:600"` : ""}>${esc(J[r.j].court)} ${hhmm(r.m)}${aDetail(r.j) ? " ›" : ""}</td><td>${esc(r.libelle || "Repas")}</td><td class="n">${r.glucides} g</td><td class="n">${r.dose == null ? "–" : fr(r.dose, 1) + " U"}</td><td class="n">${r.avant}</td><td class="n ${r.pic > 250 ? "ko" : r.pic > 180 ? "warn" : ""}">${r.pic}</td><td class="n">+${r.hausse}</td><td>${esc(r.contexte || "")}</td></tr>`).join("") + `</table>`;
-    c += `<div class="note">Les verdicts sont ceux de l'app : bon = pas d'hypo et pic ≤ 180 (ou retour sous 180 en moins de 2 h avec pic &lt; 220) ; mauvais = hypo, pic ≥ 250 ou pas de retour sous 180.</div>`;
-  }
-  page("Repas", "Réponse glycémique après les repas", c);
-}
-
-// --- 5. Nuits et paramètres
-rubrique("Nuits", "Nuits superposées, tendance basale nuit par nuit et hypos au coucher.");
-{
-  const nuitsApp = new Map((D.nuits || []).map(n => [n.j, n]));
-  const COUL_APP = { stable: C.tir, basse: "#F59E0B", haute: "#8B5CF6", exclue: "#D1D5DB", sansDonnees: "#EEF0F2" };
-  const LIB_APP = { stable: "stable", basse: "tendance basse", haute: "tendance haute", exclue: "exclue", sansDonnees: "sans données" };
-  let c = "";
-  if (D.verdictBasale) c += `<div class="note" style="background:#ECFDF5;color:#065F46"><b>Verdict basale de l'app : ${esc(D.verdictBasale.verdict)}</b><br>${esc(D.verdictBasale.raison)}</div>`;
-  c += `<h3>Tendance basale nuit par nuit</h3><div class="frise">`;
-  // Nuit du soir j : catégorie de l'app si analysée, sinon tendance brute 0 h–6 h du lendemain (hachurée).
-  c += J.map((j, i) => {
-    const a = nuitsApp.get(i);
-    if (a) return `<div style="background:${COUL_APP[a.etat] || "#EEE"};color:${a.etat === "sansDonnees" || a.etat === "exclue" ? "#555" : "#fff"}" title="${esc(a.raison || "")}">${esc(j.court.split(" ").pop().split("/")[0])}${a.avantChangement ? "*" : ""}</div>`;
-    const b = i + 1 < NB ? nuits[i + 1] : null;
-    if (!b || b.etat === "nd") return `<div style="background:#F3F4F6;color:#999">${esc(j.court.split(" ").pop().split("/")[0])}</div>`;
-    return `<div style="background:repeating-linear-gradient(45deg,${COUL_NUIT[b.etat]},${COUL_NUIT[b.etat]} 4px,#fff 4px,#fff 6px);color:#333">${esc(j.court.split(" ").pop().split("/")[0])}</div>`;
-  }).join("") + `</div>`;
-  c += `<div class="legende"><span><i style="background:${C.tir}"></i>Stable</span><span><i style="background:#F59E0B"></i>Tendance basse</span><span><i style="background:#8B5CF6"></i>Tendance haute</span><span><i style="background:#D1D5DB"></i>Nuit exclue de l'analyse (repas, correction, sport tardif…)</span><span>* avant le dernier changement de dose</span><span><i style="background:#fff;border:1px dashed #777"></i>rayé : hors fenêtre de l'app, tendance brute 0 h–6 h</span></div>`;
-  const exclues = (D.nuits || []).filter(n => n.etat === "exclue");
-  if (exclues.length) {
-    const motifs = {}; for (const n of exclues) motifs[n.raison || "autre"] = (motifs[n.raison || "autre"] || 0) + 1;
-    c += `<div class="sub">Nuits exclues : ${Object.entries(motifs).map(([k, v]) => `${esc(k)} (${v})`).join(", ")}.</div>`;
-  }
-  // Nuits superposées, de 22 h à 7 h (t = minutes depuis minuit).
-  const nuitsG = J.slice(0, -1).map((j, i) => j.g.filter(([m]) => m >= 1320).map(([m, v]) => [m - 1440, v]).concat(J[i + 1].g.filter(([m]) => m <= 420))).filter(n => n.length > 20);
-  c += `<h3>Nuits superposées, 22 h – 7 h</h3>` + faisceau(nuitsG, -120, 420, LARGEUR, 190, { lignes: true, reperes: [0], graduations: [[-120, "22 h"], [0, "0 h"], [120, "2 h"], [240, "4 h"], [360, "6 h"], [420, "7 h"]] })
-    + `<div class="sub">${nuitsG.length} nuit(s). Gris : chaque nuit. Trait : médiane, coloré par zone. Zone grise : la moitié des nuits (25–75 %).</div>`;
-  // Hypos au coucher (analyse B2/B3 de l'app).
-  const soirs = (D.soirs || []).slice().sort((a, b) => b.j - a.j);
-  c += `<h3>Hypos au coucher</h3>`;
-  if (!soirs.length) c += `<div class="vide">Pas de soir analysé par l'app sur la période.</div>`;
-  else {
-    const h = soirs.filter(s => s.enHypo);
-    c += `<div class="sub">${soirs.length} soir(s) analysé(s) : <b class="${h.length ? "ko" : "ok"}">${h.length} hypo(s)</b>, ${soirs.filter(s => s.hypoEvitee).length} hypo(s) évitée(s) par un resucrage préventif, ${soirs.filter(s => s.rechute).length} rechute(s) après resucrage.</div>`;
-    const lignes = (h.length ? h : soirs).slice(0, 12);
-    c += `<table><tr><th>Soir</th><th class="n">Glycémie</th><th class="n">IOB</th><th class="n">Correction</th><th class="n">Glucides</th><th>Sport</th><th>Issue</th></tr>`;
-    c += lignes.map(s => `<tr><td>${esc(J[s.j].court)}</td><td class="n">${s.glycemie}</td><td class="n">${s.iob == null ? "–" : fr(s.iob, 1) + " U"}</td><td class="n">${s.correction == null ? "–" : fr(s.correction, 1) + " U"}</td><td class="n">${s.glucides == null ? "–" : fr(s.glucides) + " g"}</td><td>${esc(s.sport || "–")}</td><td class="${s.enHypo ? "ko" : ""}">${s.enHypo ? `hypo${s.delai != null ? " après " + delai(s.delai).replace("+", "") : ""}${s.rechute ? ", rechute" : ""}` : s.hypoEvitee ? "hypo évitée" : "stable"}</td></tr>`).join("") + `</table>`;
-    if (!h.length) c += `<div class="sub">Aucune hypo au coucher : les derniers soirs analysés sont listés.</div>`;
-  }
-  page("Nuits", "Analyses de nuit de l'app et courbes de nuit superposées", c);
-}
-
 // --- 6. Résumé jour par jour
 rubrique("Résumé jour par jour", "Une ligne par jour, du plus récent au plus ancien, avec les raisons qui rendent une journée marquante.");
 {
@@ -724,6 +603,24 @@ rubrique("Résumé jour par jour", "Une ligne par jour, du plus récent au plus 
   blocs.forEach((b, k) => page(k ? "Résumé jour par jour — suite" : "Résumé jour par jour", "Du plus récent au plus ancien", tete + b.map(ligne).join("") + `</table>` + (k === blocs.length - 1 ? `<div class="sub">Bande : glycémie de minuit à minuit colorée par zone (rouge &lt; 70, vert 70–180, orange &gt; 180), gris sans capteur, trait bleu = sport.${modeDetail === "marquants" ? " Seuls les jours marquants (›) ont une page de détail." : ""}</div>` : "")));
 }
 
+// Nuit précédente (0 h–6 h visible sur la courbe du jour) selon l'analyse de l'app, et coucher du soir.
+const NUITS_APP = new Map((D.nuits || []).map(n => [n.j, n]));
+const SOIRS_APP = new Map((D.soirs || []).map(s => [s.j, s]));
+const LIB_NUIT = { stable: ["stable", C.tir], basse: ["tendance basse", "#D97706"], haute: ["tendance haute", "#7C3AED"], exclue: ["exclue de l'analyse", C.mute], sansDonnees: ["sans données", C.mute] };
+function ligneNuit(i) {
+  const parts = [];
+  const n = NUITS_APP.get(i - 1);
+  if (n) {
+    const [lib, coul] = LIB_NUIT[n.etat] || [n.etat, C.mute];
+    parts.push(`Tendance basale de la nuit précédente : <b style="color:${coul}">${esc(lib)}</b>${n.raison ? ` (${esc(n.raison)})` : ""}${n.avantChangement ? " · avant le dernier changement de dose" : ""}`);
+  } else if (i > 0) parts.push(`Tendance basale de la nuit précédente : <span style="color:${C.mute}">non analysée par l'app</span>`);
+  const so = SOIRS_APP.get(i);
+  if (so) {
+    const issue = so.enHypo ? `<b class="ko">hypo${so.delai != null ? " après " + delai(so.delai).replace("+", "") : ""}${so.rechute ? ", rechute" : ""}</b>` : so.hypoEvitee ? `<b class="warn">hypo évitée</b>` : `<b class="ok">pas d'hypo</b>`;
+    parts.push(`Coucher : ${so.glycemie} mg/dL, IOB ${so.iob == null ? "–" : fr(so.iob, 1) + " U"} → ${issue}`);
+  }
+  return parts.length ? `<div class="sub" style="margin:-2px 0 4px">${parts.join(" · ")}</div>` : "";
+}
 const pageJour = {};
 // --- 7. Détail jour par jour, du plus récent au plus ancien
 {
@@ -744,6 +641,7 @@ const pageJour = {};
         + kpi("Glucides · rapide", `${glucidesJour[i]} g · ${fr(injR, 1)} U`, `Lente ${fr(injL, 1)} U`)
         + `</div>`;
       if (marquants[i].length) c += `<div class="sub" style="margin:-2px 0 4px">Journée marquante : <b class="ko">${esc(marquants[i].join(", "))}</b></div>`;
+      c += ligneNuit(i);
       c += barreZones(s, LARGEUR, 14) + legendeJour + grapheJournee(i);
       c += `<h3>Journal de la journée</h3>` + journal(i, marquants[i].length ? 15 : 16);
       page(`Journée du ${esc(j.long)}`, "Détail de minuit à minuit", c);
