@@ -2,6 +2,8 @@
 
 Profil → **Rapport pour le médecin** : choix de la période (3 j, 7 j, 14 j, 1 mois, 3 mois) et du détail jour par jour (aucun, jours marquants, tous), puis **Générer le PDF**, **Aperçu** (Quick Look) et **Partager** (AirDrop, Mail, Fichiers → iCloud Drive pour obtenir un lien).
 
+**Envoyer par mail** joint le PDF à un mail prérempli (objet « Rapport glycémique du … au … », « Bonjour, », liste du contenu selon le détail choisi, mention « pas un dispositif médical »), destinataire vide. Avec Mail d'Apple configuré : écran de rédaction de Mail. Sinon : feuille de partage, l'utilisateur choisit son app (un lien `mailto:` ne peut pas joindre de fichier). L'objet est transmis par `subjectForActivityType` et répété en première ligne du texte, car certaines apps (Spark) l'ignorent et prennent la première ligne. Les éléments partagés sont `nonisolated` : UIKit les lit hors du fil principal.
+
 Tout reste sur l'iPhone : aucun serveur, aucune requête réseau. Le rapport ne contient aucune recommandation de dose.
 
 ## Architecture
