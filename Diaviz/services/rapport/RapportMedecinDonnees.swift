@@ -231,6 +231,14 @@ enum RapportMedecinDonnees {
         let rapides = injections
             .filter { $0.type != .lente }
             .map { InjectionPourIOB(heure: $0.heure, dose: $0.dose) }
+        // `IOBCalculateur.iob` compte une injection future comme pleine
+        // (fraction restante = 1 pour t ≤ 0) : comme `IOBService`, on ne lui
+        // passe que les injections déjà faites et encore actives.
+        func iobA(_ instant: Date) -> Double {
+            let depuis = instant.addingTimeInterval(-dia * 3600)
+            let actives = rapides.filter { $0.heure >= depuis && $0.heure < instant }
+            return IOBCalculateur.iob(a: instant, injections: actives, diaHeures: dia, picMinutes: pic)
+        }
         let formatCourt = formateur("EEE dd/MM")
         let formatLong = formateur("EEEE d MMMM yyyy")
         let contexteCharge = ChargeActiveService.shared.contexte
@@ -245,7 +253,7 @@ enum RapportMedecinDonnees {
             let iob: [Double] = (0..<96).map { quart in
                 let instant = debutJour.addingTimeInterval(Double(quart) * 15 * 60)
                 guard instant <= fin else { return 0 }
-                let valeur = IOBCalculateur.iob(a: instant, injections: rapides, diaHeures: dia, picMinutes: pic)
+                let valeur = iobA(instant)
                 return (valeur * 100).rounded() / 100
             }
             let jourCharge = contexteCharge?.jour(contenant: debutJour)
@@ -363,7 +371,7 @@ enum RapportMedecinDonnees {
             case .autre:       categorie = "autre"
             }
             let iob = activite.iobAuDebut
-                ?? IOBCalculateur.iob(a: activite.dateDebut, injections: rapides, diaHeures: dia, picMinutes: pic)
+                ?? iobA(activite.dateDebut)
             return DonneesRapport.SportR(
                 id: activite.id.uuidString,
                 j: p.j, m: p.m,
