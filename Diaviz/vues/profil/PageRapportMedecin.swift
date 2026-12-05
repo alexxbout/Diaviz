@@ -3,6 +3,7 @@
 //  diaviz
 //
 
+import QuickLook
 import SwiftData
 import SwiftUI
 
@@ -16,9 +17,13 @@ import SwiftUI
 struct PageRapportMedecin: View {
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(AnalyseBasaleService.self) private var analyseBasale
+    @Environment(AnalyseEndormissementService.self) private var analyseEndormissement
+    @Environment(AnalyseCorrectionsService.self) private var analyseCorrections
 
     @State private var periode: PeriodeRapport = .deuxSemaines
-    @State private var avecDetail = PeriodeRapport.deuxSemaines.detailParDefaut
+    @State private var detail = ModeDetailRapport.parDefaut(pour: .deuxSemaines)
+    @State private var apercu: URL?
     @State private var enCours = false
     @State private var progression: (page: Int, total: Int)?
     @State private var fichier: FichierRapport?
@@ -34,7 +39,11 @@ struct PageRapportMedecin: View {
                 }
                 .pickerStyle(.segmented)
 
-                Toggle("Détail jour par jour", isOn: $avecDetail)
+                Picker("Détail jour par jour", selection: $detail) {
+                    ForEach(ModeDetailRapport.allCases) { mode in
+                        Text(mode.libelle).tag(mode)
+                    }
+                }
             } header: {
                 Text("Contenu")
             } footer: {
@@ -61,6 +70,11 @@ struct PageRapportMedecin: View {
                 .disabled(enCours)
 
                 if let fichier {
+                    Button {
+                        apercu = fichier.url
+                    } label: {
+                        Label("Aperçu", systemImage: "eye")
+                    }
                     ShareLink(item: fichier.url) {
                         Label("Partager le PDF", systemImage: "square.and.arrow.up")
                     }
@@ -88,20 +102,26 @@ struct PageRapportMedecin: View {
         .formStyle(.grouped)
         .navigationTitle("Rapport pour le médecin")
         .navigationBarTitleDisplayMode(.inline)
+        .quickLookPreview($apercu)
         .onChange(of: periode) { _, nouvelle in
-            avecDetail = nouvelle.detailParDefaut
+            detail = ModeDetailRapport.parDefaut(pour: nouvelle)
             fichier = nil
         }
-        .onChange(of: avecDetail) { _, _ in
+        .onChange(of: detail) { _, _ in
             fichier = nil
         }
     }
 
     private var resumeContenu: String {
-        let pagesDetail = avecDetail ? periode.jours : 0
-        let base = "Sommaire, synthèse et AGP, charge d'activité, séances de sport (de 30 min avant à 6 h après), nuits et paramètres"
-        let detail = avecDetail ? ", puis une page par jour, du plus récent au plus ancien" : ""
-        return "\(base)\(detail). Environ \(6 + pagesDetail) pages."
+        let base = "Sommaire, synthèse et AGP, charge d'activité, séances de sport (de 30 min avant à 6 h après), repas, nuits et paramètres, résumé d'une ligne par jour"
+        switch detail {
+        case .aucun:
+            return "\(base)."
+        case .marquants:
+            return "\(base), puis le détail des seuls jours marquants : hypo sévère, hypo de nuit ou après le sport, changement de réglage, scores extrêmes."
+        case .tous:
+            return "\(base), puis une page par jour, du plus récent au plus ancien. Environ \(8 + periode.jours) pages."
+        }
     }
 
     private func generer() async {
@@ -114,8 +134,20 @@ struct PageRapportMedecin: View {
             progression = nil
         }
         do {
+            let basale = analyseBasale.analyse
+            let soirs = CalculHyposCoucher.analyser(
+                endormissement: analyseEndormissement.analyse,
+                corrections: analyseCorrections.analyse,
+                timeline: basale.timeline,
+                changementDoseRecent: basale.changementDoseRecent
+            ).soirs
+            let nuits = AnalysesNuitsApp(
+                timeline: basale.timeline,
+                soirs: soirs,
+                verdict: ConstatVerdictBasale(analyse: basale)
+            )
             let donnees = RapportMedecinDonnees.construire(
-                contexte: modelContext, periode: periode, avecDetail: avecDetail
+                contexte: modelContext, periode: periode, detail: detail, nuitsApp: nuits
             )
             let html = try RapportMedecinDonnees.html(donnees)
             let pdf = try await RapportMedecinPDF.generer(html: html) { page, total in

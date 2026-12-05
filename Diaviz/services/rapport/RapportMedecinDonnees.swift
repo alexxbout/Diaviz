@@ -35,6 +35,36 @@ nonisolated enum PeriodeRapport: Int, CaseIterable, Identifiable, Sendable {
     var detailParDefaut: Bool { jours <= 14 }
 }
 
+/// Pages « journée » du rapport : aucune, seulement les jours marquants
+/// (hypo sévère, hypo de nuit ou après le sport, changement de réglage,
+/// scores extrêmes), ou toutes. Un résumé d'une ligne par jour est toujours
+/// inclus.
+nonisolated enum ModeDetailRapport: String, CaseIterable, Identifiable, Sendable {
+    case aucun, marquants, tous
+
+    var id: String { rawValue }
+
+    var libelle: String {
+        switch self {
+        case .aucun:     "Aucun"
+        case .marquants: "Jours marquants"
+        case .tous:      "Tous les jours"
+        }
+    }
+
+    static func parDefaut(pour periode: PeriodeRapport) -> ModeDetailRapport {
+        periode.jours <= 14 ? .tous : .marquants
+    }
+}
+
+/// Analyses de nuit de l'app, lues depuis les services déjà calculés
+/// (B1 tendance basale, B2/B3 hypos au coucher) au moment de la génération.
+struct AnalysesNuitsApp {
+    let timeline: [NuitTimeline]
+    let soirs: [SoirCoucher]
+    let verdict: ConstatVerdictBasale?
+}
+
 // MARK: - Format échangé avec le gabarit HTML
 
 /// Données injectées dans `RapportMedecin.html` sous `window.DONNEES`.
@@ -54,6 +84,9 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
     let resucrages: [ResucrageR]
     let sports: [SportR]
     let parametres: [ParametreR]
+    let nuits: [NuitR]
+    let soirs: [SoirR]
+    let verdictBasale: VerdictBasaleR?
 
     nonisolated struct Meta: Encodable, Sendable {
         let prenom: String
@@ -61,6 +94,8 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
         let periode: String
         let genereLe: String
         let avecDetail: Bool
+        /// `aucun`, `marquants` ou `tous`.
+        let detail: String
         let bandeau: String?
     }
 
@@ -96,6 +131,10 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
         let dose: Double?
         let libelle: String
         let contexte: String?
+        /// Verdict de réponse glycémique de l'app (`bon`, `moyen`, `mauvais`).
+        let verdict: String?
+        /// Repas exclu des analyses par l'utilisateur.
+        let exclu: Bool?
     }
 
     nonisolated struct InjectionR: Encodable, Sendable {
@@ -140,6 +179,34 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
         let courbe: [[Int]]
     }
 
+    /// Nuit de la timeline B1. `j` = jour du soir (la nuit va de j à j + 1).
+    nonisolated struct NuitR: Encodable, Sendable {
+        let j: Int
+        /// `stable`, `basse`, `haute`, `exclue` ou `sansDonnees`.
+        let etat: String
+        let raison: String?
+        let avantChangement: Bool?
+    }
+
+    /// Soir analysé par « Hypos au coucher ». `j` = jour du soir.
+    nonisolated struct SoirR: Encodable, Sendable {
+        let j: Int
+        let glycemie: Int
+        let iob: Double?
+        let correction: Double?
+        let glucides: Double?
+        let sport: String?
+        let enHypo: Bool
+        let hypoEvitee: Bool
+        let rechute: Bool
+        let delai: Int?
+    }
+
+    nonisolated struct VerdictBasaleR: Encodable, Sendable {
+        let verdict: String
+        let raison: String
+    }
+
     nonisolated struct ParametreR: Encodable, Sendable {
         let j: Int
         let m: Int
@@ -167,7 +234,8 @@ enum RapportMedecinDonnees {
     static func construire(
         contexte: ModelContext,
         periode: PeriodeRapport,
-        avecDetail: Bool,
+        detail: ModeDetailRapport,
+        nuitsApp: AnalysesNuitsApp? = nil,
         maintenant: Date = Date(),
         calendrier: Calendar = .current
     ) -> DonneesRapport {
@@ -281,12 +349,21 @@ enum RapportMedecinDonnees {
             guard let p = position(unRepas.heure) else { return nil }
             let dose = bolusParRepas[unRepas.id] ?? (unRepas.totalInsuline > 0 ? unRepas.totalInsuline : nil)
             let contexteRepas = unRepas.evenementsAffiches.map { $0.affichage }.joined(separator: ", ")
+            let verdict: String?
+            switch unRepas.verdictPersiste {
+            case .bon:     verdict = "bon"
+            case .moyen:   verdict = "moyen"
+            case .mauvais: verdict = "mauvais"
+            default:       verdict = nil
+            }
             return DonneesRapport.RepasR(
                 j: p.j, m: p.m,
                 glucides: unRepas.totalGlucides,
                 dose: dose,
                 libelle: unRepas.section(horaires: horaires).titre,
-                contexte: contexteRepas.isEmpty ? nil : contexteRepas
+                contexte: contexteRepas.isEmpty ? nil : contexteRepas,
+                verdict: verdict,
+                exclu: unRepas.exclureDesAnalyses ? true : nil
             )
         }
 
@@ -397,6 +474,48 @@ enum RapportMedecinDonnees {
             )
         }
 
+        // --- Nuits : analyses de l'app (B1 tendance basale, hypos au coucher)
+        let nuitsR: [DonneesRapport.NuitR] = (nuitsApp?.timeline ?? []).compactMap { nuit in
+            guard let p = position(nuit.date) else { return nil }
+            let etat: String
+            var raison: String?
+            switch nuit.etat {
+            case .valide(let categorie):
+                switch categorie {
+                case .stable:        etat = "stable"
+                case .tendanceBasse: etat = "basse"
+                case .tendanceHaute: etat = "haute"
+                }
+            case .exclue(let motif):
+                etat = "exclue"
+                raison = motif.rawValue
+            case .sansDonnees:
+                etat = "sansDonnees"
+            case .enCours:
+                return nil
+            }
+            return DonneesRapport.NuitR(j: p.j, etat: etat, raison: raison,
+                                        avantChangement: nuit.avantChangementDose ? true : nil)
+        }
+        let soirsR: [DonneesRapport.SoirR] = (nuitsApp?.soirs ?? []).compactMap { soir in
+            guard let p = position(soir.dateNuit) else { return nil }
+            return DonneesRapport.SoirR(
+                j: p.j,
+                glycemie: soir.glycemie,
+                iob: soir.iob.map { ($0 * 10).rounded() / 10 },
+                correction: soir.correction,
+                glucides: soir.glucides,
+                sport: soir.sport.map { "\($0.type) \($0.dureeMinutes) min" },
+                enHypo: soir.enHypo,
+                hypoEvitee: soir.hypoEvitee,
+                rechute: soir.rechute,
+                delai: soir.delaiHypoMinutes
+            )
+        }
+        let verdictBasale = nuitsApp?.verdict.map {
+            DonneesRapport.VerdictBasaleR(verdict: $0.verdict, raison: $0.raison)
+        }
+
         let formatJour = formateur("dd/MM/yyyy")
         let formatGeneration = formateur("dd/MM/yyyy HH:mm")
         let prenom = profil.prenom.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -413,7 +532,8 @@ enum RapportMedecinDonnees {
                 infos: nil,
                 periode: "\(formatJour.string(from: debut)) – \(formatJour.string(from: fin))",
                 genereLe: formatGeneration.string(from: maintenant),
-                avecDetail: avecDetail,
+                avecDetail: detail != .aucun,
+                detail: detail.rawValue,
                 bandeau: bandeau
             ),
             jours: jours,
@@ -421,7 +541,10 @@ enum RapportMedecinDonnees {
             injections: injectionsR,
             resucrages: resucragesR,
             sports: sportsR,
-            parametres: parametresR
+            parametres: parametresR,
+            nuits: nuitsR,
+            soirs: soirsR,
+            verdictBasale: verdictBasale
         )
     }
 
