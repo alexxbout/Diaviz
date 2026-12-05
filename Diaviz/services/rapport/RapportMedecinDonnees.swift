@@ -561,16 +561,16 @@ enum RapportMedecinDonnees {
 
     // MARK: - Paramètres configurés
 
-    private static func reglages(_ profil: ProfilUtilisateur) -> [ReglageR] {
+    private static func reglages(_ profil: ProfilUtilisateur) -> [DonneesRapport.ReglageR] {
         let jour = formateur("dd/MM/yyyy")
         let heure = formateur("HH:mm")
         func nombre(_ v: Double) -> String {
             v.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "fr_FR")))
         }
         func ratio(_ v: Double?) -> String { v.map { "1 U / \(nombre($0)) g" } ?? "Non défini" }
-        var l: [ReglageR] = []
+        var l: [DonneesRapport.ReglageR] = []
         func ajoute(_ groupe: String, _ libelle: String, _ valeur: String, depuis: Date? = nil) {
-            l.append(ReglageR(groupe: groupe, libelle: libelle, valeur: valeur, depuis: depuis.map { jour.string(from: $0) }))
+            l.append(DonneesRapport.ReglageR(groupe: groupe, libelle: libelle, valeur: valeur, depuis: depuis.map { jour.string(from: $0) }))
         }
 
         let insuline = "Insuline"
