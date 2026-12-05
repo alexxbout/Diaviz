@@ -19,7 +19,8 @@ struct CarteGlucidesSemaine: View {
     let synthese: SyntheseGlucidesHebdo
     let onTap: () -> Void
 
-    fileprivate static let teinte = Color.brown
+    /// Couleur du domaine Repas, comme la page qu'elle ouvre.
+    fileprivate static let teinte = DomaineDiaviz.repas.couleur
 
     var body: some View {
         Button(action: onTap) {

@@ -7,15 +7,18 @@
 
 import SwiftUI
 
-/// Carte de section compacte, fond opaque teinté à l'accent de la section :
+/// Carte de section compacte du Journal, sur le fond de carte standard :
 ///
-/// - **Fond** : `surfaceCarte(fond:)`, teinte `couleur.opacity(0.10)` — le
-///   Liquid Glass d'origine a été retiré (carte de contenu, pas un élément
-///   de navigation flottant — voir skill `liquid-glass` : le verre est
-///   réservé aux barres/toolbars/sheets, pas aux cartes de données).
-/// - **Icône** : badge circulaire plein `couleur.gradient`, SF Symbol blanc.
-/// - **Texte** : titre en couleur d'accent, sous-titre en `.secondary`.
-/// - **Chevron** : `chevron.right` teinté à droite → affordance de nav.
+/// - **Fond** : `surfaceCarte()`, blanc (gris foncé en mode sombre), comme
+///   toutes les cartes posées sur le fond de page. Plus de teinte ni d'ombre
+///   colorée : les trois couches de la même couleur (fond, ombre, titre)
+///   faisaient « flash ».
+/// - **Icône** : la seule touche de couleur — badge circulaire plein
+///   `couleur.gradient`, SF Symbol blanc, comme les icônes de Réglages ou de
+///   Santé. `couleur` est celle du domaine (`DomaineDiaviz`).
+/// - **Texte** : titre en couleur de texte principale, sous-titre en
+///   `.secondary`.
+/// - **Chevron** : `chevron.right` gris tertiaire, comme une cellule système.
 ///
 /// Layout **horizontal compact** : icône à gauche, titre + sous-titre au
 /// centre, chevron à droite. Hauteur intrinsèque (plus de `maxHeight:
@@ -33,8 +36,6 @@ struct CarteSection: View {
     /// le titre qui se chevauchaient.
     var badgeImport: Int? = nil
 
-    private var teinteFond: Color { couleur.opacity(0.10) }
-
     private var sousTitreEffectif: String {
         guard let badgeImport, badgeImport > 0 else { return sousTitre }
         return "\(badgeImport) activité\(badgeImport > 1 ? "s" : "") à importer"
@@ -46,8 +47,8 @@ struct CarteSection: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(titre)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(couleur)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
 
                 Text(sousTitreEffectif)
                     .font(.subheadline)
@@ -60,7 +61,7 @@ struct CarteSection: View {
 
             Image(systemName: "chevron.right")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(couleur.opacity(0.55))
+                .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, 20)
@@ -70,20 +71,14 @@ struct CarteSection: View {
         // enregistrées aujourd'hui ») — sans plancher commun les trois
         // cartes n'avaient pas la même hauteur.
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-        // Fond opaque teinté à l'accent de la section (plus de Liquid Glass —
-        // voir commentaire en tête de fichier). L'ombre colorée vit hors de
-        // cette vue, posée par l'appelant sur le `NavigationLink` — voir
-        // `JournalVue` : appliquée ici, dans le `label:` du lien, elle se
-        // faisait rogner par le système de rendu du bouton et ne
-        // s'affichait jamais.
-        .surfaceCarte(fond: teinteFond)
+        .surfaceCarte()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(titre), \(sousTitreEffectif)")
         .accessibilityAddTraits(.isButton)
     }
 
-    /// Badge circulaire plein (dégradé de l'accent) avec l'icône SF Symbol
-    /// blanche — contraste franc sur le verre teinté de la carte. Porte la
+    /// Badge circulaire plein (dégradé de la couleur du domaine) avec l'icône
+    /// SF Symbol blanche. Porte la
     /// pastille « à importer » en overlay, jamais sur la carte entière : sa
     /// zone est fixe (54pt) quel que soit le nombre affiché, contrairement
     /// au titre qui peut changer de largeur.
@@ -120,20 +115,20 @@ struct CarteSection: View {
             icone: "fork.knife",
             titre: "Repas",
             sousTitre: "3 repas enregistrés aujourd'hui",
-            couleur: .blue
+            couleur: DomaineDiaviz.repas.couleur
         )
         CarteSection(
             icone: "figure.run",
             titre: "Activités sportives",
             sousTitre: "Aucune activité aujourd'hui",
-            couleur: .orange,
+            couleur: DomaineDiaviz.sport.couleur,
             badgeImport: 1
         )
         CarteSection(
             icone: "syringe",
             titre: "Médications",
             sousTitre: "Aucune médication aujourd'hui",
-            couleur: .purple
+            couleur: DomaineDiaviz.medications.couleur
         )
     }
     .padding()

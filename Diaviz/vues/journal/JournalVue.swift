@@ -55,76 +55,61 @@ struct JournalVue: View {
                 // main ; sans lui, `.buttonStyle(.plain)` suffit, comme sur
                 // la carte « Analyse du coucher ».
                 // Défilement comme sur l'accueil : six cartes ne tiennent plus
-                // toujours à l'écran, et l'ombre du bas doit pouvoir remonter.
+                // toujours à l'écran.
                 ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Ombre colorée posée sur le `NavigationLink` lui-même,
-                    // pas dans le `label:` (`CarteSection`) : appliquée
-                    // dedans, elle se faisait rogner par le système de rendu
-                    // du bouton et ne s'affichait jamais — voir
-                    // `CarteSection.swift`.
+                    // Pas d'ombre colorée sous les cartes : la couleur du
+                    // domaine vit dans la pastille (voir `CarteSection`).
                     NavigationLink(destination: ListeRepasParSection()) {
                         CarteSection(
                             icone: "fork.knife",
                             titre: "Repas",
                             sousTitre: sousTitreRepas,
-                            couleur: .blue
+                            couleur: DomaineDiaviz.repas.couleur
                         )
                     }
                     .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.blue.opacity(0.45), radius: 16, x: 0, y: 8)
 
                     NavigationLink(destination: MedicationsVue()) {
                         CarteSection(
                             icone: "syringe",
                             titre: "Médications",
                             sousTitre: sousTitreMedications,
-                            couleur: .green
+                            couleur: DomaineDiaviz.medications.couleur
                         )
                     }
                     .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.green.opacity(0.45), radius: 16, x: 0, y: 8)
 
                     NavigationLink(destination: SportVue()) {
                         CarteSection(
                             icone: "figure.run",
                             titre: "Activités sportives",
                             sousTitre: sousTitreSport,
-                            couleur: .orange,
+                            couleur: DomaineDiaviz.sport.couleur,
                             badgeImport: importService.aDesImportsEnAttente ? importService.nombreEnAttente : nil
                         )
                     }
                     .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.orange.opacity(0.45), radius: 16, x: 0, y: 8)
 
                     NavigationLink(destination: ListeResucrages()) {
                         CarteSection(
                             icone: "cross.case",
                             titre: "Resucrage",
                             sousTitre: sousTitreResucrage,
-                            couleur: .red
+                            couleur: DomaineDiaviz.resucrage.couleur
                         )
                     }
                     .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.red.opacity(0.45), radius: 16, x: 0, y: 8)
 
-                    // Bord accentué tant qu'un épisode tourne : l'état se
-                    // voit sans ouvrir la page.
                     NavigationLink(destination: PageEpisodes()) {
                         CarteSection(
                             icone: "calendar.badge.clock",
                             titre: "Épisodes",
                             sousTitre: sousTitreEpisodes,
-                            couleur: TeinteEpisode.couleur
+                            couleur: DomaineDiaviz.episodes.couleur
                         )
                     }
                     .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: TeinteEpisode.couleur.opacity(0.45), radius: 16, x: 0, y: 8)
 
                     // Même page que Profil → Données : l'inventaire appartient
                     // au corpus, mais le réflexe « où sont mes données » mène
@@ -134,12 +119,10 @@ struct JournalVue: View {
                             icone: "externaldrive",
                             titre: "Mes données",
                             sousTitre: "Tout ce qui a été enregistré",
-                            couleur: .indigo
+                            couleur: DomaineDiaviz.neutre.couleur
                         )
                     }
                     .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.indigo.opacity(0.45), radius: 16, x: 0, y: 8)
                 }
                 .padding(.horizontal)
                 .padding(.top, 20)

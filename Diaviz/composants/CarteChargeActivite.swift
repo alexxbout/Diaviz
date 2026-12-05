@@ -21,8 +21,10 @@ struct CarteChargeActivite: View {
     let marcheIncluse: Bool
     let onTap: () -> Void
 
-    static let teinteSeances = Color.orange
-    static let teinteMarche = Color.teal
+    /// Domaine Sport. La marche en est une nuance pâle : la sarcelle qu'elle
+    /// portait est désormais celle de Médications.
+    static let teinteSeances = DomaineDiaviz.sport.couleur
+    static let teinteMarche = DomaineDiaviz.sport.couleur.opacity(0.45)
 
     private var semaine: [JourChargeActive] { Array(jours.suffix(7)) }
 

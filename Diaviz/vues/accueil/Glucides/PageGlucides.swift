@@ -17,7 +17,8 @@ struct PageGlucides: View {
 
     let synthese: SyntheseGlucidesHebdo
 
-    private let teinte = Color.brown
+    /// Couleur du domaine Repas.
+    private let teinte = DomaineDiaviz.repas.couleur
 
     var body: some View {
         ScrollView {

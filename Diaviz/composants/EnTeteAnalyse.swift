@@ -22,38 +22,30 @@ import SwiftUI
 /// page regarde, la conclusion appartient aux cartes qui suivent.
 struct EnTeteAnalyse: View {
 
-    /// Ambiance chromatique — une par analyse, pour que la page se reconnaisse
-    /// à sa couleur avant même d'être lue.
+    /// Ambiance d'une page d'analyse. Le **sujet** (icône, grain) est propre à
+    /// la page ; la **couleur** vient de son domaine (`DomaineDiaviz`) : deux
+    /// analyses du même domaine portent la même teinte, une page ne s'invente
+    /// pas sa couleur. Les pages qui n'analysent rien (Mes données,
+    /// Bibliothèque, liste des épisodes) n'ont pas de bandeau du tout.
     enum Ambiance {
-        /// Tendance basale — indigo de nuit.
+        /// Tendance basale — domaine Nuit.
         case nuit
-        /// Hypos au coucher — violet grenat.
+        /// Hypos au coucher — domaine Nuit.
         case coucher
-        /// Détail du score — vert-jaune profond. Teinte **fixe** : elle ne
-        /// suit pas la valeur du score, sinon la carte annoncerait le verdict
-        /// avant qu'on l'ait lu.
+        /// Détail du score — graphite neutre. Teinte **fixe** : elle ne suit
+        /// pas la valeur du score, sinon la carte annoncerait le verdict avant
+        /// qu'on l'ait lu. Ni vert (cible) ni une couleur de domaine : le
+        /// score les résume tous.
         case score
-        /// Écart de ratio (R1) — bleu azur.
+        /// Écart de ratio (R1) — domaine Repas.
         case ratio
-        /// Glucides de la semaine — cuivre, la teinte que porte déjà la carte
-        /// d'accueil correspondante.
+        /// Glucides de la semaine — domaine Repas.
         case glucides
-        /// Bibliothèque — sépia d'encre, registre éditorial.
-        case bibliotheque
-        /// Inventaire du hub — vert d'eau. Ni un domaine de santé ni une
-        /// analyse : la page décrit le contenu de l'app.
-        case donnees
-        /// Repas à revoir — vermillon. Même famille chaude que le cuivre des
-        /// glucides, mais franchement plus saturé et plus clair : c'est
-        /// l'écart de vivacité, pas la teinte, qui distingue les deux pages du
-        /// domaine repas.
+        /// Repas à revoir — domaine Repas.
         case repasARevoir
-        /// Charge d'activité — flamme ambrée, la teinte que porte déjà la
-        /// carte d'accueil correspondante.
+        /// Charge d'activité — domaine Sport.
         case chargeActivite
-        /// Épisodes déclarés — ocre doré, la teinte (jaune ambré) de la carte
-        /// « Épisodes » du Journal. Plus jaune et moins rouge que la flamme
-        /// de la charge d'activité.
+        /// Détail d'un épisode déclaré — domaine Épisodes.
         case episodes
 
         /// Décale le motif de bruit d'une analyse à l'autre : deux cartes
@@ -66,9 +58,7 @@ struct EnTeteAnalyse: View {
             case .score:        271
             case .ratio:        419
             case .glucides:     563
-            case .bibliotheque: 701
             case .repasARevoir: 853
-            case .donnees:      991
             case .chargeActivite: 1129
             case .episodes:     1283
             }
@@ -82,11 +72,20 @@ struct EnTeteAnalyse: View {
             case .score:        "target"
             case .ratio:        "chart.dots.scatter"
             case .glucides:     "chart.bar.xaxis"
-            case .bibliotheque: "books.vertical.fill"
             case .repasARevoir: "fork.knife"
-            case .donnees:      "externaldrive.fill"
             case .chargeActivite: "flame.fill"
             case .episodes:     "calendar.badge.clock"
+            }
+        }
+
+        /// Domaine dont la page prend la couleur. Le score n'en a pas.
+        var domaine: DomaineDiaviz {
+            switch self {
+            case .nuit, .coucher:                     .nuit
+            case .ratio, .glucides, .repasARevoir:    .repas
+            case .chargeActivite:                     .sport
+            case .episodes:                           .episodes
+            case .score:                              .neutre
             }
         }
 
@@ -99,7 +98,12 @@ struct EnTeteAnalyse: View {
         /// ne s'éclaircit pas — il resterait sous le texte blanc — il change
         /// de valeur en gardant sa densité.
         var palette: (profond: Color, fond: Color, milieu: Color, halo: Color, second: Color) {
-            switch self {
+            Self.palette(du: domaine)
+        }
+
+        /// Une palette par domaine, déclinée de sa couleur (`DomaineDiaviz`).
+        private static func palette(du domaine: DomaineDiaviz) -> (profond: Color, fond: Color, milieu: Color, halo: Color, second: Color) {
+            switch domaine {
             case .nuit:
                 (
                     Color(sombre: (0x0C, 0x12, 0x28), clair: (0x39, 0x40, 0x94)),
@@ -108,31 +112,7 @@ struct EnTeteAnalyse: View {
                     Color(sombre: (0x68, 0x59, 0xCD), clair: (0x99, 0x91, 0xE8)),
                     Color(sombre: (0x35, 0x77, 0xC2), clair: (0x5F, 0x97, 0xDB))
                 )
-            case .coucher:
-                (
-                    Color(sombre: (0x21, 0x0C, 0x2A), clair: (0x51, 0x23, 0x64)),
-                    Color(sombre: (0x3A, 0x15, 0x42), clair: (0x6C, 0x2A, 0x77)),
-                    Color(sombre: (0x62, 0x21, 0x57), clair: (0x90, 0x38, 0x78)),
-                    Color(sombre: (0xAE, 0x45, 0xCF), clair: (0xB2, 0x51, 0xC5)),
-                    Color(sombre: (0xC1, 0x3A, 0x5D), clair: (0xBA, 0x41, 0x5F))
-                )
-            case .score:
-                // Vert en bas, jaune en haut. Le jaune est monté dans le halo,
-                // la teinte secondaire et le milieu, mais les deux tons les
-                // plus profonds restent verts : c'est le rouge dans les
-                // ombres qui produit l'olive, pas le jaune dans les lumières.
-                (
-                    Color(sombre: (0x0D, 0x2A, 0x18), clair: (0x18, 0x45, 0x2A)),
-                    Color(sombre: (0x14, 0x40, 0x20), clair: (0x22, 0x5E, 0x33)),
-                    Color(sombre: (0x33, 0x76, 0x2C), clair: (0x44, 0x88, 0x3A)),
-                    Color(sombre: (0x8C, 0xD4, 0x40), clair: (0x88, 0xBC, 0x46)),
-                    Color(sombre: (0xD2, 0xDE, 0x3E), clair: (0xC2, 0xCC, 0x4A))
-                )
-            case .ratio:
-                // Bleu azur — même teinte que la carte accueil « Repas dans
-                // le ratio » (`CarteAnalyseRatio`), plus clair que le bleu roi
-                // des corrections. Indigo, teal/mint, rose vif et jaune doré
-                // essayés puis écartés.
+            case .repas:
                 (
                     Color(sombre: (0x03, 0x1C, 0x38), clair: (0x07, 0x3C, 0x78)),
                     Color(sombre: (0x05, 0x2E, 0x5C), clair: (0x0A, 0x56, 0xA8)),
@@ -140,44 +120,7 @@ struct EnTeteAnalyse: View {
                     Color(sombre: (0x0C, 0x6C, 0xCC), clair: (0x2A, 0x94, 0xF0)),
                     Color(sombre: (0x24, 0x94, 0xF2), clair: (0x62, 0xB8, 0xFA))
                 )
-            case .glucides:
-                (
-                    Color(sombre: (0x26, 0x17, 0x0C), clair: (0x69, 0x3E, 0x22)),
-                    Color(sombre: (0x41, 0x25, 0x13), clair: (0x84, 0x51, 0x2B)),
-                    Color(sombre: (0x63, 0x39, 0x1D), clair: (0xAA, 0x6D, 0x3C)),
-                    Color(sombre: (0xB0, 0x6F, 0x37), clair: (0xC0, 0x84, 0x4A)),
-                    Color(sombre: (0x87, 0x46, 0x46), clair: (0xAB, 0x61, 0x52))
-                )
-            case .bibliotheque:
-                (
-                    Color(sombre: (0x1C, 0x17, 0x13), clair: (0x4D, 0x40, 0x34)),
-                    Color(sombre: (0x31, 0x28, 0x20), clair: (0x65, 0x54, 0x44)),
-                    Color(sombre: (0x4C, 0x3E, 0x30), clair: (0x86, 0x73, 0x5E)),
-                    Color(sombre: (0x8C, 0x73, 0x54), clair: (0xA0, 0x8A, 0x6F)),
-                    Color(sombre: (0x5F, 0x52, 0x73), clair: (0x7C, 0x70, 0x95))
-                )
-            case .repasARevoir:
-                (
-                    Color(sombre: (0x28, 0x08, 0x0C), clair: (0x6B, 0x1C, 0x1A)),
-                    Color(sombre: (0x45, 0x0E, 0x12), clair: (0x8E, 0x2C, 0x22)),
-                    Color(sombre: (0x78, 0x1C, 0x16), clair: (0xB6, 0x44, 0x2A)),
-                    Color(sombre: (0xE8, 0x5A, 0x2E), clair: (0xDD, 0x6E, 0x3E)),
-                    Color(sombre: (0xCE, 0x2E, 0x3E), clair: (0xC8, 0x44, 0x4A))
-                )
-            case .donnees:
-                // Indigo — remplace l'ancien vert/teal, trop proche de la
-                // carte « Médications » du Journal (déjà verte).
-                (
-                    Color(sombre: (0x14, 0x10, 0x2E), clair: (0x2E, 0x25, 0x66)),
-                    Color(sombre: (0x1E, 0x18, 0x44), clair: (0x3C, 0x30, 0x82)),
-                    Color(sombre: (0x30, 0x26, 0x68), clair: (0x50, 0x42, 0xA8)),
-                    Color(sombre: (0x4A, 0x3D, 0x9E), clair: (0x66, 0x58, 0xC4)),
-                    Color(sombre: (0x5A, 0x4E, 0xB0), clair: (0x74, 0x68, 0xD2))
-                )
-            case .chargeActivite:
-                // Ambre/flamme — même famille chaude que les glucides et
-                // repas à revoir, mais orange franc plutôt que cuivre ou
-                // vermillon : la teinte que porte déjà `CarteChargeActivite`.
+            case .sport:
                 (
                     Color(sombre: (0x28, 0x16, 0x04), clair: (0x6E, 0x3F, 0x0A)),
                     Color(sombre: (0x45, 0x25, 0x06), clair: (0x8F, 0x54, 0x0C)),
@@ -192,6 +135,32 @@ struct EnTeteAnalyse: View {
                     Color(sombre: (0x6E, 0x52, 0x06), clair: (0xA8, 0x80, 0x0A)),
                     Color(sombre: (0xE0, 0xA8, 0x00), clair: (0xD6, 0xA4, 0x14)),
                     Color(sombre: (0x9A, 0x7A, 0x2A), clair: (0xB0, 0x8E, 0x3A))
+                )
+            case .medications:
+                (
+                    Color(sombre: (0x02, 0x1E, 0x22), clair: (0x00, 0x43, 0x4B)),
+                    Color(sombre: (0x03, 0x30, 0x36), clair: (0x00, 0x60, 0x6A)),
+                    Color(sombre: (0x05, 0x50, 0x58), clair: (0x00, 0x80, 0x8C)),
+                    Color(sombre: (0x1A, 0xA8, 0xB4), clair: (0x30, 0xB8, 0xC4)),
+                    Color(sombre: (0x2C, 0x8A, 0xA8), clair: (0x4A, 0x9C, 0xBC))
+                )
+            case .resucrage:
+                (
+                    Color(sombre: (0x28, 0x08, 0x0C), clair: (0x6B, 0x1C, 0x1A)),
+                    Color(sombre: (0x45, 0x0E, 0x12), clair: (0x8E, 0x2C, 0x22)),
+                    Color(sombre: (0x78, 0x1C, 0x16), clair: (0xB6, 0x44, 0x2A)),
+                    Color(sombre: (0xE0, 0x3A, 0x3A), clair: (0xD8, 0x4A, 0x46)),
+                    Color(sombre: (0xCE, 0x2E, 0x3E), clair: (0xC8, 0x44, 0x4A))
+                )
+            case .neutre:
+                // Graphite légèrement bleuté : neutre sans être mort, et le
+                // texte blanc garde son contraste dans les deux thèmes.
+                (
+                    Color(sombre: (0x12, 0x14, 0x18), clair: (0x2E, 0x32, 0x3A)),
+                    Color(sombre: (0x1E, 0x21, 0x27), clair: (0x40, 0x45, 0x4F)),
+                    Color(sombre: (0x30, 0x34, 0x3D), clair: (0x58, 0x5E, 0x6A)),
+                    Color(sombre: (0x6A, 0x72, 0x80), clair: (0x7E, 0x86, 0x94)),
+                    Color(sombre: (0x4A, 0x55, 0x6A), clair: (0x62, 0x6E, 0x84))
                 )
             }
         }

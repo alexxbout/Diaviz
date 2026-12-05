@@ -109,9 +109,9 @@ struct ResumeAnalyseCoucher: Equatable, Sendable {
 /// pas tappables individuellement en V1 : toute la carte ouvre la page.
 struct CarteAnalyseCoucher: View {
 
-    /// Accent violet de la carte — teinte le verre, le badge d'icône et les
-    /// icônes des lignes glance.
-    private static let accent = Color.indigo
+    /// Couleur du domaine Nuit — le badge d'icône et les icônes des lignes
+    /// glance. Seules touches de couleur : ni fond teinté, ni ombre colorée.
+    private static let accent = DomaineDiaviz.nuit.couleur
 
     let resume: ResumeAnalyseCoucher
 
@@ -146,13 +146,6 @@ struct CarteAnalyseCoucher: View {
             contenu
         }
         .buttonStyle(.plain)
-        // `.shadow`/`.compositingGroup` doivent vivre **ici**, hors du
-        // `label:` du `NavigationLink` — appliqués dedans (sur `contenu`),
-        // le système de rendu du bouton rognait l'ombre aux bornes du
-        // label et elle ne s'affichait jamais, quels que soient rayon et
-        // opacité. Même correctif que `JournalVue` pour `CarteSection`.
-        .compositingGroup()
-        .shadow(color: Self.accent.opacity(0.45), radius: 16, x: 0, y: 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(libelleAccessible)
         .accessibilityHint("Ouvre l'analyse détaillée du coucher")
@@ -168,18 +161,16 @@ struct CarteAnalyseCoucher: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Fond opaque teinté violet — plus de Liquid Glass (carte de
-        // contenu, pas un élément flottant, voir skill `liquid-glass`).
-        // L'ombre vit hors du `NavigationLink` (voir `body`), pas ici.
-        .surfaceCarte(fond: Self.accent.opacity(0.10))
+        // Fond de carte standard, comme les cartes du Journal : la couleur
+        // du domaine reste dans le badge et les icônes.
+        .surfaceCarte()
     }
 
     // MARK: En-tête — icône cerclée + titre + chevron
 
     private var enTete: some View {
         HStack(spacing: 12) {
-            // Badge plein en dégradé : sur un fond de verre teinté, un cercle
-            // à faible opacité disparaîtrait — il faut un contraste franc.
+            // Badge plein en dégradé, comme la pastille des cartes du Journal.
             ZStack {
                 Circle().fill(
                     LinearGradient(

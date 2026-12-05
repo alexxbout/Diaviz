@@ -157,15 +157,16 @@ struct AnalysesVue: View {
 // MARK: - Carte sommaire « Charge et glycémie »
 
 /// Carte d'entrée de `PageCorrelationChargeGlycemie` — **même patron hero**
-/// que `CarteAnalyseCoucher` (badge cerclé en dégradé, fond teinté, glow,
-/// chevron/spinner) : deux cartes sommaires côte à côte sur la même page
+/// que `CarteAnalyseCoucher` (badge cerclé en dégradé, fond de carte
+/// standard, chevron/spinner) : deux cartes sommaires côte à côte sur la même page
 /// doivent porter le même traitement visuel, pas une variante.
 ///
 /// Une seule ligne glance (pas de sous-sections comme le coucher B1+B2+B3) :
 /// le niveau de charge courant, contexte suffisant pour cette analyse.
 private struct CarteAnalyseChargeGlycemie: View {
 
-    private static let accent = Color.orange
+    /// Couleur du domaine Sport.
+    private static let accent = DomaineDiaviz.sport.couleur
 
     /// `nil` avant le premier recalcul (démarrage de l'app) — la carte
     /// s'affiche quand même, jamais cachée derrière un `if let` : ça
@@ -184,8 +185,6 @@ private struct CarteAnalyseChargeGlycemie: View {
         }
         .buttonStyle(.plain)
         .disabled(synthese == nil)
-        .compositingGroup()
-        .shadow(color: Self.accent.opacity(0.45), radius: 16, x: 0, y: 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Charge et glycémie. \(ligneGlance)")
         .accessibilityHint("Ouvre l'analyse détaillée")
@@ -210,7 +209,7 @@ private struct CarteAnalyseChargeGlycemie: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCarte(fond: Self.accent.opacity(0.10))
+        .surfaceCarte()
     }
 
     private var enTete: some View {

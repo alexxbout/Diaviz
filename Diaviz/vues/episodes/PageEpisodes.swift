@@ -43,7 +43,8 @@ struct PageEpisodes: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .pageAvecBandeau(titre: "Épisodes")
+        .navigationTitle("Épisodes")
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -60,23 +61,24 @@ struct PageEpisodes: View {
         }
     }
 
-    /// Carte de présentation commune aux pages de l'app, puis, tant
-    /// qu'aucun épisode n'existe, le bouton pour démarrer le premier.
+    /// Tant qu'aucun épisode n'existe : ce que la page fait, et le bouton
+    /// pour démarrer le premier. Pas de bandeau : c'est un registre, comme
+    /// Repas ou Médications (règle des bandeaux, voir `EnTeteAnalyse`) ; le
+    /// détail d'un épisode, lui, en garde un.
     @ViewBuilder
     private func presentation(vide: Bool) -> some View {
-        EnTeteAnalyse(
-            surtitre: "Journal",
-            titre: "Épisodes",
-            accroche: "Traitement, maladie, voyage : bornez une période, puis retrouvez ses glycémies face à votre habituel.",
-            ambiance: .episodes
-        )
         if vide {
+            Text("Traitement, maladie, voyage : bornez une période, puis retrouvez ses glycémies face à votre habituel.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
             Button {
                 sheet = .demarrer
             } label: {
                 Text("Démarrer un épisode").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .tint(DomaineDiaviz.episodes.couleur)
             .controlSize(.large)
             .padding(.top, 8)
         }

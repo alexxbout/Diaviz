@@ -29,12 +29,12 @@ struct PageInventaireDonnees: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                EnTeteAnalyse(
-                    surtitre: "Mes données",
-                    titre: "Depuis le début",
-                    accroche: accrocheEnTete,
-                    ambiance: .donnees
-                )
+                // Pas de bandeau : un inventaire n'analyse rien (règle des
+                // bandeaux, voir `EnTeteAnalyse`). La phrase reste, en tête.
+                Text(accrocheEnTete)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
 
                 if let inventaire {
                     if inventaire.estVide {
@@ -54,7 +54,8 @@ struct PageInventaireDonnees: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .pageAvecBandeau(titre: "Mes données")
+        .navigationTitle("Mes données")
+        .navigationBarTitleDisplayMode(.large)
         .task { inventaire = ChargeurInventaire.charger(contexte: modelContext) }
     }
 
@@ -136,9 +137,9 @@ struct PageInventaireDonnees: View {
     private func couleurTrame(_ saisies: Int) -> Color {
         switch saisies {
         case 0:     Color(.tertiarySystemFill)
-        case 1...2: Color.indigo.opacity(0.35)
-        case 3...5: Color.indigo.opacity(0.65)
-        default:    Color.indigo
+        case 1...2: DomaineDiaviz.neutre.couleur.opacity(0.35)
+        case 3...5: DomaineDiaviz.neutre.couleur.opacity(0.65)
+        default:    DomaineDiaviz.neutre.couleur
         }
     }
 

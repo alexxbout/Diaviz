@@ -1,0 +1,43 @@
+# Direction artistique — Cartes et couleurs
+
+Règle de présentation de l'app, posée le 6 décembre 2026. Maquettes : artefact « Diaviz – Cartes et couleurs (cadrage DA) ».
+
+## Bandeaux (`EnTeteAnalyse`)
+
+**Une page a un bandeau si, et seulement si, elle répond à une question sur vos données.**
+
+| Type de page | Pages | En-tête |
+|---|---|---|
+| Onglet | Accueil, Journal, Analyses, Recherche | `EnTetePage` (grand titre + avatar) |
+| Analyse | Détail du score, Glucides, Écart de ratio, Repas à revoir, Charge d'activité, Charge et glycémie, Tendance basale, Hypos au coucher, détail d'un épisode | Bandeau `EnTeteAnalyse` |
+| Registre et détail | Repas, Médications, Activités sportives, Resucrage, liste des Épisodes, détail d'un repas ou d'une séance | Grand titre système, pas de bandeau |
+| Réglages et contenu | Profil, Mes données, Bibliothèque, Rapport médecin | Grand titre système, liste groupée |
+
+Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre à la page. Le détail du score, qui résume tous les domaines, est en graphite neutre.
+
+## Couleurs (`PaletteDiaviz.swift`)
+
+**Statuts** (courbes, barres, verdicts, jamais pour habiller) : rouge = bas, vert = cible, orange = haut, jaune = pic modéré (R1).
+
+**Domaines** (pastille, bandeau, bouton d'ajout) :
+
+| Domaine | Couleur | Pages |
+|---|---|---|
+| Repas | bleu | Repas, Glucides, Écart de ratio, Repas à revoir |
+| Médications | sarcelle | Médications |
+| Sport | orange | Activités sportives, Charge d'activité, Charge et glycémie |
+| Resucrage | rouge | Resucrage (même sens que « bas ») |
+| Nuit | indigo | Tendance basale, Hypos au coucher |
+| Épisodes | jaune ambré | Épisodes |
+| Neutre | gris | Mes données, Bibliothèque, Profil, Rapport |
+
+**Exception assumée : l'orange** est à la fois le statut « haut » et le domaine Sport. Les deux conventions sont plus fortes que la collision. L'orange Sport reste une identité (pastille, bandeau, icône) et n'apparaît jamais sur une courbe ou une barre de glycémie.
+
+**Exception : la carte Score du jour** garde son dégradé qui suit la valeur. C'est la seule carte où la couleur est la donnée.
+
+## Cartes
+
+- Fond de carte standard (`surfaceCarte()`) sur le fond groupé. Pas de fond teinté sur les cartes de navigation.
+- **Pas d'ombre colorée** sous une carte de contenu.
+- La couleur du domaine vit dans la pastille (badge plein, icône blanche) et les icônes. Titre en couleur de texte principale, chevron gris tertiaire.
+- Les icônes de la liste du Profil restent multicolores, comme Réglages : ce sont des repères, pas des domaines.

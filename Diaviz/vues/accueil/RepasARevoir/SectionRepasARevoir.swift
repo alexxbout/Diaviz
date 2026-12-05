@@ -30,7 +30,9 @@ struct SectionRepasARevoir: View {
     /// Ouverture de la liste complète (groupée par moment).
     var onToutVoir: (() -> Void)? = nil
 
-    fileprivate static let teinte = Color.pink
+    /// Couleur du domaine Repas. Ce qui est « à revoir » se dit dans le
+    /// texte et les badges, pas par une teinte propre à la section.
+    fileprivate static let teinte = DomaineDiaviz.repas.couleur
 
     var body: some View {
         if repas.isEmpty {
