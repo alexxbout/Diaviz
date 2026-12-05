@@ -51,6 +51,10 @@ struct EnTeteAnalyse: View {
         /// Charge d'activité — flamme ambrée, la teinte que porte déjà la
         /// carte d'accueil correspondante.
         case chargeActivite
+        /// Épisodes déclarés — ocre doré, la teinte (jaune ambré) de la carte
+        /// « Épisodes » du Journal. Plus jaune et moins rouge que la flamme
+        /// de la charge d'activité.
+        case episodes
 
         /// Décale le motif de bruit d'une analyse à l'autre : deux cartes
         /// affichées l'une sous l'autre partageraient sinon exactement le même
@@ -66,6 +70,7 @@ struct EnTeteAnalyse: View {
             case .repasARevoir: 853
             case .donnees:      991
             case .chargeActivite: 1129
+            case .episodes:     1283
             }
         }
 
@@ -81,6 +86,7 @@ struct EnTeteAnalyse: View {
             case .repasARevoir: "fork.knife"
             case .donnees:      "externaldrive.fill"
             case .chargeActivite: "flame.fill"
+            case .episodes:     "calendar.badge.clock"
             }
         }
 
@@ -178,6 +184,14 @@ struct EnTeteAnalyse: View {
                     Color(sombre: (0x7A, 0x42, 0x0A), clair: (0xB8, 0x71, 0x18)),
                     Color(sombre: (0xE8, 0x8A, 0x1E), clair: (0xE0, 0x91, 0x2E)),
                     Color(sombre: (0xD9, 0x52, 0x1E), clair: (0xD1, 0x5C, 0x2A))
+                )
+            case .episodes:
+                (
+                    Color(sombre: (0x24, 0x1B, 0x02), clair: (0x6A, 0x4E, 0x04)),
+                    Color(sombre: (0x3E, 0x2E, 0x04), clair: (0x86, 0x64, 0x06)),
+                    Color(sombre: (0x6E, 0x52, 0x06), clair: (0xA8, 0x80, 0x0A)),
+                    Color(sombre: (0xE0, 0xA8, 0x00), clair: (0xD6, 0xA4, 0x14)),
+                    Color(sombre: (0x9A, 0x7A, 0x2A), clair: (0xB0, 0x8E, 0x3A))
                 )
             }
         }

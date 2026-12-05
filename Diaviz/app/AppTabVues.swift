@@ -258,6 +258,9 @@ struct AppTabVues: View {
             // Activité de l'accueil n'attend plus B1, B2/B3 ni la synchro CGM.
             let chargeAnticipee = Task { await ChargeActiveService.shared.demarrerSiAutorise(contexte: modelContext) }
             demarrerServicesPreferences()
+            // Rappels des épisodes en cours : reprogrammés à chaque lancement
+            // (un épisode venu d'iCloud ou modifié ailleurs y est repris).
+            RappelsEpisodes.synchroniser(contexte: modelContext)
             sessionActivitesService.demarrer(contexte: modelContext)
             repasService.demarrer(contexte: modelContext)
             analyseRatioService.recalculer(depuis: repasService.repas, contexte: modelContext)
@@ -445,6 +448,7 @@ struct AppTabVues: View {
             (try? contexte.fetchCount(FetchDescriptor<EtatDeclare>())) ?? 0,
             (try? contexte.fetchCount(FetchDescriptor<Medicament>())) ?? 0,
             (try? contexte.fetchCount(FetchDescriptor<PeriodePause>())) ?? 0,
+            (try? contexte.fetchCount(FetchDescriptor<EpisodeDeclare>())) ?? 0,
             (try? contexte.fetchCount(FetchDescriptor<Resucrage>())) ?? 0,
         ]
         return comptes.contains { $0 > 0 }
@@ -471,7 +475,7 @@ extension AppTabVues {
         let container = try! ModelContainer(
             for: GlucoseReading.self, Injection.self, Repas.self, Aliment.self,
                  ActiviteSportive.self, EtatDeclare.self, Medicament.self, PeriodePause.self,
-                 Resucrage.self, ProfilUtilisateur.self, ChangementParametre.self,
+                 EpisodeDeclare.self, Resucrage.self, ProfilUtilisateur.self, ChangementParametre.self,
             configurations: config
         )
         let contexte = container.mainContext

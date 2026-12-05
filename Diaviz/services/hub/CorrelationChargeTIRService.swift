@@ -223,9 +223,7 @@ final class CorrelationChargeTIRService {
             FetchDescriptor<ActiviteSportive>(predicate: #Predicate { $0.dateDebut >= borneFaits })
         )).map { $0.map { (debut: $0.dateDebut, dureeMin: $0.dureeMinutes) } } ?? []
 
-        let pauses = ((try? contexte.fetch(FetchDescriptor<PeriodePause>())) ?? [])
-            .filter { ($0.fin ?? Date()) >= borneFaits }
-            .map { (debut: $0.debut, fin: $0.fin) }
+        let pauses = PeriodesExclues.lire(contexte, depuis: borneFaits)
 
         return EntreesBasale(
             lectures: cgm, lentes: lentes, rapides: rapides,

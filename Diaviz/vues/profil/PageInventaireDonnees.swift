@@ -190,6 +190,10 @@ struct PageInventaireDonnees: View {
                 "Resucrages", valeur: "\(i.resucrages)",
                 detail: "\(i.resucragesCorrectifs) correctifs · \(i.resucragesPreventifs) préventifs"
             )
+            if i.episodes > 0 {
+                Divider().padding(.leading, 16)
+                ligne("Épisodes", valeur: "\(i.episodes)", detail: nil)
+            }
             Divider().padding(.leading, 16)
             ligne(
                 "Jours avec au moins un repas",
@@ -280,7 +284,9 @@ private enum ChargeurInventaire {
 
         let glycemies = (try? contexte.fetchCount(FetchDescriptor<GlucoseReading>())) ?? 0
 
-        return CalculInventaireDonnees.analyser(entrees: entrees, nombreGlycemies: glycemies)
+        var inventaire = CalculInventaireDonnees.analyser(entrees: entrees, nombreGlycemies: glycemies)
+        inventaire.episodes = (try? contexte.fetchCount(FetchDescriptor<EpisodeDeclare>())) ?? 0
+        return inventaire
     }
 }
 

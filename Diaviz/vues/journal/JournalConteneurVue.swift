@@ -42,6 +42,8 @@ struct JournalConteneurVue: View {
                 MedicationsVue()
             case .sport:
                 SportVue()
+            case .episodes:
+                PageEpisodes()
             }
         }
         .onAppear {

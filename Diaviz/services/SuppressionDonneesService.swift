@@ -40,6 +40,7 @@ enum SuppressionDonneesService {
         supprimerToutes(EtatDeclare.self, contexte: contexte)
         supprimerToutes(Medicament.self, contexte: contexte)
         supprimerToutes(PeriodePause.self, contexte: contexte)
+        supprimerToutes(EpisodeDeclare.self, contexte: contexte)
         // Filet de sécurité : d'éventuels `Aliment` orphelins (sans parent,
         // donc jamais atteints par une cascade) partent aussi.
         supprimerToutes(Aliment.self, contexte: contexte)

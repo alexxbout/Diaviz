@@ -503,7 +503,8 @@ struct PageEcartRatio: View {
             let motifs: [(String, Int)] = RaisonExclusionFenetre.allCases.compactMap { raison in
                     r.parRaisonFenetre[raison].map { (raison.libelle, $0) }
                 } + [("ajusté", r.ajustes), ("contexte libre", r.contexteLibre),
-                     ("ratio sport", r.ratioSportEnVigueur), ("exclu à la main", r.exclusManuellement)]
+                     ("ratio sport", r.ratioSportEnVigueur), ("exclu à la main", r.exclusManuellement),
+                     ("pendant un épisode", r.pendantEpisode)]
                     .filter { $0.1 > 0 }
             let parRatio = Self.regrouperEcartes(r, ratioActuel: ratioActuel)
             titreSection("Repas écartés")

@@ -34,6 +34,7 @@ struct DiavizApp: App {
             EtatDeclare.self,
             Medicament.self,
             PeriodePause.self,
+            EpisodeDeclare.self,
             Resucrage.self,
             ProfilUtilisateur.self,
             ChangementParametre.self,

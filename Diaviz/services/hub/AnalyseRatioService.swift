@@ -96,6 +96,8 @@ nonisolated struct RepartitionRepasMoment: Sendable, Equatable {
     }
     /// Toggle « Exclure des analyses » posé à la main sur le repas.
     var exclusManuellement = 0
+    /// Pris pendant un épisode déclaré (ou une pause) exclu des analyses.
+    var pendantEpisode = 0
     /// Antérieurs au dernier changement de ratio de ce moment : plus
     /// comparables au ratio actuel.
     var avantChangementRatio = 0
@@ -112,14 +114,14 @@ nonisolated struct RepartitionRepasMoment: Sendable, Equatable {
     /// Total de repas rattachés à ce moment, toutes situations confondues.
     var total: Int {
         analyses + enAttente + donneesManquantes + sansInjection
-            + ajustes + contexteLibre + exclusManuellement + avantChangementRatio
+            + ajustes + contexteLibre + exclusManuellement + pendantEpisode + avantChangementRatio
             + ratioSportEnVigueur + pollues
     }
 
     /// Repas mis de côté sur décision de l'utilisateur (ajustement, contexte
     /// libre, exclusion manuelle) — par opposition aux repas simplement pas
     /// encore analysables.
-    var ecartes: Int { ajustes + contexteLibre + exclusManuellement + pollues }
+    var ecartes: Int { ajustes + contexteLibre + exclusManuellement + pendantEpisode + pollues }
 
     /// Classe un repas sans verdict exploitable d'après son `EtatAnalyse`
     /// (dérivation `@Transient` posée par `RepasService` sur les repas
@@ -276,6 +278,8 @@ final class AnalyseRatioService {
             switch eligibilite.raisons.first {
             case .exclusManuellement?:
                 repartition.exclusManuellement += 1; repartition.noterEcarte(r, raisons: ["exclu à la main"]); continue
+            case .periodeExclue?:
+                repartition.pendantEpisode += 1; repartition.noterEcarte(r, raisons: ["pendant un épisode"]); continue
             case .contexteLibre?:
                 repartition.contexteLibre += 1; repartition.noterEcarte(r, raisons: ["contexte libre"]); continue
             case .ajuste?:
@@ -431,6 +435,9 @@ final class AnalyseRatioService {
             },
             resucrages: resucrages.map(\.date),
             seances: activites.map { .init(debut: $0.dateDebut, fin: $0.dateFin) },
+            periodesExclues: contexte.map {
+                PeriodesExclues.lire($0, depuis: .distantPast).map { .init(debut: $0.debut, fin: $0.fin) }
+            } ?? [],
             diaHeures: diaHeures,
             picMinutes: picMinutes
         )

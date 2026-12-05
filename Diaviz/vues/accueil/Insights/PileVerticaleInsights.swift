@@ -100,9 +100,12 @@ struct PileVerticaleInsights: View {
 
     /// Hauteur totale réservée à la pile : carte top + décalages
     /// cumulés des cartes derrière (pour que la dernière carte
-    /// peek sans être coupée par un clip de frame).
+    /// peek sans être coupée par un clip de frame). Calculée sur les cartes
+    /// **réellement** empilées : avec une seule carte, aucune réserve au-dessus,
+    /// sinon un vide apparaît entre le titre de section et la carte.
     private var hauteurTotale: CGFloat {
-        hauteurCarte + CGFloat(cartesVisibles - 1) * decalageY
+        let empilees = max(1, min(cartesVisibles, insights.count))
+        return hauteurCarte + CGFloat(empilees - 1) * decalageY
     }
 
     /// Slice de la pile actuellement rendue, indexée cycliquement

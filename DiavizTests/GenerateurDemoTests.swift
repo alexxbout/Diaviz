@@ -226,7 +226,7 @@ struct GenerateurDemoTests {
         let container = try ModelContainer(
             for: GlucoseReading.self, Injection.self, Repas.self, Aliment.self,
                  ActiviteSportive.self, EtatDeclare.self, Medicament.self, PeriodePause.self,
-                 Resucrage.self, ProfilUtilisateur.self, ChangementParametre.self,
+                 EpisodeDeclare.self, Resucrage.self, ProfilUtilisateur.self, ChangementParametre.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let contexte = container.mainContext
