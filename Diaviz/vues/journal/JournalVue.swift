@@ -121,12 +121,6 @@ struct JournalVue: View {
                             sousTitre: sousTitreEpisodes,
                             couleur: TeinteEpisode.couleur
                         )
-                        .overlay {
-                            if episodeEnCours != nil {
-                                NiveauCarte.carte.forme
-                                    .strokeBorder(TeinteEpisode.couleur, lineWidth: 2)
-                            }
-                        }
                     }
                     .buttonStyle(.plain)
                     .compositingGroup()
