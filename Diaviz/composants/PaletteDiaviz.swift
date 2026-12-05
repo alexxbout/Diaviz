@@ -25,7 +25,7 @@ import SwiftUI
 /// forte que la collision. La règle qui tient les deux à distance : l'orange
 /// Sport n'apparaît que comme identité (pastille, bandeau, icône), jamais
 /// sur une courbe ou une barre de glycémie.
-enum StatutGlycemie {
+nonisolated enum StatutGlycemie {
     /// Sous le seuil bas — hypo.
     static let bas = Color.red
     /// Dans la cible.
