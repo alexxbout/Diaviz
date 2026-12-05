@@ -46,11 +46,14 @@ nonisolated struct FaitsFenetreRepas: Sendable {
         let repasAssocieId: UUID?
     }
     struct SeanceFait: Sendable { let debut: Date; let fin: Date }
+    /// Pause ou épisode déclaré exclu des analyses (`PeriodesExclues`).
+    struct PeriodeFait: Sendable { let debut: Date; let fin: Date? }
 
     var repas: [RepasFait] = []
     var injections: [InjectionFait] = []
     var resucrages: [Date] = []
     var seances: [SeanceFait] = []
+    var periodesExclues: [PeriodeFait] = []
     var diaHeures: Double = 4
     var picMinutes: Double = 75
 }

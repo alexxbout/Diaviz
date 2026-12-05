@@ -445,6 +445,7 @@ struct AppTabVues: View {
             (try? contexte.fetchCount(FetchDescriptor<EtatDeclare>())) ?? 0,
             (try? contexte.fetchCount(FetchDescriptor<Medicament>())) ?? 0,
             (try? contexte.fetchCount(FetchDescriptor<PeriodePause>())) ?? 0,
+            (try? contexte.fetchCount(FetchDescriptor<EpisodeDeclare>())) ?? 0,
             (try? contexte.fetchCount(FetchDescriptor<Resucrage>())) ?? 0,
         ]
         return comptes.contains { $0 > 0 }
@@ -471,7 +472,7 @@ extension AppTabVues {
         let container = try! ModelContainer(
             for: GlucoseReading.self, Injection.self, Repas.self, Aliment.self,
                  ActiviteSportive.self, EtatDeclare.self, Medicament.self, PeriodePause.self,
-                 Resucrage.self, ProfilUtilisateur.self, ChangementParametre.self,
+                 EpisodeDeclare.self, Resucrage.self, ProfilUtilisateur.self, ChangementParametre.self,
             configurations: config
         )
         let contexte = container.mainContext

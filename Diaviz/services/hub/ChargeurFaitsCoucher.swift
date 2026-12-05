@@ -93,12 +93,8 @@ nonisolated enum ChargeurFaitsCoucher {
         }
     }
 
+    /// Pauses et épisodes déclarés exclus des analyses (`PeriodesExclues`).
     static func pauses(_ contexte: ModelContext, depuis: Date) -> [(debut: Date, fin: Date?)] {
-        // Peu nombreuses : on récupère tout et on filtre les obsolètes en
-        // Swift (les bornes `Date?` sont délicates dans un #Predicate).
-        let d = FetchDescriptor<PeriodePause>()
-        return ((try? contexte.fetch(d)) ?? [])
-            .filter { ($0.fin ?? Date()) >= depuis }
-            .map { (debut: $0.debut, fin: $0.fin) }
+        PeriodesExclues.lire(contexte, depuis: depuis)
     }
 }

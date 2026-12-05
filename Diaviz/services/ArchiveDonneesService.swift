@@ -65,6 +65,7 @@ enum ArchiveDonneesService {
             etats: tout(EtatDeclare.self).map(EtatArchive.init),
             medicaments: tout(Medicament.self).map(MedicamentArchive.init),
             pauses: tout(PeriodePause.self).map(PauseArchive.init),
+            episodes: tout(EpisodeDeclare.self).map(EpisodeArchive.init),
             glycemies: tout(GlucoseReading.self).map(GlycemieArchive.init),
             preferencesAliments: tout(PreferenceAlimentCiqual.self).map(PreferenceAlimentArchive.init),
             alimentsRecents: tout(AlimentRecentEnregistre.self).map(AlimentRecentArchive.init),
@@ -126,6 +127,7 @@ enum ArchiveDonneesService {
         for element in archive.etats { contexte.insert(element.versModele()) }
         for element in archive.medicaments { contexte.insert(element.versModele()) }
         for element in archive.pauses { contexte.insert(element.versModele()) }
+        for element in archive.episodes { contexte.insert(element.versModele()) }
         for element in archive.glycemies { contexte.insert(element.versModele()) }
 
         for element in archive.changementsParametres { contexte.insert(element.versModele()) }
@@ -203,6 +205,7 @@ private struct Archive: Codable {
     var etats: [EtatArchive]
     var medicaments: [MedicamentArchive]
     var pauses: [PauseArchive]
+    var episodes: [EpisodeArchive]
     var glycemies: [GlycemieArchive]
     var preferencesAliments: [PreferenceAlimentArchive]
     var alimentsRecents: [AlimentRecentArchive]
@@ -216,7 +219,7 @@ private struct Archive: Codable {
     /// échouer l'import entier.
     enum CodingKeys: String, CodingKey {
         case version, dateExport, profil, repas, injections, activites
-        case resucrages, etats, medicaments, pauses, glycemies
+        case resucrages, etats, medicaments, pauses, episodes, glycemies
         case preferencesAliments, alimentsRecents, contextes, repasMasques
         case changementsParametres, preferences
     }
@@ -232,6 +235,7 @@ private struct Archive: Codable {
         etats: [EtatArchive],
         medicaments: [MedicamentArchive],
         pauses: [PauseArchive],
+        episodes: [EpisodeArchive],
         glycemies: [GlycemieArchive],
         preferencesAliments: [PreferenceAlimentArchive],
         alimentsRecents: [AlimentRecentArchive],
@@ -250,6 +254,7 @@ private struct Archive: Codable {
         self.etats = etats
         self.medicaments = medicaments
         self.pauses = pauses
+        self.episodes = episodes
         self.glycemies = glycemies
         self.preferencesAliments = preferencesAliments
         self.alimentsRecents = alimentsRecents
@@ -271,6 +276,7 @@ private struct Archive: Codable {
         etats = try valeurs.decodeIfPresent([EtatArchive].self, forKey: .etats) ?? []
         medicaments = try valeurs.decodeIfPresent([MedicamentArchive].self, forKey: .medicaments) ?? []
         pauses = try valeurs.decodeIfPresent([PauseArchive].self, forKey: .pauses) ?? []
+        episodes = try valeurs.decodeIfPresent([EpisodeArchive].self, forKey: .episodes) ?? []
         glycemies = try valeurs.decodeIfPresent([GlycemieArchive].self, forKey: .glycemies) ?? []
         preferencesAliments = try valeurs.decodeIfPresent(
             [PreferenceAlimentArchive].self, forKey: .preferencesAliments
@@ -656,6 +662,40 @@ private struct PauseArchive: Codable {
 
     func versModele() -> PeriodePause {
         PeriodePause(debut: debut, fin: fin, motif: motif, note: note)
+    }
+}
+
+private struct EpisodeArchive: Codable {
+    var id: UUID
+    var debut: Date
+    var fin: Date?
+    var finPrevue: Date?
+    var categorie: CategorieEpisode
+    var titre: String
+    var note: String?
+    var bilan: String?
+    var exclureDesAnalyses: Bool
+    var inclureAuRapport: Bool
+
+    init(_ modele: EpisodeDeclare) {
+        id = modele.id
+        debut = modele.debut
+        fin = modele.fin
+        finPrevue = modele.finPrevue
+        categorie = modele.categorie
+        titre = modele.titre
+        note = modele.note
+        bilan = modele.bilan
+        exclureDesAnalyses = modele.exclureDesAnalyses
+        inclureAuRapport = modele.inclureAuRapport
+    }
+
+    func versModele() -> EpisodeDeclare {
+        EpisodeDeclare(
+            id: id, debut: debut, fin: fin, finPrevue: finPrevue, categorie: categorie,
+            titre: titre, note: note, bilan: bilan,
+            exclureDesAnalyses: exclureDesAnalyses, inclureAuRapport: inclureAuRapport
+        )
     }
 }
 

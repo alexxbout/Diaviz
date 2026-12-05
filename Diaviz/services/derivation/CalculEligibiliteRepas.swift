@@ -17,6 +17,8 @@ nonisolated enum RatioJuge: Hashable, Sendable {
 nonisolated enum RaisonEcartRepas: Hashable, Sendable {
     /// Bascule « Exclure des analyses » du repas.
     case exclusManuellement
+    /// Pris pendant une pause ou un épisode déclaré exclu des analyses.
+    case periodeExclue
     /// Événement / contexte libre, jamais interprété.
     case contexteLibre
     /// Ajustement intentionnel : la dose dévie volontairement du ratio.
@@ -27,6 +29,7 @@ nonisolated enum RaisonEcartRepas: Hashable, Sendable {
     var libelle: String {
         switch self {
         case .exclusManuellement: "exclu à la main"
+        case .periodeExclue:      "pendant un épisode"
         case .contexteLibre:      "contexte libre"
         case .ajuste:             "ajusté"
         case .fenetre(let r):     r.libelle
@@ -83,6 +86,9 @@ nonisolated enum CalculEligibiliteRepas {
         let ratio: RatioJuge = seance.map { .sport(type: $0.type) } ?? .moment
 
         if repas.exclureDesAnalyses { return EligibiliteRepas(ratio: ratio, raisons: [.exclusManuellement]) }
+        if faits.periodesExclues.contains(where: { repas.heure >= $0.debut && ($0.fin.map { repas.heure <= $0 } ?? true) }) {
+            return EligibiliteRepas(ratio: ratio, raisons: [.periodeExclue])
+        }
         if repas.aUnEvenement { return EligibiliteRepas(ratio: ratio, raisons: [.contexteLibre]) }
         if repas.ajuste { return EligibiliteRepas(ratio: ratio, raisons: [.ajuste]) }
 

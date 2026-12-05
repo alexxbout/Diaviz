@@ -73,6 +73,10 @@ nonisolated struct InventaireDonnees: Sendable, Equatable {
     /// Plus longue série jamais atteinte, tous historiques confondus.
     let streakRecord: Int
 
+    /// Épisodes déclarés (traitement, maladie, voyage…), en cours compris.
+    /// Posé par le chargeur : ce n'est pas un fait horodaté du streak.
+    var episodes = 0
+
     var injectionsRapides: Int { injections - injectionsLentes }
     var resucragesCorrectifs: Int { resucrages - resucragesPreventifs }
 
