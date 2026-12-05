@@ -3,6 +3,7 @@
 //  diaviz
 //
 
+import MessageUI
 import QuickLook
 import SwiftData
 import SwiftUI
@@ -24,6 +25,8 @@ struct PageRapportMedecin: View {
     @State private var periode: PeriodeRapport = .deuxSemaines
     @State private var detail = ModeDetailRapport.parDefaut(pour: .deuxSemaines)
     @State private var apercu: URL?
+    @State private var mailOuvert = false
+    @State private var partageMailOuvert = false
     @State private var enCours = false
     @State private var progression: (page: Int, total: Int)?
     @State private var fichier: FichierRapport?
@@ -75,6 +78,23 @@ struct PageRapportMedecin: View {
                     } label: {
                         Label("Aperçu", systemImage: "eye")
                     }
+                    if MFMailComposeViewController.canSendMail() {
+                        Button {
+                            mailOuvert = true
+                        } label: {
+                            Label("Envoyer par mail", systemImage: "envelope")
+                        }
+                    } else {
+                        // App de mail tierce (Gmail, Outlook…) : Mail d'Apple
+                        // n'est pas configuré, et un lien mailto: ne peut pas
+                        // joindre de fichier. La feuille de partage transmet
+                        // le PDF, le texte et l'objet à l'app choisie.
+                        Button {
+                            partageMailOuvert = true
+                        } label: {
+                            Label("Envoyer par mail", systemImage: "envelope")
+                        }
+                    }
                     ShareLink(item: fichier.url) {
                         Label("Partager le PDF", systemImage: "square.and.arrow.up")
                     }
@@ -103,6 +123,19 @@ struct PageRapportMedecin: View {
         .navigationTitle("Rapport pour le médecin")
         .navigationBarTitleDisplayMode(.inline)
         .quickLookPreview($apercu)
+        .sheet(isPresented: $partageMailOuvert) {
+            if let fichier {
+                PartageMailRapport(fichier: fichier)
+                    .presentationDetents([.medium, .large])
+                    .ignoresSafeArea()
+            }
+        }
+        .sheet(isPresented: $mailOuvert) {
+            if let fichier {
+                RedactionMailRapport(fichier: fichier)
+                    .ignoresSafeArea()
+            }
+        }
         .onChange(of: periode) { _, nouvelle in
             detail = ModeDetailRapport.parDefaut(pour: nouvelle)
             fichier = nil
@@ -156,10 +189,18 @@ struct PageRapportMedecin: View {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(nomFichier())
             try pdf.write(to: url, options: .atomic)
             let pages = progression?.total
+            let mail = MailRapport(
+                periode: donnees.meta.periode,
+                jours: periode.jours,
+                detail: detail,
+                prenom: donnees.meta.prenom
+            )
             fichier = FichierRapport(
                 url: url,
                 resume: "Rapport \(periode.libelleCourt) prêt" + (pages.map { " · \($0) pages" } ?? "")
-                    + " · \(ByteCountFormatter.string(fromByteCount: Int64(pdf.count), countStyle: .file))"
+                    + " · \(ByteCountFormatter.string(fromByteCount: Int64(pdf.count), countStyle: .file))",
+                objetMail: mail.objet,
+                corpsMail: mail.corps
             )
         } catch {
             erreur = "Génération impossible : \(error.localizedDescription)"
@@ -177,4 +218,139 @@ struct PageRapportMedecin: View {
 private struct FichierRapport {
     let url: URL
     let resume: String
+    let objetMail: String
+    let corpsMail: String
+}
+
+/// Mail prérempli qui accompagne le PDF. Texte validé par l'utilisateur le
+/// 5 déc. 2026 : « Bonjour, » sans titre, destinataire laissé vide.
+private struct MailRapport {
+    let periode: String
+    let jours: Int
+    let detail: ModeDetailRapport
+    let prenom: String
+
+    /// « 01/12/2026 – 14/12/2026 » → (« 01/12/2026 », « 14/12/2026 »).
+    private var bornes: (debut: String, fin: String) {
+        let parties = periode.components(separatedBy: " – ")
+        return parties.count == 2 ? (parties[0], parties[1]) : (periode, periode)
+    }
+
+    var objet: String {
+        "Rapport glycémique du \(bornes.debut) au \(bornes.fin)"
+    }
+
+    var corps: String {
+        var contenu = [
+            "la synthèse du capteur (temps dans la cible, profil glycémique ambulatoire, GMI, variabilité) ;",
+            "mon activité physique et son effet sur la glycémie ;",
+        ]
+        switch detail {
+        case .tous:      contenu.append("le détail jour par jour : repas, insuline, resucrages et courbe ;")
+        case .marquants: contenu.append("le détail des jours marquants : repas, insuline, resucrages et courbe ;")
+        case .aucun:     break
+        }
+        contenu.append("mes paramètres de traitement actuels.")
+        let signature = prenom == "Patient" || prenom.isEmpty ? "" : "\n\(prenom)"
+        return """
+        Bonjour,
+
+        Vous trouverez en pièce jointe mon rapport glycémique pour la période du \(bornes.debut) au \(bornes.fin) (\(jours) jours), en vue de notre prochaine consultation.
+
+        Il regroupe :
+        \(contenu.map { "- \($0)" }.joined(separator: "\n"))
+
+        Les glycémies viennent de mon capteur Dexcom, via Apple Santé. Les repas, l'insuline et l'activité sont saisis par moi dans Diaviz, une application personnelle. Ce n'est pas un dispositif médical, et le rapport ne contient aucune recommandation de dose.
+
+        Le sommaire est cliquable pour aller directement à une partie.
+
+        Bien cordialement,\(signature)
+        """
+    }
+}
+
+/// Écran de rédaction de Mail, PDF joint. Rien ne part sans « Envoyer ».
+private struct RedactionMailRapport: UIViewControllerRepresentable {
+    let fichier: FichierRapport
+    @Environment(\.dismiss) private var fermer
+
+    func makeUIViewController(context: Context) -> MFMailComposeViewController {
+        let vue = MFMailComposeViewController()
+        vue.mailComposeDelegate = context.coordinator
+        vue.setSubject(fichier.objetMail)
+        vue.setMessageBody(fichier.corpsMail, isHTML: false)
+        if let donnees = try? Data(contentsOf: fichier.url) {
+            vue.addAttachmentData(donnees, mimeType: "application/pdf", fileName: fichier.url.lastPathComponent)
+        }
+        return vue
+    }
+
+    func updateUIViewController(_ vue: MFMailComposeViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinateur { Coordinateur(fermer: fermer) }
+
+    final class Coordinateur: NSObject, MFMailComposeViewControllerDelegate {
+        let fermer: DismissAction
+        init(fermer: DismissAction) { self.fermer = fermer }
+
+        func mailComposeController(_ controller: MFMailComposeViewController,
+                                   didFinishWith result: MFMailComposeResult, error: Error?) {
+            fermer()
+        }
+    }
+}
+
+
+/// Feuille de partage pour une app de mail tierce. L'objet est fourni
+/// explicitement à chaque élément (`subjectForActivityType`) : sans lui,
+/// certaines apps prennent la première ligne du texte (« Bonjour, ») comme
+/// objet.
+private struct PartageMailRapport: UIViewControllerRepresentable {
+    let fichier: FichierRapport
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(
+            activityItems: [
+                // Spark (et d'autres) ignorent l'objet transmis et prennent
+                // la première ligne du texte : on l'y place.
+                ElementPartageMail(contenu: .texte("\(fichier.objetMail)\n\n\(fichier.corpsMail)"), objet: fichier.objetMail),
+                ElementPartageMail(contenu: .fichier(fichier.url), objet: fichier.objetMail),
+            ],
+            applicationActivities: nil
+        )
+    }
+
+    func updateUIViewController(_ vue: UIActivityViewController, context: Context) {}
+}
+
+/// `nonisolated` : UIKit appelle ces méthodes sur une file d'arrière-plan ;
+/// isolées au MainActor (réglage par défaut du projet), elles arrêtaient l'app.
+nonisolated private final class ElementPartageMail: NSObject, UIActivityItemSource, Sendable {
+    enum Contenu: Sendable {
+        case texte(String)
+        case fichier(URL)
+    }
+
+    let contenu: Contenu
+    let objet: String
+
+    init(contenu: Contenu, objet: String) {
+        self.contenu = contenu
+        self.objet = objet
+    }
+
+    private var valeur: Any {
+        switch contenu {
+        case .texte(let texte): texte
+        case .fichier(let url): url
+        }
+    }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { valeur }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? { valeur }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                subjectForActivityType activityType: UIActivity.ActivityType?) -> String { objet }
 }
