@@ -87,6 +87,16 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
     let nuits: [NuitR]
     let soirs: [SoirR]
     let verdictBasale: VerdictBasaleR?
+    /// Paramètres configurés dans le profil au moment de la génération.
+    let reglages: [ReglageR]
+
+    nonisolated struct ReglageR: Encodable, Sendable {
+        let groupe: String
+        let libelle: String
+        let valeur: String
+        /// Date du dernier changement, quand l'app la connaît.
+        let depuis: String?
+    }
 
     nonisolated struct Meta: Encodable, Sendable {
         let prenom: String
@@ -544,8 +554,65 @@ enum RapportMedecinDonnees {
             parametres: parametresR,
             nuits: nuitsR,
             soirs: soirsR,
-            verdictBasale: verdictBasale
+            verdictBasale: verdictBasale,
+            reglages: reglages(profil)
         )
+    }
+
+    // MARK: - Paramètres configurés
+
+    private static func reglages(_ profil: ProfilUtilisateur) -> [DonneesRapport.ReglageR] {
+        let jour = formateur("dd/MM/yyyy")
+        let heure = formateur("HH:mm")
+        func nombre(_ v: Double) -> String {
+            v.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "fr_FR")))
+        }
+        func ratio(_ v: Double?) -> String { v.map { "1 U / \(nombre($0)) g" } ?? "Non défini" }
+        var l: [DonneesRapport.ReglageR] = []
+        func ajoute(_ groupe: String, _ libelle: String, _ valeur: String, depuis: Date? = nil) {
+            l.append(DonneesRapport.ReglageR(groupe: groupe, libelle: libelle, valeur: valeur, depuis: depuis.map { jour.string(from: $0) }))
+        }
+
+        let insuline = "Insuline"
+        ajoute(insuline, "Insuline rapide", profil.insulineRapide.rawValue)
+        ajoute(insuline, "Insuline lente", profil.insulineLente.rawValue)
+        ajoute(insuline, "Durée d'action de la rapide", "\(nombre(profil.dureeActionInsulineHeures)) h")
+        ajoute(insuline, "Intervalle minimum entre deux lentes", "\(nombre(profil.intervalleMinimumLenteEffectif)) h")
+
+        let ratios = "Ratios et correction"
+        let dates = profil.datesChangementRatioEffectives
+        switch profil.modeRatio {
+        case .unique:
+            ajoute(ratios, "Ratio glucidique (unique)", ratio(profil.ratioUnique), depuis: dates.unique)
+        case .parMoment:
+            let r = profil.ratiosParMoment
+            ajoute(ratios, "Ratio petit-déjeuner", ratio(r.petitDejeuner), depuis: dates.petitDejeuner)
+            ajoute(ratios, "Ratio déjeuner", ratio(r.dejeuner), depuis: dates.dejeuner)
+            ajoute(ratios, "Ratio goûter", ratio(r.gouter), depuis: dates.gouter)
+            ajoute(ratios, "Ratio dîner", ratio(r.diner), depuis: dates.diner)
+        }
+        ajoute(ratios, "Facteur de correction", profil.ratioCorrection.map { "\(nombre($0)) mg/dL/U" } ?? "Non défini")
+
+        let sport = "Sport"
+        let rs = profil.ratiosSportEffectifs
+        for type in TypeSport.allCases {
+            if let v = rs.ratio(pour: type) { ajoute(sport, "Ratio après \(type.rawValue.lowercased())", ratio(v)) }
+        }
+        if !rs.aAuMoinsUnRatio { ajoute(sport, "Ratios sport", "Aucun") }
+        ajoute(sport, "Fenêtre d'effet du sport", "\(nombre(rs.fenetreEffetHeures)) h")
+
+        let reperes = "Repères"
+        let s = profil.seuilsGlycemiques
+        ajoute(reperes, "Seuil d'hypoglycémie", "\(nombre(s.hypoglycemie)) mg/dL")
+        ajoute(reperes, "Seuil d'hyperglycémie", "\(nombre(s.hyperglycemie)) mg/dL")
+        let h = profil.horairesRepas
+        ajoute(reperes, "Horaires des repas",
+               [h.petitDejeuner, h.dejeuner, h.gouter, h.diner].map { heure.string(from: $0) }.joined(separator: " · "))
+        if let poids = profil.poidsKg { ajoute(reperes, "Poids", "\(nombre(poids)) kg") }
+        if let g = profil.preferencesAvancees.glucidesResucrageRapideParDefaut {
+            ajoute(reperes, "Resucrage rapide par défaut", "\(g) g")
+        }
+        return l
     }
 
     // MARK: - Libellés
@@ -576,7 +643,7 @@ enum RapportMedecinDonnees {
         switch parametre {
         case .facteurCorrection: return "\(nombre) mg/dL/U"
         case .fenetreEffetSport: return "\(nombre) h"
-        default:                 return nombre
+        default:                 return "1 U / \(nombre) g"
         }
     }
 
