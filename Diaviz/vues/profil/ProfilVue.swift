@@ -96,6 +96,17 @@ struct ProfilVue: View {
                 ) { SousPageDonnees() }
             }
 
+            // Rapport à montrer en consultation : un PDF généré sur l'iPhone,
+            // que l'utilisateur partage lui-même.
+            Section {
+                lien(
+                    "Rapport pour le médecin",
+                    icone: "doc.richtext.fill",
+                    couleur: .teal,
+                    resume: "PDF à partager en consultation"
+                ) { PageRapportMedecin() }
+            }
+
             // Documentation, volontairement à part des réglages comme de
             // l'onglet Analyses : ces fiches ne connaissent aucune de vos
             // données et ne doivent jamais en croiser.

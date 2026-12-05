@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=794">
+<title>Diaviz — Rapport pour consultation</title>
+<!--
+  Gabarit du rapport médecin. Diaviz remplace le marqueur DONNEES ci-dessous
+  par `window.DONNEES = {…}` (voir RapportMedecinDonnees.swift), puis
+  RapportMedecinPDF affiche les pages une à une (afficherPage) et capture
+  chacune en page PDF de 794 × 1123 pt (A4 à 96 dpi).
+
+  Tout est local : aucune ressource réseau, aucune police externe.
+  Le gabarit n'invente aucune valeur : il met en page ce que l'app a
+  calculé (score, verdicts, IOB, charge) et calcule seulement les
+  statistiques standard du consensus international 2019 (TIR, CV, GMI,
+  AGP) à partir des glycémies brutes.
+-->
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #222; font-size: 10.5px; -webkit-print-color-adjust: exact; }
+.page { width: 794px; height: 1123px; padding: 40px 44px 30px; position: relative; overflow: hidden; background: #fff; }
+body.une-page .page { display: none; }
+body.une-page .page.visible { display: block; }
+body.empile .page { margin: 0 auto 12px; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+body.empile { background: #ddd; padding: 12px 0; }
+h1 { font-size: 20px; margin: 0 0 2px; }
+h2 { font-size: 14px; margin: 14px 0 6px; border-bottom: 1.5px solid #222; padding-bottom: 3px; }
+h3 { font-size: 11.5px; margin: 10px 0 4px; }
+.sub { color: #777; font-size: 10px; }
+.entete { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #1D9E75; padding-bottom: 6px; margin-bottom: 6px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+.kpi { border: 1px solid #E5E5E5; border-radius: 6px; padding: 6px 8px; }
+.kpi .v { font-size: 18px; font-weight: 700; }
+.kpi .l { color: #777; font-size: 9px; text-transform: uppercase; letter-spacing: .03em; }
+.kpi .c { font-size: 8.5px; color: #777; }
+.ok { color: #1D9E75; } .ko { color: #E24B4A; } .warn { color: #C9781A; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+table { border-collapse: collapse; width: 100%; font-size: 9.5px; }
+th { text-align: left; color: #777; font-weight: 600; border-bottom: 1px solid #ccc; padding: 3px 4px; }
+td { border-bottom: 1px solid #eee; padding: 3px 4px; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.sp td { background: #F0F9FF; }
+.legende { font-size: 8.5px; color: #555; display: flex; gap: 10px; flex-wrap: wrap; margin: 2px 0; }
+.legende i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+.note { font-size: 9px; color: #555; background: #F7F7F7; padding: 5px 7px; border-radius: 4px; margin: 6px 0; }
+.vide { color: #999; font-style: italic; padding: 6px 0; }
+.grille-sport { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.carte { border: 1px solid #E5E5E5; border-radius: 6px; padding: 6px; }
+.frise { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; }
+.frise div { height: 20px; border-radius: 3px; color: #fff; font-size: 8px; text-align: center; line-height: 20px; font-weight: 600; }
+.pied { position: absolute; left: 44px; right: 44px; bottom: 14px; font-size: 7.5px; color: #999; display: flex; justify-content: space-between; gap: 12px; }
+svg { display: block; }
+</style>
+</head>
+<body>
+<!--DONNEES-->
+<script>
+"use strict";
+(function () {
+const D = window.DONNEES;
+const C = { tbr2: "#A32D2D", tbr1: "#E24B4A", tir: "#1D9E75", tar1: "#EF9F27", tar2: "#C9781A",
+  grid: "#E6E6E6", txt: "#222", mute: "#777", repas: "#7F56D9", lente: "#2563EB", correction: "#EA580C",
+  bolus: "#7F56D9", resuc: "#DC2626", sport: "#0EA5E9", param: "#111" };
+const LARGEUR = 706; // largeur utile d'une page (794 − marges)
+
+// ------------------------------------------------------------ utilitaires
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fr = (x, d = 0) => (x == null || isNaN(x)) ? "–" : Number(x).toFixed(d).replace(".", ",");
+const moy = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+const somme = a => a.reduce((s, x) => s + x, 0);
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
+const couleurG = v => v < 54 ? C.tbr2 : v < 70 ? C.tbr1 : v <= 180 ? C.tir : v <= 250 ? C.tar1 : C.tar2;
+const morceaux = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r.push(a.slice(i, i + n)); return r; };
+function quantile(trie, p) {
+  if (!trie.length) return null;
+  const k = (trie.length - 1) * p, f = Math.floor(k), c = Math.min(f + 1, trie.length - 1);
+  return trie[f] + (trie[c] - trie[f]) * (k - f);
+}
+
+function stats(valeurs, attendus) {
+  const v = valeurs.filter(x => x != null);
+  const n = v.length;
+  if (!n) return null;
+  const pct = f => 100 * v.filter(f).length / n;
+  const s = { n, tbr2: pct(x => x < 54), tbr1: pct(x => x >= 54 && x < 70), tar2: pct(x => x > 250), tar1: pct(x => x > 180 && x <= 250) };
+  s.tir = 100 - s.tbr1 - s.tbr2 - s.tar1 - s.tar2;
+  s.moy = moy(v);
+  s.sd = Math.sqrt(moy(v.map(x => (x - s.moy) ** 2)));
+  s.cv = 100 * s.sd / s.moy;
+  s.gmi = 3.31 + 0.02392 * s.moy;
+  s.port = Math.min(100, 100 * n / attendus);
+  return s;
+}
+
+// Épisodes d'hypo : début sous 70, fin au retour ≥ 70 (même règle que l'app).
+function episodesHypo(points) {
+  const ep = []; let cur = null;
+  for (const [m, v] of points) {
+    if (v < 70) { if (!cur) cur = { debut: m, min: v }; else cur.min = Math.min(cur.min, v); }
+    else if (cur) { ep.push(cur); cur = null; }
+  }
+  if (cur) ep.push(cur);
+  return ep;
+}
+const valeurA = (points, m, tol = 15) => {
+  let best = null, d = tol + 1;
+  for (const [mm, v] of points) { const dd = Math.abs(mm - m); if (dd < d) { d = dd; best = v; } }
+  return best;
+};
+const iobA = (jour, m) => jour.iob && jour.iob.length ? jour.iob[Math.min(jour.iob.length - 1, Math.max(0, Math.round(m / 15)))] : null;
+
+// ------------------------------------------------------------ préparation
+const J = D.jours;
+const NB = J.length;
+const parJour = cle => { const r = J.map(() => []); for (const e of (D[cle] || [])) if (r[e.j]) r[e.j].push(e); r.forEach(a => a.sort((x, y) => x.m - y.m)); return r; };
+const REPAS = parJour("repas"), INJ = parJour("injections"), RESUC = parJour("resucrages"), SPORT = parJour("sports"), PARAM = parJour("parametres");
+const toutes = J.flatMap(j => j.g.map(p => p[1]));
+const S = stats(toutes, NB * 288);
+J.forEach((j, i) => { j.s = stats(j.g.map(p => p[1]), 288); j.hypos = episodesHypo(j.g); j.i = i; });
+const HYP = { n: somme(J.map(j => j.hypos.length)), sev: somme(J.map(j => j.hypos.filter(h => h.min < 54).length)) };
+const glucidesJour = J.map((j, i) => somme(REPAS[i].map(r => r.glucides || 0)) + somme(RESUC[i].map(r => r.g || 0)));
+const scores = J.map(j => j.score ? j.score.score : null);
+
+// ------------------------------------------------------------ gabarits
+let numeroPage = 0;
+const pages = [];
+function page(titre, sousTitre, corps) {
+  numeroPage++;
+  pages.push(`<section class="page"><div class="entete"><div><h1>${titre}</h1><div class="sub">${sousTitre}</div></div>
+    <div class="sub" style="text-align:right"><b>${esc(D.meta.prenom || "Patient")}</b>${D.meta.infos ? " · " + esc(D.meta.infos) : ""}<br>Période : ${esc(D.meta.periode)} (${NB} jour${NB > 1 ? "s" : ""})</div></div>
+    ${D.meta.bandeau ? `<div class="note" style="background:#FEF3C7;color:#92400E;font-weight:600">${esc(D.meta.bandeau)}</div>` : ""}
+    ${corps}
+    <div class="pied"><span>Diaviz · généré le ${esc(D.meta.genereLe)} · Données saisies par le patient et issues d'Apple Santé (CGM). Pas un dispositif médical. Aucune recommandation de dose.</span><span>p. ${numeroPage}/§TOTAL§</span></div></section>`);
+}
+const kpi = (l, v, c = "", cls = "") => `<div class="kpi"><div class="l">${l}</div><div class="v ${cls}">${v}</div><div class="c">${c}</div></div>`;
+const svg = (w, h, contenu) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${contenu}</svg>`;
+
+function barreZones(s, w = LARGEUR, h = 24) {
+  if (!s) return `<div class="vide">Pas de glycémie sur la période.</div>`;
+  const segs = [["tbr2", "<54"], ["tbr1", "54–69"], ["tir", "70–180"], ["tar1", "181–250"], ["tar2", ">250"]];
+  let x = 0, o = "";
+  for (const [k, lab] of segs) {
+    const ww = w * s[k] / 100;
+    o += `<rect x="${x}" y="0" width="${ww}" height="${h}" fill="${C[k]}"/>`;
+    if (s[k] >= 4) o += `<text x="${x + ww / 2}" y="${h / 2 + 4}" font-size="11" fill="#fff" text-anchor="middle" font-weight="600">${fr(s[k])} %</text>`;
+    if (s[k] >= 7) o += `<text x="${x + ww / 2}" y="${h + 12}" font-size="9" fill="${C.mute}" text-anchor="middle">${lab}</text>`;
+    x += ww;
+  }
+  return svg(w, h + 16, o);
+}
+
+function etiquettesJours(n) { return n <= 16 ? 1 : n <= 35 ? 3 : 7; }
+
+function grapheScores(w = LARGEUR, h = 170) {
+  const pl = 26, pb = 20, pt = 8, ph = h - pb - pt, bw = (w - pl) / NB, pas = etiquettesJours(NB);
+  let o = "";
+  for (const y of [0, 25, 50, 75, 100]) { const yy = pt + ph * (1 - y / 100); o += `<line x1="${pl}" x2="${w}" y1="${yy}" y2="${yy}" stroke="${C.grid}"/><text x="${pl - 4}" y="${yy + 3}" font-size="9" text-anchor="end" fill="${C.mute}">${y}</text>`; }
+  J.forEach((j, i) => {
+    const x = pl + i * bw + bw * .15, bwi = bw * .7;
+    if (i % pas === 0) o += `<text x="${x + bwi / 2}" y="${h - 6}" font-size="8.5" fill="${C.mute}" text-anchor="middle">${esc(j.court.split(" ").pop())}</text>`;
+    if (!j.score) { o += `<text x="${x + bwi / 2}" y="${pt + ph - 4}" font-size="8" fill="${C.mute}" text-anchor="middle">–</text>`; return; }
+    const sc = j.score, y = pt + ph * (1 - sc.score / 100);
+    o += `<rect x="${x}" y="${y}" width="${bwi}" height="${pt + ph - y}" fill="${C.tir}" rx="1.5"/>`;
+    // Pénalités GRI empilées au-dessus du score, jusqu'à 100.
+    let yc = y;
+    for (const [k, coef] of [["tar1", .8], ["tar2", 1.6], ["tbr1", 2.4], ["tbr2", 3.0]]) {
+      const pen = Math.min(sc[k] * coef, (yc - pt) / ph * 100), hh = ph * pen / 100;
+      if (hh > .3) o += `<rect x="${x}" y="${yc - hh}" width="${bwi}" height="${hh}" fill="${C[k]}" opacity=".85"/>`;
+      yc -= hh;
+    }
+    if (bwi >= 14) o += `<text x="${x + bwi / 2}" y="${y + 11}" font-size="${bwi > 28 ? 10 : 8}" fill="#fff" text-anchor="middle" font-weight="700">${sc.score}</text>`;
+  });
+  return svg(w, h, o);
+}
+
+function agp(w = LARGEUR, h = 220) {
+  const pl = 30, pb = 18, pt = 6, ph = h - pb - pt, pw = w - pl, ymax = 350;
+  const Y = v => pt + ph * (1 - v / ymax), X = s => pl + pw * s / 96;
+  const slots = Array.from({ length: 96 }, () => []);
+  for (const j of J) for (const [m, v] of j.g) slots[Math.min(95, Math.floor(m / 15))].push(v);
+  slots.forEach(s => s.sort((a, b) => a - b));
+  const lisse = a => a.map((_, i) => { const w = a.slice(Math.max(0, i - 2), i + 3).filter(x => x != null); return w.length ? moy(w) : null; });
+  const P = {}; for (const p of [.05, .25, .5, .75, .95]) P[p] = lisse(slots.map(s => s.length >= 2 ? quantile(s, p) : null));
+  let o = `<rect x="${pl}" y="${Y(180)}" width="${pw}" height="${Y(70) - Y(180)}" fill="#1D9E75" opacity=".08"/>`;
+  for (const v of [54, 70, 180, 250]) o += `<line x1="${pl}" x2="${w}" y1="${Y(v)}" y2="${Y(v)}" stroke="${couleurG(v)}" stroke-dasharray="3 3" stroke-width=".8"/><text x="${pl - 4}" y="${Y(v) + 3}" font-size="9" text-anchor="end" fill="${C.mute}">${v}</text>`;
+  for (let hh = 0; hh <= 24; hh += 3) o += `<line x1="${X(hh * 4)}" x2="${X(hh * 4)}" y1="${pt}" y2="${pt + ph}" stroke="${C.grid}"/><text x="${X(hh * 4)}" y="${h - 4}" font-size="9" text-anchor="middle" fill="${C.mute}">${String(hh).padStart(2, "0")}h</text>`;
+  const bande = (lo, hi, op) => {
+    const idx = P[lo].map((v, i) => i).filter(i => P[lo][i] != null && P[hi][i] != null);
+    if (idx.length < 2) return "";
+    const pts = idx.map(i => `${X(i + .5)},${Y(P[hi][i])}`).concat(idx.slice().reverse().map(i => `${X(i + .5)},${Y(P[lo][i])}`));
+    return `<polygon points="${pts.join(" ")}" fill="#2563EB" opacity="${op}"/>`;
+  };
+  o += bande(.05, .95, .12) + bande(.25, .75, .28);
+  o += `<polyline fill="none" stroke="#1E3A8A" stroke-width="2" points="${P[.5].map((v, i) => v == null ? "" : `${X(i + .5)},${Y(v)}`).join(" ")}"/>`;
+  return svg(w, h, o);
+}
+
+function barresParJour(valeurs, couleur, w = 340, h = 120, libelle = v => v) {
+  const mx = Math.max(1, ...valeurs), bw = (w - 10) / valeurs.length, pas = etiquettesJours(valeurs.length);
+  let o = "";
+  valeurs.forEach((g, i) => {
+    const hh = (h - 32) * g / mx, x = 5 + i * bw;
+    o += `<rect x="${x + bw * .12}" y="${h - 18 - hh}" width="${bw * .76}" height="${hh}" fill="${couleur}" rx="1.5" opacity=".85"/>`;
+    if (valeurs.length <= 16 && g) o += `<text x="${x + bw / 2}" y="${h - 21 - hh}" font-size="8" text-anchor="middle">${libelle(g)}</text>`;
+    if (i % pas === 0) o += `<text x="${x + bw / 2}" y="${h - 5}" font-size="8" text-anchor="middle" fill="${C.mute}">${esc(J[i].court.split(" ").pop().split("/")[0])}</text>`;
+  });
+  return svg(w, h, o);
+}
+
+function hyposParHeure(w = 340, h = 120) {
+  const cnt = Array(24).fill(0);
+  for (const j of J) for (const e of j.hypos) cnt[Math.min(23, Math.floor(e.debut / 60))]++;
+  const mx = Math.max(1, ...cnt), bw = (w - 20) / 24;
+  let o = "";
+  cnt.forEach((c, i) => {
+    const hh = (h - 30) * c / mx, x = 20 + i * bw;
+    o += `<rect x="${x + 1}" y="${h - 18 - hh}" width="${bw - 2}" height="${hh}" fill="${C.tbr1}" rx="1"/>`;
+    if (c) o += `<text x="${x + bw / 2}" y="${h - 21 - hh}" font-size="8" text-anchor="middle">${c}</text>`;
+    if (i % 3 === 0) o += `<text x="${x + bw / 2}" y="${h - 5}" font-size="8" text-anchor="middle" fill="${C.mute}">${i}h</text>`;
+  });
+  return svg(w, h, o);
+}
+
+// ------------------------------------------------------------ sport
+const seances = [];
+SPORT.forEach((liste, i) => liste.forEach(s => {
+  const c = s.courbe || [];
+  const fin = s.dureeEffective ?? s.duree;
+  const apres = c.filter(([t]) => t >= fin && t <= fin + 360).map(p => p[1]);
+  seances.push({ ...s, jour: J[i], avant: valeurA(c, -30, 10), debut: valeurA(c, 0, 10), fin: valeurA(c, fin, 10),
+    mini: apres.length ? Math.min(...apres) : null, hypoApres: apres.some(v => v < 70), finMin: fin,
+    resucs: (D.resucrages || []).filter(r => r.seance === s.id) });
+}));
+seances.forEach(s => s.delta = (s.debut != null && s.fin != null) ? s.fin - s.debut : null);
+const couleurSeance = s => s.categorie === "renforcement" ? "#7F56D9" : s.intensite === "Intense" ? "#DC2626" : s.intensite === "Modérée" ? "#0EA5E9" : "#22C55E";
+
+function sportSuperpose(w = LARGEUR, h = 230) {
+  const pl = 30, pb = 20, pt = 6, ph = h - pb - pt, pw = w - pl, tmin = -30, tmax = 7 * 60;
+  const X = t => pl + pw * (t - tmin) / (tmax - tmin), Y = v => pt + ph * (1 - (Math.min(Math.max(v, 40), 300) - 40) / 260);
+  const durees = seances.map(s => s.finMin).sort((a, b) => a - b), dmed = quantile(durees, .5) || 45;
+  let o = `<rect x="${pl}" y="${Y(180)}" width="${pw}" height="${Y(70) - Y(180)}" fill="#1D9E75" opacity=".08"/>`;
+  o += `<rect x="${X(0)}" y="${pt}" width="${X(dmed) - X(0)}" height="${ph}" fill="${C.sport}" opacity=".10"/><text x="${X(0) + 3}" y="${pt + 10}" font-size="9" fill="${C.sport}">séance (durée médiane ${Math.round(dmed)} min)</text>`;
+  for (const v of [70, 180]) o += `<line x1="${pl}" x2="${w}" y1="${Y(v)}" y2="${Y(v)}" stroke="${couleurG(v)}" stroke-dasharray="3 3"/><text x="${pl - 4}" y="${Y(v) + 3}" font-size="9" text-anchor="end" fill="${C.mute}">${v}</text>`;
+  for (const t of [-30, 0, 60, 120, 180, 240, 300, 360, 420]) o += `<line x1="${X(t)}" x2="${X(t)}" y1="${pt}" y2="${pt + ph}" stroke="${C.grid}"/><text x="${X(t)}" y="${h - 5}" font-size="9" text-anchor="middle" fill="${C.mute}">${t === 0 ? "début" : t < 0 ? "−30 min" : "+" + t / 60 + " h"}</text>`;
+  for (const s of seances) {
+    const pts = (s.courbe || []).filter(([t]) => t >= tmin && t <= tmax).map(([t, v]) => `${X(t)},${Y(v)}`).join(" ");
+    o += `<polyline fill="none" stroke="${couleurSeance(s)}" stroke-width="1.3" opacity=".75" points="${pts}"/>`;
+  }
+  return svg(w, h, o);
+}
+
+function miniSport(s, w = 330, h = 160) {
+  const pl = 26, pt = 14, pb = 16, ph = h - pt - pb, pw = w - pl, tmin = -30, tmax = s.finMin + 360;
+  const X = t => pl + pw * (t - tmin) / (tmax - tmin), Y = v => pt + ph * (1 - (Math.min(Math.max(v, 40), 300) - 40) / 260);
+  let o = `<rect x="${pl}" y="${Y(180)}" width="${pw}" height="${Y(70) - Y(180)}" fill="#1D9E75" opacity=".08"/>`;
+  o += `<rect x="${X(0)}" y="${pt}" width="${X(s.finMin) - X(0)}" height="${ph}" fill="${C.sport}" opacity=".15"/>`;
+  for (const v of [70, 180]) o += `<line x1="${pl}" x2="${w}" y1="${Y(v)}" y2="${Y(v)}" stroke="${couleurG(v)}" stroke-dasharray="2 3" stroke-width=".7"/><text x="${pl - 3}" y="${Y(v) + 3}" font-size="8" text-anchor="end" fill="${C.mute}">${v}</text>`;
+  const c = (s.courbe || []).filter(([t]) => t >= tmin && t <= tmax);
+  for (let k = 1; k < c.length; k++) if (c[k][0] - c[k - 1][0] <= 15) o += `<line x1="${X(c[k - 1][0])}" y1="${Y(c[k - 1][1])}" x2="${X(c[k][0])}" y2="${Y(c[k][1])}" stroke="${couleurG((c[k][1] + c[k - 1][1]) / 2)}" stroke-width="1.8"/>`;
+  for (const r of s.resucs) {
+    const t = r.tSeance; if (t == null || t < tmin || t > tmax) continue;
+    const v = valeurA(c, t, 20) ?? 120;
+    o += `<circle cx="${X(t)}" cy="${Y(v)}" r="4" fill="${C.resuc}"/><text x="${X(t)}" y="${Y(v) - 6}" font-size="8" text-anchor="middle" fill="${C.resuc}">${r.g} g</text>`;
+  }
+  o += `<text x="${X(0) + 2}" y="${pt - 3}" font-size="8" fill="${C.sport}">${s.finMin} min</text>`;
+  for (let hh = 0; hh <= 6; hh += 2) o += `<text x="${X(s.finMin + hh * 60)}" y="${h - 4}" font-size="8" text-anchor="middle" fill="${C.mute}">${hh === 0 ? "fin" : "+" + hh + " h"}</text>`;
+  if (!c.length) o += `<text x="${w / 2}" y="${h / 2}" font-size="9" text-anchor="middle" fill="${C.mute}">Pas de glycémie sur cette séance</text>`;
+  return svg(w, h, o);
+}
+
+// ------------------------------------------------------------ nuits
+// Nuit j = 00 h–06 h du jour j. Tendance brute : écart 6 h − 0 h, hypo si < 70.
+const nuits = J.map((j, i) => {
+  const p = j.g.filter(([m]) => m <= 360);
+  if (p.length < 36) return { i, etat: "nd" };
+  const vals = p.map(x => x[1]), d = vals[vals.length - 1] - vals[0], mini = Math.min(...vals);
+  const etat = mini < 70 ? "hypo" : d < -30 ? "descend" : d > 30 ? "monte" : "stable";
+  const veille = i > 0 ? J[i - 1] : null;
+  return { i, etat, mini, heureMin: p[vals.indexOf(mini)][0], d,
+    coucher: veille ? valeurA(veille.g, 23 * 60, 20) : null, iobCoucher: veille ? iobA(veille, 23 * 60) : null,
+    sportVeille: i > 0 && SPORT[i - 1].length > 0 };
+});
+const COUL_NUIT = { stable: C.tir, descend: "#F59E0B", monte: "#8B5CF6", hypo: C.tbr1, nd: "#D1D5DB" };
+
+// ------------------------------------------------------------ journée
+function grapheJournee(i, w = LARGEUR) {
+  const j = J[i], pl = 46, pr = 6, pw = w - pl - pr;
+  const hev = 66, hg = 230, hi = 42, hc = 16, tev = 2, tg = tev + hev, ti = tg + hg + 16, tc = ti + hi + 8, H = tc + hc + 16;
+  const X = m => pl + pw * m / 1440, Y = v => tg + hg * (1 - (Math.min(Math.max(v, 40), 340) - 40) / 300);
+  let o = `<defs><pattern id="hach${i}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#ccc" stroke-width="2"/></pattern></defs>`;
+  o += `<rect x="${pl}" y="${Y(180)}" width="${pw}" height="${Y(70) - Y(180)}" fill="#1D9E75" opacity=".08"/>`;
+  for (const s of SPORT[i]) {
+    const x0 = X(s.m), x1 = X(Math.min(1440, s.m + (s.dureeEffective ?? s.duree))), x2 = X(Math.min(1440, s.m + (s.dureeEffective ?? s.duree) + 360));
+    o += `<rect x="${x0}" y="${tg}" width="${Math.max(1, x1 - x0)}" height="${hg}" fill="${C.sport}" opacity=".18"/>`;
+    o += `<rect x="${x1}" y="${tg}" width="${x2 - x1}" height="${hg}" fill="${C.sport}" opacity=".05"/>`;
+    o += `<text x="${x0 + 3}" y="${tg + 11}" font-size="9" fill="#0369A1" font-weight="600">${esc(s.type)} ${s.duree} min · ${esc(s.intensite)}</text>`;
+    o += `<text x="${x1 + 3}" y="${tg + 22}" font-size="8" fill="#0369A1">fenêtre post-effort 6 h</text>`;
+  }
+  for (const v of [54, 70, 180, 250]) o += `<line x1="${pl}" x2="${pl + pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${couleurG(v)}" stroke-dasharray="3 3" stroke-width=".7"/><text x="${pl - 4}" y="${Y(v) + 3}" font-size="8" text-anchor="end" fill="${C.mute}">${v}</text>`;
+  for (let hh = 0; hh <= 24; hh += 2) o += `<line x1="${X(hh * 60)}" x2="${X(hh * 60)}" y1="${tev}" y2="${tc + hc}" stroke="${C.grid}" stroke-width=".6"/><text x="${X(hh * 60)}" y="${H - 3}" font-size="8" text-anchor="middle" fill="${C.mute}">${String(hh).padStart(2, "0")}h</text>`;
+  // Courbe colorée par zone, trous capteur > 20 min hachurés.
+  const g = j.g;
+  for (let k = 1; k < g.length; k++) {
+    const [m0, v0] = g[k - 1], [m1, v1] = g[k];
+    if (m1 - m0 <= 20) o += `<line x1="${X(m0)}" y1="${Y(v0)}" x2="${X(m1)}" y2="${Y(v1)}" stroke="${couleurG((v0 + v1) / 2)}" stroke-width="1.8"/>`;
+    else o += `<rect x="${X(m0)}" y="${tg}" width="${X(m1) - X(m0)}" height="${hg}" fill="url(#hach${i})"/>${m1 - m0 >= 60 ? `<text x="${X((m0 + m1) / 2)}" y="${tg + hg / 2}" font-size="8" text-anchor="middle" fill="${C.mute}">capteur absent</text>` : ""}`;
+  }
+  if (!g.length) o += `<text x="${pl + pw / 2}" y="${tg + hg / 2}" font-size="11" text-anchor="middle" fill="${C.mute}">Aucune glycémie ce jour</text>`;
+  else {
+    const vmax = g.reduce((a, b) => b[1] > a[1] ? b : a), vmin = g.reduce((a, b) => b[1] < a[1] ? b : a);
+    o += `<text x="${X(vmax[0])}" y="${Y(vmax[1]) - 4}" font-size="8" text-anchor="middle" font-weight="700" fill="${couleurG(vmax[1])}">${vmax[1]}</text>`;
+    o += `<text x="${X(vmin[0])}" y="${Y(vmin[1]) + 11}" font-size="8" text-anchor="middle" font-weight="700" fill="${couleurG(vmin[1])}">${vmin[1]}</text>`;
+  }
+  // Rangées d'événements au-dessus de la courbe.
+  const rangs = ["Repas", "Resucrage", "Insuline", "Paramètre"];
+  rangs.forEach((n, r) => o += `<text x="${pl - 4}" y="${tev + 10 + r * 16}" font-size="7" text-anchor="end" fill="${C.mute}">${n}</text>`);
+  const ligne = (m, coul) => `<line x1="${X(m)}" x2="${X(m)}" y1="${tg}" y2="${tg + hg}" stroke="${coul}" stroke-width=".7" stroke-dasharray="2 2" opacity=".6"/>`;
+  const y = r => tev + 7 + r * 16;
+  for (const e of REPAS[i]) o += `<rect x="${X(e.m) - 3}" y="${y(0) - 3}" width="6" height="6" fill="${C.repas}" rx="1"/><text x="${X(e.m) + 5}" y="${y(0) + 3}" font-size="8" fill="${C.repas}">${e.glucides} g${e.dose != null ? " · " + fr(e.dose, 1) + " U" : ""}</text>` + ligne(e.m, C.repas);
+  for (const e of RESUC[i]) o += `<circle cx="${X(e.m)}" cy="${y(1)}" r="3.5" fill="${C.resuc}"/><text x="${X(e.m) + 5}" y="${y(1) + 3}" font-size="8" fill="${C.resuc}">${e.g} g${e.verdict ? " · " + esc(e.verdict) : ""}</text>` + ligne(e.m, C.resuc);
+  for (const e of INJ[i]) {
+    if (e.type === "repas" && e.repas) continue; // déjà affiché avec son repas
+    const coul = e.type === "lente" ? C.lente : e.type === "correction" ? C.correction : C.bolus;
+    const lab = e.type === "lente" ? "Lente" : e.type === "correction" ? "Corr." : "Bolus";
+    o += `<path d="M${X(e.m)},${y(2) - 4} L${X(e.m) + 4},${y(2) + 3} L${X(e.m) - 4},${y(2) + 3}Z" fill="${coul}"/><text x="${X(e.m) + 6}" y="${y(2) + 3}" font-size="8" fill="${coul}">${lab} ${fr(e.dose, 1)} U</text>`;
+    if (e.type !== "lente") o += ligne(e.m, coul);
+  }
+  for (const e of PARAM[i]) o += `<rect x="${X(e.m) - 3}" y="${y(3) - 3}" width="6" height="6" fill="none" stroke="#111"/><text x="${X(e.m) + 6}" y="${y(3) + 3}" font-size="8" font-weight="600">${esc(e.libelle)} ${esc(e.avant)} → ${esc(e.apres)}</text>`;
+  // IOB
+  const io = j.iob || [], mx = Math.max(2, ...io);
+  o += `<text x="${pl - 4}" y="${ti + 9}" font-size="7" text-anchor="end" fill="${C.mute}">IOB</text><text x="${pl - 4}" y="${ti + 18}" font-size="7" text-anchor="end" fill="${C.mute}">max ${fr(Math.max(0, ...io), 1)} U</text>`;
+  if (io.length) {
+    const pts = io.map((v, k) => `${X(k * 15)},${ti + hi * (1 - v / mx)}`).join(" ");
+    o += `<polygon points="${X(0)},${ti + hi} ${pts} ${X((io.length - 1) * 15)},${ti + hi}" fill="${C.repas}" opacity=".25"/>`;
+  }
+  o += `<line x1="${pl}" x2="${pl + pw}" y1="${ti + hi}" y2="${ti + hi}" stroke="#ccc"/>`;
+  // Charge d'activité du jour (niveau calculé par l'app).
+  const CH = { basse: ["basse", "#F87171"], normale: ["dans la référence", "#9CA3AF"], haute: ["haute", "#3B82F6"] };
+  const [lab, col] = CH[j.charge] || ["non disponible", "#E5E7EB"];
+  o += `<text x="${pl - 4}" y="${tc + 11}" font-size="7" text-anchor="end" fill="${C.mute}">Charge</text><rect x="${pl}" y="${tc}" width="${pw}" height="${hc}" fill="${col}" opacity=".35" rx="3"/><text x="${pl + 6}" y="${tc + 11}" font-size="8">Charge d'activité du jour : ${lab}</text>`;
+  return svg(w, H, o);
+}
+
+function journal(i, max) {
+  const lignes = [];
+  const j = J[i];
+  const g = m => valeurA(j.g, m) ?? "–";
+  for (const e of REPAS[i]) lignes.push([e.m, `<tr><td>${hhmm(e.m)}</td><td>${esc(e.libelle || "Repas")} · ${e.glucides} g glucides${e.dose != null ? ` · bolus ${fr(e.dose, 1)} U` : ""}${e.contexte ? ` · ${esc(e.contexte)}` : ""}</td><td class="n">${g(e.m)}</td><td class="n">${fr(iobA(j, e.m), 1)}</td></tr>`]);
+  for (const e of RESUC[i]) lignes.push([e.m, `<tr><td>${hhmm(e.m)}</td><td>Resucrage ${e.g} g · ${esc(e.intention)}${e.verdict ? ` · verdict : <b>${esc(e.verdict)}</b>` : ""}</td><td class="n">${g(e.m)}</td><td class="n">${fr(iobA(j, e.m), 1)}</td></tr>`]);
+  for (const e of INJ[i]) { if (e.type === "repas" && e.repas) continue; lignes.push([e.m, `<tr><td>${hhmm(e.m)}</td><td>${e.type === "lente" ? "Insuline lente" : e.type === "correction" ? "Correction rapide" : "Bolus rapide"} ${fr(e.dose, 1)} U${e.nom ? ` (${esc(e.nom)})` : ""}</td><td class="n">${g(e.m)}</td><td class="n">${fr(iobA(j, e.m), 1)}</td></tr>`]); }
+  for (const e of PARAM[i]) lignes.push([e.m, `<tr><td>${hhmm(e.m)}</td><td>Changement de paramètre : <b>${esc(e.libelle)}</b> ${esc(e.avant)} → ${esc(e.apres)}</td><td class="n">${g(e.m)}</td><td class="n">–</td></tr>`]);
+  for (const s of SPORT[i]) lignes.push([s.m, `<tr class="sp"><td>${hhmm(s.m)}</td><td>${esc(s.type)} · ${s.duree} min · intensité ${esc(s.intensite)}${s.source ? ` (${esc(s.source)})` : ""}</td><td class="n">${g(s.m)}</td><td class="n">${fr(s.iob ?? iobA(j, s.m), 1)}</td></tr>`]);
+  lignes.sort((a, b) => a[0] - b[0]);
+  if (!lignes.length) return `<div class="vide">Aucun événement saisi ce jour.</div>`;
+  const vis = lignes.slice(0, max).map(l => l[1]).join("");
+  return `<table><tr><th>Heure</th><th>Événement</th><th class="n">Glycémie</th><th class="n">IOB (U)</th></tr>${vis}</table>${lignes.length > max ? `<div class="sub">… et ${lignes.length - max} autre(s) événement(s).</div>` : ""}`;
+}
+
+// ============================================================ PAGES
+// --- 1. Synthèse
+{
+  const scoresValides = scores.filter(x => x != null);
+  let c = "";
+  if (!S) c += `<div class="note">Aucune glycémie sur la période choisie.</div>`;
+  else {
+    const tbr = S.tbr1 + S.tbr2, tar = S.tar1 + S.tar2;
+    c += `<div class="kpis">`
+      + kpi("Score moyen", scoresValides.length ? `${Math.round(moy(scoresValides))}/100` : "–", "score du jour = 100 − GRI")
+      + kpi("Temps dans la cible", `${fr(S.tir)} %`, "70–180 · objectif > 70 %", S.tir > 70 ? "ok" : "warn")
+      + kpi("Temps < 70", `${fr(tbr, 1)} %`, `objectif < 4 % · dont < 54 : ${fr(S.tbr2, 1)} %`, tbr < 4 && S.tbr2 < 1 ? "ok" : "ko")
+      + kpi("Temps > 180", `${fr(tar)} %`, `objectif < 25 % · dont > 250 : ${fr(S.tar2, 1)} %`, tar < 25 ? "ok" : "warn")
+      + kpi("Glycémie moyenne", `${Math.round(S.moy)} mg/dL`, `écart-type ${Math.round(S.sd)}`)
+      + kpi("GMI", `${fr(S.gmi, 1)} %`, "HbA1c estimée")
+      + kpi("Variabilité (CV)", `${fr(S.cv, 1)} %`, "objectif ≤ 36 %", S.cv <= 36 ? "ok" : "warn")
+      + kpi("Port du capteur", `${fr(S.port)} %`, `${HYP.n} hypo(s) · ${HYP.sev} sous 54`, S.port >= 70 ? "" : "warn")
+      + `</div>`;
+    c += `<h3>Répartition du temps par zone (consensus international 2019)</h3>` + barreZones(S);
+  }
+  c += `<h2>Évolution du score du jour et décomposition</h2>`;
+  c += `<div class="legende"><span><i style="background:${C.tir}"></i>Score du jour</span><span>Pénalités GRI empilées jusqu'à 100 :</span><span><i style="background:${C.tar1}"></i>181–250 (×0,8)</span><span><i style="background:${C.tar2}"></i>&gt; 250 (×1,6)</span><span><i style="background:${C.tbr1}"></i>54–69 (×2,4)</span><span><i style="background:${C.tbr2}"></i>&lt; 54 (×3,0)</span></div>`;
+  c += grapheScores();
+  const avecScore = J.filter(j => j.score);
+  if (avecScore.length >= 2) {
+    const best = avecScore.reduce((a, b) => b.score.score > a.score.score ? b : a), pire = avecScore.reduce((a, b) => b.score.score < a.score.score ? b : a);
+    const sp = avecScore.filter(j => SPORT[j.i].length), ssp = avecScore.filter(j => !SPORT[j.i].length);
+    c += `<div class="note">Meilleur jour : <b>${esc(best.court)}</b> (${best.score.score}). Jour le plus difficile : <b>${esc(pire.court)}</b> (${pire.score.score}).`
+      + (sp.length && ssp.length ? ` Score moyen les jours avec sport : <b>${Math.round(moy(sp.map(j => j.score.score)))}</b>, sans sport : <b>${Math.round(moy(ssp.map(j => j.score.score)))}</b>.` : "")
+      + (avecScore.length < NB ? ` ${NB - avecScore.length} jour(s) sans score (capteur porté moins de 70 % du jour).` : "") + `</div>`;
+  }
+  c += `<h2>Profil glycémique ambulatoire (AGP) — journée type</h2>`;
+  c += `<div class="legende"><span><i style="background:#1E3A8A"></i>Médiane</span><span><i style="background:#2563EB;opacity:.5"></i>25–75 %</span><span><i style="background:#2563EB;opacity:.2"></i>5–95 %</span><span><i style="background:#1D9E75;opacity:.25"></i>Cible 70–180</span></div>`;
+  c += NB >= 3 ? agp() : `<div class="vide">L'AGP demande au moins 3 jours de données.</div>`;
+  c += `<div class="cols"><div><h3>Hypos par heure de début</h3>${hyposParHeure()}</div><div><h3>Glucides par jour (repas + resucrages, g)</h3>${barresParJour(glucidesJour, C.repas)}<div class="sub">Moyenne : ${Math.round(moy(glucidesJour) || 0)} g/jour</div></div></div>`;
+  page("Synthèse glycémique", "Rapport pour consultation · partie 1 : résumé", c);
+}
+
+// --- 2. Sport
+{
+  let c = "";
+  if (!seances.length) c = `<div class="note">Aucune activité physique enregistrée sur la période.</div>`;
+  else {
+    const avecDelta = seances.filter(s => s.delta != null);
+    const nbResuc = somme(seances.map(s => s.resucs.length)), gResuc = somme(seances.flatMap(s => s.resucs.map(r => r.g)));
+    c += `<div class="kpis">`
+      + kpi("Séances", seances.length, `${somme(seances.map(s => s.duree))} min au total`)
+      + kpi("Variation moyenne pendant", avecDelta.length ? `${fr(moy(avecDelta.map(s => s.delta)))} mg/dL` : "–", "glycémie fin − début")
+      + kpi("Hypo dans les 6 h après", `${seances.filter(s => s.hypoApres).length}/${seances.length}`, "séances suivies d'une hypo", seances.some(s => s.hypoApres) ? "ko" : "ok")
+      + kpi("Resucrages liés", nbResuc, `${gResuc} g au total`)
+      + `</div>`;
+    c += `<h3>Toutes les séances superposées, alignées sur le début</h3><div class="legende"><span><i style="background:#DC2626"></i>Intense</span><span><i style="background:#0EA5E9"></i>Modérée</span><span><i style="background:#22C55E"></i>Faible</span><span><i style="background:#7F56D9"></i>Renforcement</span></div>`;
+    c += sportSuperpose();
+    const grp = {};
+    for (const s of seances) (grp[s.type + "|" + s.intensite] ||= []).push(s);
+    c += `<h3>Par type et intensité</h3><table><tr><th>Type</th><th>Intensité</th><th class="n">Séances</th><th class="n">Glyc. début (moy.)</th><th class="n">Δ pendant (moy.)</th><th class="n">Min. 6 h après</th><th class="n">Hypos après</th></tr>`;
+    for (const k of Object.keys(grp).sort()) {
+      const L = grp[k], deb = L.filter(x => x.debut != null), dl = L.filter(x => x.delta != null), mn = L.filter(x => x.mini != null);
+      c += `<tr><td>${esc(L[0].type)}</td><td>${esc(L[0].intensite)}</td><td class="n">${L.length}</td><td class="n">${deb.length ? Math.round(moy(deb.map(x => x.debut))) : "–"}</td><td class="n">${dl.length ? fr(moy(dl.map(x => x.delta))) : "–"}</td><td class="n">${mn.length ? Math.min(...mn.map(x => x.mini)) : "–"}</td><td class="n">${L.filter(x => x.hypoApres).length}</td></tr>`;
+    }
+    c += `</table>`;
+  }
+  const ligneSeance = s => {
+    const rs = s.resucs.map(r => `${r.g} g ${esc(r.intentionCourte || "")} → ${esc(r.verdict || "–")}`).join(", ") || "–";
+    return `<tr><td>${esc(s.jour.court)} ${hhmm(s.m)}</td><td>${esc(s.type)} ${s.duree} min · ${esc(s.intensite)}</td><td class="n">${s.avant ?? "–"}</td><td class="n">${s.debut ?? "–"}</td><td class="n">${s.fin ?? "–"}</td><td class="n">${s.delta == null ? "–" : (s.delta > 0 ? "+" : "") + s.delta}</td><td class="n">${s.iob == null ? "–" : fr(s.iob, 1) + " U"}</td><td>${rs}</td><td class="n ${s.mini != null && s.mini < 70 ? "ko" : ""}">${s.mini ?? "–"}</td></tr>`;
+  };
+  const enteteSeances = `<table><tr><th>Date</th><th>Séance</th><th class="n">−30 min</th><th class="n">Début</th><th class="n">Fin</th><th class="n">Δ</th><th class="n">IOB départ</th><th>Resucrages (verdict)</th><th class="n">Min. 6 h</th></tr>`;
+  const premieres = seances.slice(0, 12), suite = seances.slice(12);
+  if (seances.length) c += `<h3>Détail des séances</h3>` + enteteSeances + premieres.map(ligneSeance).join("") + `</table>`;
+  c += `<div class="note">La fenêtre d'observation va de 30 min avant le début jusqu'à 6 h après la fin, pour faire apparaître les hypos tardives après l'effort. Les verdicts de resucrage sont ceux calculés par l'app.</div>`;
+  page("Activité physique et glycémie", "Avant, pendant et jusqu'à 6 h après chaque séance", c);
+  for (const bloc of morceaux(suite, 34)) page("Activité physique — suite", "Détail des séances", enteteSeances + bloc.map(ligneSeance).join("") + `</table>`);
+  // Courbes séance par séance, 8 par page.
+  for (const bloc of morceaux(seances, 8)) {
+    page("Séances en détail", "Courbe colorée par zone · bande bleue = séance · points rouges = resucrages",
+      `<div class="grille-sport">${bloc.map(s => `<div class="carte"><b>${esc(s.jour.court)} · ${esc(s.type)} · ${esc(s.intensite)}</b> <span class="sub">début ${s.debut ?? "–"} → fin ${s.fin ?? "–"}${s.delta != null ? ` (${s.delta > 0 ? "+" : ""}${s.delta})` : ""} · min. ${s.mini ?? "–"}</span>${miniSport(s)}</div>`).join("")}</div>`);
+  }
+}
+
+// --- 3. Nuits et traitement
+{
+  let c = `<h3>Tendance nocturne brute (00 h – 06 h) nuit par nuit</h3><div class="frise">`;
+  c += nuits.map(n => `<div style="background:${COUL_NUIT[n.etat]}">${esc(J[n.i].court.split(" ").pop().split("/")[0])}</div>`).join("") + `</div>`;
+  c += `<div class="legende"><span><i style="background:${C.tir}"></i>Stable (± 30)</span><span><i style="background:#F59E0B"></i>Descend (&gt; 30)</span><span><i style="background:#8B5CF6"></i>Monte (&gt; 30)</span><span><i style="background:${C.tbr1}"></i>Hypo nocturne</span><span><i style="background:#D1D5DB"></i>Données insuffisantes</span></div>`;
+  const nh = nuits.filter(n => n.etat === "hypo");
+  c += `<h3>Nuits avec hypo (${nh.length}/${nuits.filter(n => n.etat !== "nd").length})</h3>`;
+  if (!nh.length) c += `<div class="vide">Aucune hypo nocturne sur la période.</div>`;
+  else {
+    c += `<table><tr><th>Nuit</th><th class="n">Glyc. à 23 h</th><th class="n">IOB à 23 h</th><th class="n">Sport la veille</th><th class="n">Minimum</th><th>Heure du min.</th></tr>`;
+    c += nh.slice(-14).map(n => `<tr><td>${n.i > 0 ? esc(J[n.i - 1].court) + " → " : ""}${esc(J[n.i].court)}</td><td class="n">${n.coucher ?? "–"}</td><td class="n">${n.iobCoucher == null ? "–" : fr(n.iobCoucher, 1) + " U"}</td><td class="n">${n.sportVeille ? "oui" : "non"}</td><td class="n ko">${n.mini}</td><td>${hhmm(n.heureMin)}</td></tr>`).join("") + `</table>`;
+    if (nh.length > 14) c += `<div class="sub">Les ${nh.length - 14} plus anciennes ne sont pas listées.</div>`;
+  }
+  // Changements de paramètres + évolution de la lente.
+  c += `<h3>Changements de paramètres sur la période</h3>`;
+  const params = (D.parametres || []).slice().sort((a, b) => a.j - b.j || a.m - b.m);
+  const lentes = (D.injections || []).filter(e => e.type === "lente").sort((a, b) => a.j - b.j || a.m - b.m);
+  const changementsLente = [];
+  for (let k = 1; k < lentes.length; k++) if (Math.abs(lentes[k].dose - lentes[k - 1].dose) >= .5) changementsLente.push({ j: lentes[k].j, m: lentes[k].m, libelle: "Dose de lente", avant: fr(lentes[k - 1].dose, 1) + " U", apres: fr(lentes[k].dose, 1) + " U" });
+  const tous = params.concat(changementsLente).sort((a, b) => a.j - b.j || a.m - b.m);
+  if (!tous.length) c += `<div class="vide">Aucun changement de ratio, de facteur de correction ni de dose de lente.</div>`;
+  else c += `<table><tr><th>Date</th><th>Paramètre</th><th>Avant</th><th>Après</th></tr>${tous.slice(0, 14).map(p => `<tr><td>${esc(J[p.j].court)}</td><td>${esc(p.libelle)}</td><td>${esc(p.avant)}</td><td><b>${esc(p.apres)}</b></td></tr>`).join("")}</table>`;
+  // Tableau quotidien (ou hebdomadaire au-delà de 16 jours).
+  const lignesTab = [["Lente (U)", i => somme(INJ[i].filter(e => e.type === "lente").map(e => e.dose)), 1],
+    ["Bolus repas (U)", i => somme(INJ[i].filter(e => e.type === "repas").map(e => e.dose)), 1],
+    ["Corrections (U)", i => somme(INJ[i].filter(e => e.type === "correction").map(e => e.dose)), 1],
+    ["Glucides (g)", i => glucidesJour[i], 0],
+    ["Resucrages (n)", i => RESUC[i].length, 0],
+    ["Sport (min)", i => somme(SPORT[i].map(s => s.duree)), 0]];
+  if (NB <= 16) {
+    c += `<h3>Traitement et activité jour par jour</h3><table><tr><th></th>${J.map(j => `<th class="n">${esc(j.court.split(" ").pop().split("/")[0])}</th>`).join("")}</tr>`;
+    for (const [lab, f, d] of lignesTab) c += `<tr><td>${lab}</td>${J.map((_, i) => `<td class="n">${fr(f(i), d)}</td>`).join("")}</tr>`;
+    c += `<tr><td>Charge d'activité</td>${J.map(j => `<td class="n">${({ basse: "basse", normale: "réf.", haute: "haute" })[j.charge] || "–"}</td>`).join("")}</tr></table>`;
+  } else {
+    const semaines = morceaux(J.map((_, i) => i), 7);
+    c += `<h3>Traitement et activité, moyenne par jour, semaine par semaine</h3><table><tr><th></th>${semaines.map(s => `<th class="n">${esc(J[s[0]].court.split(" ").pop())}</th>`).join("")}</tr>`;
+    for (const [lab, f] of lignesTab) c += `<tr><td>${lab}</td>${semaines.map(s => `<td class="n">${fr(moy(s.map(f)), 1)}</td>`).join("")}</tr>`;
+    c += `</table>`;
+  }
+  c += `<div class="note">Le rapport ne contient volontairement aucun ratio conseillé ni aucune dose suggérée. Les paramètres apparaissent seulement tels que le patient les a déclarés, avec leurs dates de changement.</div>`;
+  page("Nuits et traitement", "Tendance nocturne, hypos de nuit, changements de paramètres", c);
+}
+
+// --- 4. Détail jour par jour
+if (D.meta.avecDetail) {
+  J.forEach((j, i) => {
+    const s = j.s, sc = j.score;
+    const injR = somme(INJ[i].filter(e => e.type !== "lente").map(e => e.dose)), injL = somme(INJ[i].filter(e => e.type === "lente").map(e => e.dose));
+    let c = `<div class="kpis">`
+      + kpi("Score du jour", sc ? `${sc.score}/100` : "–", sc ? `GRI ${fr(100 - sc.score)} · pénalités : ` + [["tbr2", 3, "<54"], ["tbr1", 2.4, "54–69"], ["tar1", .8, "181–250"], ["tar2", 1.6, ">250"]].filter(([k]) => sc[k] > .05).map(([k, f, l]) => `${l} ${fr(sc[k] * f, 1)}`).join(" · ") : "capteur porté < 70 % du jour")
+      + kpi("Dans la cible", s ? `${fr(s.tir)} %` : "–", s ? `< 70 : ${fr(s.tbr1 + s.tbr2, 1)} % · > 180 : ${fr(s.tar1 + s.tar2)} %` : "")
+      + kpi("Moyenne · CV", s ? `${Math.round(s.moy)} · ${fr(s.cv)} %` : "–", `${j.hypos.length} hypo(s), ${j.hypos.filter(h => h.min < 54).length} sous 54`)
+      + kpi("Glucides · rapide", `${glucidesJour[i]} g · ${fr(injR, 1)} U`, `Lente ${fr(injL, 1)} U`)
+      + `</div>`;
+    c += barreZones(s, LARGEUR, 14);
+    c += `<div class="legende"><span><i style="background:${C.repas}"></i>Repas (glucides · bolus)</span><span><i style="background:${C.resuc};border-radius:50%"></i>Resucrage (verdict)</span><span><i style="background:${C.lente}"></i>Lente</span><span><i style="background:${C.correction}"></i>Correction</span><span><i style="background:${C.sport};opacity:.4"></i>Sport</span><span><i style="border:1px solid #111"></i>Paramètre</span><span>Courbe colorée par zone</span></div>`;
+    c += grapheJournee(i);
+    c += `<h3>Journal de la journée</h3>` + journal(i, 22);
+    page(`Journée du ${esc(j.long)}`, "Partie 2 : détail jour par jour, de minuit à minuit", c);
+  });
+}
+
+// ------------------------------------------------------------ rendu
+const total = pages.length;
+document.body.insertAdjacentHTML("beforeend", pages.map(p => p.replace("§TOTAL§", total)).join(""));
+const elements = Array.from(document.querySelectorAll(".page"));
+window.nombrePages = () => elements.length;
+window.afficherPage = i => {
+  document.body.classList.add("une-page");
+  elements.forEach((e, k) => e.classList.toggle("visible", k === i));
+  return true;
+};
+window.empiler = () => document.body.classList.add("empile");
+})();
+</script>
+</body>
+</html>
