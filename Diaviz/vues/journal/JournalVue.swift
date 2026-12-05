@@ -54,6 +54,9 @@ struct JournalVue: View {
                 // d'appui natif du bouton, obligeant à le reproduire à la
                 // main ; sans lui, `.buttonStyle(.plain)` suffit, comme sur
                 // la carte « Analyse du coucher ».
+                // Défilement comme sur l'accueil : six cartes ne tiennent plus
+                // toujours à l'écran, et l'ombre du bas doit pouvoir remonter.
+                ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // Ombre colorée posée sur le `NavigationLink` lui-même,
                     // pas dans le `label:` (`CarteSection`) : appliquée
@@ -146,8 +149,9 @@ struct JournalVue: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 20)
-
-                Spacer(minLength: 0)
+                .padding(.bottom, 24)
+                }
+                .scrollIndicators(.hidden)
             }
             .background(Color(.systemGroupedBackground))
         }
