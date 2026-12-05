@@ -65,6 +65,7 @@ final class RapportMedecinPDF: NSObject, WKNavigationDelegate {
         // documents en vie jusqu'à l'assemblage.
         var documents: [PDFDocument] = []
         var pages: [PDFPage] = []
+        var liens: [[Lien]] = []
         for index in 0..<total {
             progression(index + 1, total)
             _ = try await vue.evaluateJavaScript("afficherPage(\(index))")
@@ -78,10 +79,82 @@ final class RapportMedecinPDF: NSObject, WKNavigationDelegate {
             }
             documents.append(document)
             pages.append(page)
+            liens.append(Self.lire(try? await vue.evaluateJavaScript("typeof liensPage === 'function' ? liensPage(\(index)) : []")))
         }
+        let signets = Self.lireSignets(try? await vue.evaluateJavaScript("typeof signets === 'function' ? signets() : []"))
         let resultat = Self.assembler(pages)
         documents.removeAll()
-        return resultat
+        return Self.ajouterNavigation(resultat, liens: liens, signets: signets)
+    }
+
+    // MARK: - Liens et signets
+
+    /// Zone cliquable, en px dans le repère de la page HTML (origine en haut).
+    struct Lien { let cadre: CGRect; let cible: Int }
+    struct Signet { let titre: String; let page: Int; let enfants: [Signet] }
+
+    private static func lire(_ valeur: Any?) -> [Lien] {
+        guard let liste = valeur as? [[String: Any]] else { return [] }
+        return liste.compactMap { d in
+            guard let x = (d["x"] as? NSNumber)?.doubleValue, let y = (d["y"] as? NSNumber)?.doubleValue,
+                  let w = (d["w"] as? NSNumber)?.doubleValue, let h = (d["h"] as? NSNumber)?.doubleValue,
+                  let cible = (d["cible"] as? NSNumber)?.intValue else { return nil }
+            return Lien(cadre: CGRect(x: x, y: y, width: w, height: h), cible: cible)
+        }
+    }
+
+    private static func lireSignets(_ valeur: Any?) -> [Signet] {
+        guard let liste = valeur as? [[String: Any]] else { return [] }
+        return liste.compactMap { d in
+            guard let titre = d["titre"] as? String, let page = (d["page"] as? NSNumber)?.intValue else { return nil }
+            return Signet(titre: titre, page: page, enfants: lireSignets(d["enfants"]))
+        }
+    }
+
+    /// Ajoute au PDF assemblé les liens internes (sommaire, « ↑ Sommaire »,
+    /// jours du résumé) et les signets (parties, puis journées).
+    private static func ajouterNavigation(_ donnees: Data, liens: [[Lien]], signets: [Signet]) -> Data {
+        guard let document = PDFDocument(data: donnees) else { return donnees }
+        let echelle = tailleA4.width / largeurPage
+        func destination(_ index: Int) -> PDFDestination? {
+            guard let page = document.page(at: index) else { return nil }
+            return PDFDestination(page: page, at: CGPoint(x: 0, y: tailleA4.height))
+        }
+        for (index, zones) in liens.enumerated() {
+            guard let page = document.page(at: index) else { continue }
+            for zone in zones {
+                guard let cible = destination(zone.cible) else { continue }
+                // Repère HTML (origine en haut, px) → repère PDF (origine en bas, pt).
+                let cadre = CGRect(
+                    x: zone.cadre.minX * echelle,
+                    y: tailleA4.height - zone.cadre.maxY * echelle,
+                    width: zone.cadre.width * echelle,
+                    height: zone.cadre.height * echelle
+                )
+                let lien = PDFAnnotation(bounds: cadre, forType: .link, withProperties: nil)
+                let bordure = PDFBorder()
+                bordure.lineWidth = 0
+                lien.border = bordure
+                lien.action = PDFActionGoTo(destination: cible)
+                page.addAnnotation(lien)
+            }
+        }
+        if !signets.isEmpty {
+            let racine = PDFOutline()
+            func ajouter(_ liste: [Signet], a parent: PDFOutline) {
+                for signet in liste {
+                    guard let cible = destination(signet.page) else { continue }
+                    let entree = PDFOutline()
+                    entree.label = signet.titre
+                    entree.destination = cible
+                    parent.insertChild(entree, at: parent.numberOfChildren)
+                    ajouter(signet.enfants, a: entree)
+                }
+            }
+            ajouter(signets, a: racine)
+            document.outlineRoot = racine
+        }
+        return document.dataRepresentation() ?? donnees
     }
 
     private func nombrePages(_ vue: WKWebView) async throws -> Int {
