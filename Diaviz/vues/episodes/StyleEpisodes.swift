@@ -7,10 +7,14 @@ import SwiftUI
 
 /// Teinte et formats partagés par les écrans des épisodes déclarés.
 enum TeinteEpisode {
-    /// Violet système de la carte « Épisodes » du Journal, dans la même
-    /// famille de couleurs iOS que les autres cartes (bleu, vert, orange…).
-    /// Le bleu-vert #0A6E6B d'origine a été écarté (2026-12-05).
-    static let couleur = Color.purple
+    /// Jaune ambré de la carte « Épisodes » du Journal, retenu le
+    /// 2026-12-05 (bleu-vert puis violet écartés). Plus
+    /// foncé en mode clair pour rester lisible en texte sur fond blanc.
+    static let couleur = Color(uiColor: UIColor { @Sendable traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0xF0 / 255, green: 0xB4 / 255, blue: 0x1E / 255, alpha: 1)
+            : UIColor(red: 0xC8 / 255, green: 0x92 / 255, blue: 0x00 / 255, alpha: 1)
+    })
 }
 
 extension CategorieEpisode {

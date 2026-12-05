@@ -51,9 +51,9 @@ struct EnTeteAnalyse: View {
         /// Charge d'activité — flamme ambrée, la teinte que porte déjà la
         /// carte d'accueil correspondante.
         case chargeActivite
-        /// Épisodes déclarés — prune, la teinte (violet système) de la carte
-        /// « Épisodes » du Journal. Plus froid et plus bleuté que le violet
-        /// grenat du coucher.
+        /// Épisodes déclarés — ocre doré, la teinte (jaune ambré) de la carte
+        /// « Épisodes » du Journal. Plus jaune et moins rouge que la flamme
+        /// de la charge d'activité.
         case episodes
 
         /// Décale le motif de bruit d'une analyse à l'autre : deux cartes
@@ -187,11 +187,11 @@ struct EnTeteAnalyse: View {
                 )
             case .episodes:
                 (
-                    Color(sombre: (0x1A, 0x0C, 0x2E), clair: (0x45, 0x22, 0x72)),
-                    Color(sombre: (0x2B, 0x14, 0x4C), clair: (0x5C, 0x2E, 0x94)),
-                    Color(sombre: (0x48, 0x22, 0x7E), clair: (0x7A, 0x42, 0xBC)),
-                    Color(sombre: (0x9B, 0x4D, 0xE0), clair: (0xA8, 0x62, 0xE6)),
-                    Color(sombre: (0x5A, 0x5C, 0xD6), clair: (0x6E, 0x72, 0xE2))
+                    Color(sombre: (0x24, 0x1B, 0x02), clair: (0x6A, 0x4E, 0x04)),
+                    Color(sombre: (0x3E, 0x2E, 0x04), clair: (0x86, 0x64, 0x06)),
+                    Color(sombre: (0x6E, 0x52, 0x06), clair: (0xA8, 0x80, 0x0A)),
+                    Color(sombre: (0xE0, 0xA8, 0x00), clair: (0xD6, 0xA4, 0x14)),
+                    Color(sombre: (0x9A, 0x7A, 0x2A), clair: (0xB0, 0x8E, 0x3A))
                 )
             }
         }
