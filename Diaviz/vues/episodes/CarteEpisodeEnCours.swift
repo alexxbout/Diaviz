@@ -73,6 +73,7 @@ struct CarteEpisodeEnCours: View {
     let onTerminer: () -> Void
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduireAnimations
     @State private var synthese: SyntheseEpisode?
 
     var body: some View {
@@ -164,12 +165,32 @@ struct CarteEpisodeEnCours: View {
             .contentShape(forme)
         }
         .buttonStyle(.plain)
+        // Pulsation lente du halo autour de la bordure : l'épisode « tourne ».
+        // Posée hors du bouton, derrière la carte, pour ne pas être rognée.
+        // Réduire les animations : halo fixe et discret.
+        .background { halo(forme) }
         .contextMenu {
             Button("Voir le détail", systemImage: "chevron.right", action: onDetail)
             Button("Terminer l'épisode", systemImage: "stop.circle", action: onTerminer)
         }
         .accessibilityHint("Ouvre le détail de l'épisode")
         .accessibilityAction(named: "Terminer l'épisode", onTerminer)
+    }
+
+    @ViewBuilder
+    private func halo(_ forme: some InsettableShape) -> some View {
+        if reduireAnimations {
+            forme.stroke(TeinteEpisode.couleur, lineWidth: 3).blur(radius: 4).opacity(0.35)
+        } else {
+            PhaseAnimator([false, true]) { fort in
+                forme.stroke(TeinteEpisode.couleur, lineWidth: 3)
+                    .blur(radius: fort ? 12 : 3)
+                    .opacity(fort ? 0.9 : 0.2)
+            } animation: { _ in
+                .easeInOut(duration: 1.6)
+            }
+            .allowsHitTesting(false)
+        }
     }
 
     private func ligneJour(_ a: AvancementEpisode) -> String {
