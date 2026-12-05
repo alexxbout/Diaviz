@@ -20,6 +20,8 @@
 | S2 | Glucides pré-sport | Stat. descriptive attendue | 🔴 Non commencé — attend S1 agrégé | ⭐⭐ |
 | R3 | Repas custom sans glucides | Stat. descriptive attendue | 🔴 Non commencé (débloqué par R1) | ⭐⭐ |
 | RB1 | Ratio de base optimal | Stat. descriptive attendue | 🔴 Non commencé | ⭐ |
+**Fonctionnalité liée, en cadrage** : [Épisodes déclarés](../Épisodes%20déclarés%20—%20Cadrage.md) (2026-12-05) — périodes bornées à la main (traitement, maladie, voyage) comparées à l'habituel. Peut débloquer en partie **M1**.
+
 La colonne **Type** disait « ML » pour toutes les analyses non commencées. C'est un reste du cadrage initial : le repo ne contient **ni CreateML ni CoreML**, et chaque analyse cadrée « ML » a finalement été livrée en statistique descriptive. Précédent réglementaire acté — un modèle opaque est trop proche du conseil. Partir du principe que la prochaine analyse sera descriptive elle aussi, et ne réintroduire du ML que sur un besoin démontré.
 
 >   Voir le détail dans les fichiers dédiés : **B1 — Détection basale**, **B2 — Endormissement (hypos au coucher)** (contient la fusion B2+B3), **R1 — Réponse glycémique post-repas**, **S1 — Réponse glycémique sport**, **C1 — Frise des périodes** (épisodes de charge), **Cartes d'insights accueil — Nouvelles tendances**. Une **Bibliothèque** existe désormais dans l'app (Profil → Bibliothèque) et recense les synthèses sourcées de la littérature qui ont informé le cadrage des analyses. 

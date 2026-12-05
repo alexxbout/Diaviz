@@ -84,6 +84,8 @@
 | `note`  | String? |  |
 >   Les analyses **excluent** tout événement dont la `date` tombe dans une `PeriodePause`. Données conservées, juste écartées du calcul.  
 
+>   **2026-12-05** : le mode pause **ne sera pas développé** (aucun écran). Les périodes bornées à la main passent par `EpisodeDeclare`, proposé dans [Épisodes déclarés — Cadrage](../Épisodes%20déclarés%20—%20Cadrage.md). Reprise ou non du rôle d'exclusion : question ouverte (§ 7 de ce doc).  
+
 ### Énumération transverse
 `SourceDonnee` = `.dexcom` / `.healthkit` / `.manuel` — sur chaque entité ingérable, pour tracer la provenance et arbitrer les doublons (ex : CGM Dexcom vs HealthKit).
 
