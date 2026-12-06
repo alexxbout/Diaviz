@@ -193,11 +193,23 @@ struct ResultatsValeursPublieesVue: View {
                     }
                 }
             }
+
+            #if DEBUG
+            if let cout = resultat.cout {
+                Section {
+                } footer: {
+                    Text(cout.libelle)
+                        .font(.caption2)
+                        .monospacedDigit()
+                }
+            }
+            #endif
         }
     }
 
     private func ligneIntrouvable(_ element: ElementIntrouvable, incomplete: Bool) -> some View {
         let rejete = element.raison == ValidationValeursPubliees.raisonSourceNonConsultee
+            || element.raison == ValidationValeursPubliees.raisonRecopieNonVerifiable
         return HStack(alignment: .firstTextBaseline) {
             Image(systemName: "circle.dashed")
                 .foregroundStyle(.secondary)

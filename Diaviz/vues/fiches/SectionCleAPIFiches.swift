@@ -14,11 +14,22 @@ struct SectionCleAPIFiches: View {
     @State private var configuree = CleAPIAnthropic.estConfiguree
     @State private var saisie = ""
     @State private var echec = false
+    @AppStorage(ModeleRecherche.cleReglage) private var modele: ModeleRecherche = ModeleRecherche.parDefaut
 
     var body: some View {
         Section {
             if configuree {
                 LabeledContent("Clé d'API", value: "Enregistrée")
+                Picker("Modèle", selection: $modele) {
+                    ForEach(ModeleRecherche.allCases) { m in
+                        VStack(alignment: .leading) {
+                            Text(m.libelle)
+                            Text(m.description)
+                        }
+                        .tag(m)
+                    }
+                }
+                .pickerStyle(.navigationLink)
                 Button("Retirer la clé", role: .destructive) {
                     CleAPIAnthropic.supprimer()
                     configuree = false

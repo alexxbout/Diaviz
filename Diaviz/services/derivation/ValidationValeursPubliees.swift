@@ -200,6 +200,11 @@ nonisolated enum ValidationValeursPubliees {
                 rejetes.append(ElementIntrouvable(nom: nom, raison: Self.raisonSourceNonConsultee))
                 continue
             }
+            // Contrôle de recopie : le chiffre doit figurer dans l'extrait cité.
+            guard let extrait = item.extrait, Self.extraitContient(glucides, extrait) else {
+                rejetes.append(ElementIntrouvable(nom: nom, raison: Self.raisonRecopieNonVerifiable))
+                continue
+            }
             valeurs.append(ValeurPubliee(
                 nom: nom,
                 glucides: glucides,
@@ -301,6 +306,20 @@ nonisolated enum ValidationValeursPubliees {
 
     /// Raison affichée pour un élément écarté par le contrôle des sources.
     static let raisonSourceNonConsultee = "Source non consultée"
+    /// Raison affichée quand le chiffre annoncé n'apparaît pas dans l'extrait.
+    static let raisonRecopieNonVerifiable = "Recopie non vérifiable"
+
+    /// Vrai si un nombre de l'extrait vaut `glucides` (« 42,5 », « 42.5 »,
+    /// « 42 g », « 42,0 »…), à 0,05 près.
+    static func extraitContient(_ glucides: Double, _ extrait: String) -> Bool {
+        guard let regex = try? NSRegularExpression(pattern: "\\d+(?:[.,]\\d+)?") else { return false }
+        let texte = extrait as NSString
+        return regex.matches(in: extrait, range: NSRange(location: 0, length: texte.length)).contains { m in
+            let nombre = texte.substring(with: m.range).replacingOccurrences(of: ",", with: ".")
+            guard let valeur = Double(nombre) else { return false }
+            return abs(valeur - glucides) < 0.05
+        }
+    }
 
     /// Longueurs au-delà desquelles un texte du modèle est coupé à
     /// l'affichage (le modèle peut ignorer la consigne).

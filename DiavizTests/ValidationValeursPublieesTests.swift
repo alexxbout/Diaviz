@@ -181,7 +181,7 @@ struct ValidationValeursPublieesTests {
     @Test("Photos rapportées par le modèle : validées avec la valeur, rien pour une valeur rejetée")
     func imagesDansValeurs() {
         let brute = ValidationValeursPubliees.extraireReponse(texte: #"""
-        {"items":[{"nom":"Big Tasty","glucides_g":46,"source_url":"https://www.mcdonalds.fr/produits/big-tasty",
+        {"items":[{"nom":"Big Tasty","glucides_g":46,"source_url":"https://www.mcdonalds.fr/produits/big-tasty","extrait":"Glucides : 46 g",
         "images":["https://www.mcdonalds.fr/big-tasty.png","https://ailleurs.com/x.png"]}],"introuvables":[]}
         """#)!
         let resultat = ValidationValeursPubliees.valider(
@@ -197,6 +197,64 @@ struct ValidationValeursPublieesTests {
         ) == "https://a.fr/p.jpg?w=1&h=2")
         #expect(ImagesProduit.extraireImageApercu(html: "<meta property='og:image' content='/img/p.png'>") == "/img/p.png")
         #expect(ImagesProduit.extraireImageApercu(html: "<meta property=\"og:title\" content=\"x\">") == nil)
+    }
+
+    @Test("Recopie : le chiffre doit figurer dans l'extrait, formats français et anglais tolérés")
+    func controleRecopie() {
+        #expect(ValidationValeursPubliees.extraitContient(42.5, "Glucides 42,5 g"))
+        #expect(ValidationValeursPubliees.extraitContient(42.5, "carbohydrates: 42.5g"))
+        #expect(ValidationValeursPubliees.extraitContient(42, "Glucides (g) 42"))
+        #expect(ValidationValeursPubliees.extraitContient(42, "42,0 g de glucides"))
+        #expect(!ValidationValeursPubliees.extraitContient(42, "Glucides 24 g, sucres 4,2 g"))
+        #expect(!ValidationValeursPubliees.extraitContient(42, "Glucides 142 g"))
+    }
+
+    @Test("Recopie non vérifiable : item écarté sans chiffre, même avec une source consultée")
+    func recopieNonVerifiable() {
+        let brute = ValidationValeursPubliees.extraireReponse(texte: #"""
+        {"items":[
+          {"nom":"Big Tasty","glucides_g":46,"source_url":"https://www.mcdonalds.fr/produits/big-tasty","extrait":"Glucides 64 g"},
+          {"nom":"Frites","glucides_g":42,"source_url":"https://www.mcdonalds.fr/nutrition.pdf"}
+        ],"introuvables":[]}
+        """#)!
+        let resultat = ValidationValeursPubliees.valider(
+            brute, urlsConsultees: ValidationValeursPubliees.urlsConsultees(blocs: blocs)
+        )
+        #expect(resultat.estVide)
+        #expect(resultat.rejetes.map(\.nom) == ["Big Tasty", "Frites"])
+        #expect(resultat.rejetes.allSatisfy { $0.raison == ValidationValeursPubliees.raisonRecopieNonVerifiable })
+    }
+
+    @Test("Coût : tarifs du modèle, palier Haiku au-delà de 100 k, recherches web à 10 $ / 1 000")
+    func cout() {
+        var haiku = CoutRecherche(modele: .haiku)
+        haiku.ajouter(usage: ["input_tokens": 50_000, "output_tokens": 2_000,
+                              "server_tool_use": ["web_search_requests": 2]])
+        // 50 k × 0,10 + 2 k × 0,50 par Mtok + 2 × 0,01
+        #expect(abs(haiku.dollars - (0.005 + 0.001 + 0.02)) < 1e-9)
+        #expect(haiku.recherchesWeb == 2)
+
+        var haikuGros = CoutRecherche(modele: .haiku)
+        haikuGros.ajouter(usage: ["input_tokens": 200_000, "output_tokens": 1_000])
+        #expect(abs(haikuGros.dollars - (0.1 + 0.0025)) < 1e-9)
+
+        var opus = CoutRecherche(modele: .opus)
+        opus.ajouter(usage: ["input_tokens": 10_000, "output_tokens": 1_000])
+        opus.ajouter(usage: ["input_tokens": 10_000, "output_tokens": 1_000])
+        #expect(abs(opus.dollars - 2 * (0.04 + 0.02)) < 1e-9)
+        #expect(opus.tokensEntree == 20_000)
+    }
+
+    @Test("Modèle : Haiku par défaut, sans repli serveur ; outils récents ou de base")
+    func modeleEtOutils() {
+        #expect(ModeleRecherche.parDefaut == .haiku)
+        #expect(!ModeleRecherche.haiku.accepteRepliServeur)
+        #expect(ModeleRecherche.sonnet.accepteRepliServeur)
+        let recents = RechercheValeursPubliees.outils(deBase: false)
+        #expect(recents.map { $0["type"] as? String } == ["web_search_20260318", "web_fetch_20260318"])
+        #expect(recents[1]["max_content_tokens"] as? Int == 12_000)
+        let base = RechercheValeursPubliees.outils(deBase: true)
+        #expect(base.map { $0["type"] as? String } == ["web_search_20250305", "web_fetch_20250910"])
     }
 
     @Test("Réponse sans JSON → illisible")

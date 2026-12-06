@@ -47,13 +47,14 @@ nonisolated enum RechercheValeursPubliees {
         /// Pages réellement consultées (forme normalisée) : sert aussi au
         /// filtrage des photos du produit.
         var urlsConsultees: Set<String> = []
+        /// Coût réel, d'après l'`usage` des réponses.
+        var cout: CoutRecherche?
     }
 
     // MARK: - Paramètres de l'API
 
     private static let urlAPI = URL(string: "https://api.anthropic.com/v1/messages")!
     private static let versionAPI = "2026-10-21"
-    private static let modele = "claude-opus-5-5"
     /// Reprises après `pause_turn` (boucle serveur interrompue) au plus.
     private static let reprisesMax = 4
 
@@ -83,7 +84,9 @@ nonisolated enum RechercheValeursPubliees {
 
     // MARK: - Recherche
 
-    static func rechercher(titre: String, enseigne: String?, session: URLSession = .shared) async throws -> Resultat {
+    static func rechercher(
+        titre: String, enseigne: String?, modele: ModeleRecherche = .courant, session: URLSession = .shared
+    ) async throws -> Resultat {
         guard let cle = CleAPIAnthropic.lire() else { throw Erreur.cleAbsente }
 
         var demande = "Repas : « \(titre.trimmingCharacters(in: .whitespacesAndNewlines)) »"
@@ -96,6 +99,8 @@ nonisolated enum RechercheValeursPubliees {
         var contenuAssistant: [Any] = []
         var tousLesBlocs: [Any] = []
         var dernierTexte = ""
+        var cout = CoutRecherche(modele: modele)
+        var outilsDeBase = false
 
         for _ in 0...reprisesMax {
             var messages: [Any] = [messageUtilisateur]
@@ -104,7 +109,21 @@ nonisolated enum RechercheValeursPubliees {
                 // tel quel, le serveur reprend là où il s'était arrêté.
                 messages.append(["role": "assistant", "content": contenuAssistant])
             }
-            let reponse = try await envoyer(messages: messages, cle: cle, session: session)
+            let reponse: [String: Any]
+            do {
+                reponse = try await envoyer(
+                    messages: messages, cle: cle, modele: modele, outilsDeBase: outilsDeBase, session: session
+                )
+            } catch Erreur.http(400, let detail) where !outilsDeBase && contenuAssistant.isEmpty
+                        && detail.lowercased().contains("web_") {
+                // Version d'outil refusée pour ce modèle : une seule nouvelle
+                // tentative avec les versions de base.
+                outilsDeBase = true
+                reponse = try await envoyer(
+                    messages: messages, cle: cle, modele: modele, outilsDeBase: true, session: session
+                )
+            }
+            if let usage = reponse["usage"] as? [String: Any] { cout.ajouter(usage: usage) }
             let blocs = reponse["content"] as? [Any] ?? []
             tousLesBlocs.append(contentsOf: blocs)
             contenuAssistant.append(contentsOf: blocs)
@@ -120,13 +139,13 @@ nonisolated enum RechercheValeursPubliees {
             case "refusal":
                 throw Erreur.refus
             default:
-                return try analyser(texte: dernierTexte, blocs: tousLesBlocs)
+                return try analyser(texte: dernierTexte, blocs: tousLesBlocs, cout: cout)
             }
         }
-        return try analyser(texte: dernierTexte, blocs: tousLesBlocs)
+        return try analyser(texte: dernierTexte, blocs: tousLesBlocs, cout: cout)
     }
 
-    private static func analyser(texte: String, blocs: [Any]) throws -> Resultat {
+    private static func analyser(texte: String, blocs: [Any], cout: CoutRecherche) throws -> Resultat {
         guard let brute = ValidationValeursPubliees.extraireReponse(texte: texte) else {
             throw Erreur.reponseIllisible
         }
@@ -143,35 +162,56 @@ nonisolated enum RechercheValeursPubliees {
             "Pages consultées : \(urls.count, privacy: .public) ; images proposées par le modèle : \(proposees, privacy: .public), gardées : \(gardees, privacy: .public)"
         )
         #endif
-        return Resultat(valeurs: valeurs, dateConsultation: Date(), urlsConsultees: urls)
+        return Resultat(valeurs: valeurs, dateConsultation: Date(), urlsConsultees: urls, cout: cout)
     }
 
-    private static func envoyer(messages: [Any], cle: String, session: URLSession) async throws -> [String: Any] {
-        let corps: [String: Any] = [
-            "model": modele,
+    /// Taille maximale d'une page lue : borne le coût (Haiku coûte 5 fois
+    /// plus au-delà de 100 k tokens d'entrée par requête).
+    private static let tokensMaxParPage = 12_000
+
+    /// Outils web. Versions récentes (filtrage dynamique) par défaut ; les
+    /// versions de base si le modèle refuse les récentes.
+    static func outils(deBase: Bool) -> [[String: Any]] {
+        [
+            [
+                "type": deBase ? "web_search_20250305" : "web_search_20260318",
+                "name": "web_search",
+                "max_uses": 5,
+                "user_location": ["type": "approximate", "country": "FR"],
+            ],
+            [
+                "type": deBase ? "web_fetch_20250910" : "web_fetch_20260318",
+                "name": "web_fetch",
+                "max_uses": 8,
+                "max_content_tokens": tokensMaxParPage,
+            ],
+        ]
+    }
+
+    private static func envoyer(
+        messages: [Any], cle: String, modele: ModeleRecherche, outilsDeBase: Bool, session: URLSession
+    ) async throws -> [String: Any] {
+        var corps: [String: Any] = [
+            "model": modele.rawValue,
             "max_tokens": 16000,
             "system": consignes,
             "messages": messages,
-            "tools": [
-                [
-                    "type": "web_search_20260318",
-                    "name": "web_search",
-                    "max_uses": 5,
-                    "user_location": ["type": "approximate", "country": "FR"],
-                ],
-                ["type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 8],
-            ],
-            // Si le modèle décline, le serveur bascule sur un modèle de repli
-            // adapté plutôt que d'échouer.
-            "fallbacks": "default",
+            "tools": outils(deBase: outilsDeBase),
         ]
+        if modele.accepteRepliServeur {
+            // Si le modèle décline, le serveur bascule sur un modèle de repli
+            // adapté plutôt que d'échouer. Haiku 5.5 n'en a pas.
+            corps["fallbacks"] = "default"
+        }
 
         var requete = URLRequest(url: urlAPI)
         requete.httpMethod = "POST"
         requete.timeoutInterval = 300
         requete.setValue(cle, forHTTPHeaderField: "x-api-key")
         requete.setValue(versionAPI, forHTTPHeaderField: "anthropic-version")
-        requete.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        if modele.accepteRepliServeur {
+            requete.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        }
         requete.setValue("application/json", forHTTPHeaderField: "content-type")
         requete.httpBody = try JSONSerialization.data(withJSONObject: corps)
 
