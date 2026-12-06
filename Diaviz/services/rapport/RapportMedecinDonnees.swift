@@ -266,9 +266,9 @@ nonisolated struct DonneesRapport: Encodable, Sendable {
 enum RapportMedecinDonnees {
 
     /// Fenêtre d'observation après une séance, alignée sur le rapport.
-    static let fenetreApresSeance: TimeInterval = 6 * 3600
+    static let fenetreApresSeance = CalculJournee.fenetreApresSeance
     /// Marge avant une séance pour rattacher un resucrage préventif.
-    static let margeAvantSeance: TimeInterval = 60 * 60
+    static let margeAvantSeance = CalculJournee.margeAvantSeance
 
     static func construire(
         contexte: ModelContext,
@@ -327,12 +327,7 @@ enum RapportMedecinDonnees {
 
         // Une seule glycémie par minute : Dexcom et Apple Santé peuvent
         // livrer le même échantillon deux fois.
-        var vues = Set<Int>()
-        let glycemies: [(date: Date, valeur: Int)] = glycemiesBrutes.compactMap { lecture in
-            let cle = Int(lecture.date.timeIntervalSince1970 / 60)
-            guard vues.insert(cle).inserted else { return nil }
-            return (lecture.date, lecture.valeur)
-        }
+        let glycemies = CalculJournee.dedoublonner(glycemiesBrutes.map { (date: $0.date, valeur: $0.valeur) })
 
         // --- Jours : glycémies, score, IOB, charge
         let rapides = injections
@@ -439,25 +434,15 @@ enum RapportMedecinDonnees {
             }
         }
 
-        // Le jugement d'une prise faite avant ou pendant l'effort tient compte
-        // de la fin de séance : on juge donc par groupe de même fin d'effort.
-        var groupes: [Date?: [PriseAJuger]] = [:]
-        for resucrage in resucrages {
-            let prise = PriseAJuger(id: resucrage.id.uuidString, date: resucrage.date,
-                                    intention: resucrage.intention, glucides: resucrage.glucidesTotal)
-            let pendant = activites.last { a in
-                resucrage.date >= a.dateDebut.addingTimeInterval(-margeAvantSeance) && resucrage.date <= a.dateFin
-            }
-            groupes[pendant?.dateFin, default: []].append(prise)
-        }
-        var verdicts: [String: VerdictResucrage] = [:]
-        for (finEffort, prises) in groupes {
-            let resultats = CalculVerdictsResucrage.juger(
-                prises: prises, points: pointsVerdict, bornes: bornes, finEffort: finEffort,
-                correctionsInsuline: datesCorrections, repas: datesRepas
-            )
-            for resultat in resultats { verdicts[resultat.id] = resultat.verdict }
-        }
+        // Même jugement que l'écran Journée (`CalculJournee`).
+        let verdicts = CalculJournee.verdictsResucrages(
+            prises: resucrages.map {
+                PriseAJuger(id: $0.id.uuidString, date: $0.date, intention: $0.intention, glucides: $0.glucidesTotal)
+            },
+            seances: activites.map { DateInterval(start: $0.dateDebut, end: max($0.dateDebut, $0.dateFin)) },
+            points: pointsVerdict, bornes: bornes,
+            corrections: datesCorrections, repas: datesRepas
+        )
 
         let resucragesR: [DonneesRapport.ResucrageR] = resucrages.compactMap { resucrage in
             guard let p = position(resucrage.date) else { return nil }
@@ -507,9 +492,9 @@ enum RapportMedecinDonnees {
             guard let p = position(changement.date), let parametre = changement.parametre else { return nil }
             return DonneesRapport.ParametreR(
                 j: p.j, m: p.m,
-                libelle: libelle(parametre, typeSport: changement.typeSport),
-                avant: valeur(changement.ancienneValeur, parametre: parametre),
-                apres: valeur(changement.nouvelleValeur, parametre: parametre)
+                libelle: CalculJournee.libelle(parametre, typeSport: changement.typeSport),
+                avant: CalculJournee.valeur(changement.ancienneValeur, parametre: parametre),
+                apres: CalculJournee.valeur(changement.nouvelleValeur, parametre: parametre)
             )
         }
 
@@ -735,29 +720,6 @@ enum RapportMedecinDonnees {
         f.locale = Locale(identifier: "fr_FR")
         f.dateFormat = format
         return f
-    }
-
-    private static func libelle(_ parametre: ParametreSuivi, typeSport: String?) -> String {
-        switch parametre {
-        case .ratioUnique:        "Ratio"
-        case .ratioPetitDejeuner: "Ratio petit-déjeuner"
-        case .ratioDejeuner:      "Ratio déjeuner"
-        case .ratioGouter:        "Ratio goûter"
-        case .ratioDiner:         "Ratio dîner"
-        case .facteurCorrection:  "Facteur de correction"
-        case .ratioSport:         "Ratio sport" + (typeSport.map { " (\($0))" } ?? "")
-        case .fenetreEffetSport:  "Fenêtre d'effet du sport"
-        }
-    }
-
-    private static func valeur(_ v: Double?, parametre: ParametreSuivi) -> String {
-        guard let v else { return "–" }
-        let nombre = v.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "fr_FR")))
-        switch parametre {
-        case .facteurCorrection: return "\(nombre) mg/dL/U"
-        case .fenetreEffetSport: return "\(nombre) h"
-        default:                 return "1 U / \(nombre) g"
-        }
     }
 
     // MARK: - Page HTML

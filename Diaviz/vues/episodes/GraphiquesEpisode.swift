@@ -12,6 +12,8 @@ import SwiftUI
 struct GraphiqueJoursEpisode: View {
     let jours: [JourEpisode]
     let reperes: [Date]
+    /// Toucher une barre ouvre la journée correspondante.
+    var ouvrirJour: ((Date) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduireAnimations
     @State private var apparu = false
@@ -34,6 +36,8 @@ struct GraphiqueJoursEpisode: View {
                     ForEach(Array(jours.enumerated()), id: \.element.id) { i, jour in
                         barre(jour, largeur: largeur)
                             .frame(width: pas)
+                            .contentShape(Rectangle())
+                            .onTapGesture { ouvrirJour?(jour.jour) }
                             .offset(x: CGFloat(i) * pas)
                             .scaleEffect(x: 1, y: apparu || reduireAnimations ? 1 : 0.02, anchor: .bottom)
                             .animation(

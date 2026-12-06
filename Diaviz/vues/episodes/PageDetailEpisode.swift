@@ -21,6 +21,8 @@ struct PageDetailEpisode: View {
     @State private var modifier = false
     @State private var terminer = false
     @State private var confirmerSuppression = false
+    /// Journée ouverte depuis « Jour par jour ».
+    @State private var jourOuvert: Date?
 
     /// Premier jour où l'historique des réglages existe (`ChangementParametre`).
     private static let debutHistoriqueReglages = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 23))
@@ -33,6 +35,7 @@ struct PageDetailEpisode: View {
                 Color(.systemGroupedBackground)
             }
         }
+        .navigationDestination(item: $jourOuvert) { PageJournee(jour: $0) }
     }
 
     private var page: some View {
@@ -161,10 +164,22 @@ struct PageDetailEpisode: View {
 
         TitreSectionEpisode(texte: "Jour par jour").padding(.top, 16)
         SousTitreSectionEpisode(texte: "Score du jour (100 − GRI), de 6 h à 6 h, indisponible sous 70 % de capteur.")
-        GraphiqueJoursEpisode(jours: s.jours, reperes: s.reperesReglages)
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .surfaceCarte()
+        VStack(alignment: .leading, spacing: 12) {
+            GraphiqueJoursEpisode(jours: s.jours, reperes: s.reperesReglages, ouvrirJour: { jourOuvert = $0 })
+            Button { jourOuvert = episode.debut } label: {
+                HStack {
+                    Text("Voir les journées en détail")
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(DomaineDiaviz.episodes.couleur)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surfaceCarte()
 
         if s.journeeEpisode.compactMap({ $0 }).count >= 6 {
             TitreSectionEpisode(texte: "Journée type").padding(.top, 16)
