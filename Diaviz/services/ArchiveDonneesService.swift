@@ -715,6 +715,7 @@ private struct FicheArchive: Codable {
         var donnees: Data
         var ordre: Int
         var dateAjout: Date
+        var deLEnseigne: Bool? = nil
     }
 
     var id: UUID
@@ -745,7 +746,7 @@ private struct FicheArchive: Codable {
         dateCreation = modele.dateCreation
         archivee = modele.archivee
         photos = modele.photos.compactMap { photo in
-            photo.donnees.map { PhotoArchive(id: photo.id, donnees: $0, ordre: photo.ordre, dateAjout: photo.dateAjout) }
+            photo.donnees.map { PhotoArchive(id: photo.id, donnees: $0, ordre: photo.ordre, dateAjout: photo.dateAjout, deLEnseigne: photo.deLEnseigne) }
         }
     }
 
@@ -759,7 +760,7 @@ private struct FicheArchive: Codable {
         fiche.sourceDateConsultation = sourceDateConsultation
         fiche.archivee = archivee
         fiche.photos = photos.map {
-            PhotoFiche(id: $0.id, donnees: $0.donnees, ordre: $0.ordre, dateAjout: $0.dateAjout)
+            PhotoFiche(id: $0.id, donnees: $0.donnees, ordre: $0.ordre, dateAjout: $0.dateAjout, deLEnseigne: $0.deLEnseigne ?? false)
         }
         return fiche
     }

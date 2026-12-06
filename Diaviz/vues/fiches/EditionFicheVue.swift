@@ -49,6 +49,7 @@ struct EditionFicheVue: View {
     struct PhotoEnAttente: Identifiable {
         let id = UUID()
         let donnees: Data
+        var deLEnseigne = false
     }
 
     init(fiche: FicheRepas?, brouillon: BrouillonFiche? = nil, onEnregistree: ((FicheRepas) -> Void)? = nil) {
@@ -105,8 +106,10 @@ struct EditionFicheVue: View {
                     titre: titreNettoye,
                     enseigne: enseigne,
                     estimation: glucides
-                ) { resultat in
+                ) { resultat, photos in
                     appliquer(resultat)
+                    // Photos de l'enseigne après les photos personnelles.
+                    nouvellesPhotos.append(contentsOf: photos.map { PhotoEnAttente(donnees: $0, deLEnseigne: true) })
                 }
             }
         }
@@ -136,11 +139,17 @@ struct EditionFicheVue: View {
             if !photosExistantes.isEmpty || !nouvellesPhotos.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(photosExistantes) { photo in
+                        ForEach(photosExistantes.filter { !$0.deLEnseigne }) { photo in
                             miniature(photo.donnees) { photosRetirees.insert(photo.id) }
                         }
-                        ForEach(nouvellesPhotos) { photo in
+                        ForEach(nouvellesPhotos.filter { !$0.deLEnseigne }) { photo in
                             miniature(photo.donnees) { nouvellesPhotos.removeAll { $0.id == photo.id } }
+                        }
+                        ForEach(photosExistantes.filter(\.deLEnseigne)) { photo in
+                            miniature(photo.donnees, deLEnseigne: true) { photosRetirees.insert(photo.id) }
+                        }
+                        ForEach(nouvellesPhotos.filter(\.deLEnseigne)) { photo in
+                            miniature(photo.donnees, deLEnseigne: true) { nouvellesPhotos.removeAll { $0.id == photo.id } }
                         }
                     }
                     .padding(.vertical, 4)
@@ -161,7 +170,7 @@ struct EditionFicheVue: View {
         }
     }
 
-    private func miniature(_ donnees: Data?, retirer: @escaping () -> Void) -> some View {
+    private func miniature(_ donnees: Data?, deLEnseigne: Bool = false, retirer: @escaping () -> Void) -> some View {
         ZStack(alignment: .topTrailing) {
             Group {
                 if let donnees, let image = UIImage(data: donnees) {
@@ -172,6 +181,18 @@ struct EditionFicheVue: View {
             }
             .frame(width: 80, height: 80)
             .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .overlay(alignment: .bottom) {
+                if deLEnseigne {
+                    Text("Enseigne")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .padding(4)
+                }
+            }
+            .accessibilityLabel(deLEnseigne ? "Photo de l'enseigne" : "Photo")
 
             Button(action: retirer) {
                 Image(systemName: "xmark.circle.fill")
@@ -299,7 +320,7 @@ struct EditionFicheVue: View {
             FichesRepasService.supprimerPhoto(photo, contexte: modelContext)
         }
         for photo in nouvellesPhotos {
-            FichesRepasService.ajouterPhoto(photo.donnees, a: cible, contexte: modelContext)
+            FichesRepasService.ajouterPhoto(photo.donnees, a: cible, deLEnseigne: photo.deLEnseigne, contexte: modelContext)
         }
         FichesRepasService.enregistrer(contexte: modelContext)
         onEnregistree?(cible)

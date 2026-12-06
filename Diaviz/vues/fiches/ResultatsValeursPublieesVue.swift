@@ -15,7 +15,9 @@ struct ResultatsValeursPublieesVue: View {
     let titre: String
     let enseigne: String
     let estimation: Int?
-    let onUtiliser: (RechercheValeursPubliees.Resultat) -> Void
+    /// Résultat retenu et photos de l'enseigne choisies (une par élément au
+    /// plus, déjà téléchargées).
+    let onUtiliser: (RechercheValeursPubliees.Resultat, [Data]) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -23,6 +25,12 @@ struct ResultatsValeursPublieesVue: View {
     @State private var resultat: RechercheValeursPubliees.Resultat?
     @State private var erreur: String?
     @State private var tentative = 0
+    /// Photos candidates par valeur (`ValeurPubliee.id`), chargées après la
+    /// recherche. Une valeur sans candidat n'a pas d'entrée.
+    @State private var candidats: [String: [PhotoProduitTrouvee]] = [:]
+    /// Choix par valeur : absent = première image, `.some(nil)` = aucune.
+    @State private var choix: [String: URL?] = [:]
+    @State private var valeurEnChoix: ValeurPubliee?
 
     var body: some View {
         NavigationStack {
@@ -61,6 +69,16 @@ struct ResultatsValeursPublieesVue: View {
                 }
             }
             .task(id: tentative) { await rechercher() }
+            .task(id: resultat?.dateConsultation) { await chargerImages() }
+            .sheet(item: $valeurEnChoix) { valeur in
+                ChoixImageProduit(
+                    nom: valeur.nom,
+                    images: candidats[valeur.id] ?? [],
+                    choisie: imageChoisie(valeur.id)?.url
+                ) { url in
+                    choix[valeur.id] = .some(url)
+                }
+            }
         }
     }
 
@@ -75,6 +93,34 @@ struct ResultatsValeursPublieesVue: View {
         } catch {
             self.erreur = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    private func chargerImages() async {
+        guard let resultat else { return }
+        await withTaskGroup(of: (String, [PhotoProduitTrouvee]).self) { groupe in
+            for valeur in resultat.valeurs.valeurs {
+                groupe.addTask {
+                    (valeur.id, await ImagesProduit.candidats(pour: valeur, urlsConsultees: resultat.urlsConsultees))
+                }
+            }
+            for await (id, images) in groupe where !images.isEmpty {
+                candidats[id] = images
+            }
+        }
+    }
+
+    private func imageChoisie(_ id: String) -> PhotoProduitTrouvee? {
+        guard let images = candidats[id], !images.isEmpty else { return nil }
+        guard let selection = choix[id] else { return images.first }
+        guard let url = selection else { return nil }
+        return images.first { $0.url == url }
+    }
+
+    private func photosChoisies(_ resultat: RechercheValeursPubliees.Resultat) -> [Data] {
+        var vues: Set<URL> = []
+        return resultat.valeurs.valeurs.compactMap { imageChoisie($0.id) }
+            .filter { vues.insert($0.url).inserted }
+            .map(\.donnees)
     }
 
     // MARK: - Contenu
@@ -133,7 +179,7 @@ struct ResultatsValeursPublieesVue: View {
 
                 Section {
                     Button {
-                        onUtiliser(resultat)
+                        onUtiliser(resultat, photosChoisies(resultat))
                         dismiss()
                     } label: {
                         Text("Utiliser ces valeurs")
@@ -174,6 +220,50 @@ struct ResultatsValeursPublieesVue: View {
     }
 
     private func ligne(_ valeur: ValeurPubliee) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            if let images = candidats[valeur.id], !images.isEmpty {
+                vignette(valeur, images: images)
+            }
+            detail(valeur)
+        }
+    }
+
+    /// Photo choisie pour l'élément ; toucher ouvre le choix parmi les
+    /// candidates (ou « Aucune »).
+    private func vignette(_ valeur: ValeurPubliee, images: [PhotoProduitTrouvee]) -> some View {
+        Button {
+            valeurEnChoix = valeur
+        } label: {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if let image = imageChoisie(valeur.id), let ui = UIImage(data: image.donnees) {
+                        Image(uiImage: ui).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "photo.badge.plus")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color(.tertiarySystemFill))
+                    }
+                }
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+
+                if images.count > 1 {
+                    Text("\(images.count)")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .padding(3)
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Photo du produit, \(images.count) proposée\(images.count > 1 ? "s" : "")")
+    }
+
+    private func detail(_ valeur: ValeurPubliee) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(valeur.nom)
@@ -205,5 +295,81 @@ struct ResultatsValeursPublieesVue: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Choix de la photo d'un élément parmi les images trouvées, ou « Aucune ».
+private struct ChoixImageProduit: View {
+    let nom: String
+    let images: [PhotoProduitTrouvee]
+    let choisie: URL?
+    let onChoisir: (URL?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    private let colonnes = [GridItem(.adaptive(minimum: 100), spacing: 8)]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: colonnes, spacing: 8) {
+                    ForEach(images) { image in
+                        Button {
+                            onChoisir(image.url)
+                            dismiss()
+                        } label: {
+                            case_(selectionnee: image.url == choisie) {
+                                if let ui = UIImage(data: image.donnees) {
+                                    Image(uiImage: ui).resizable().scaledToFill()
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button {
+                        onChoisir(nil)
+                        dismiss()
+                    } label: {
+                        case_(selectionnee: choisie == nil) {
+                            Label("Aucune", systemImage: "nosign")
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Color(.tertiarySystemFill))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding()
+            }
+            .navigationTitle(nom)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Fermer", role: .cancel) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func case_<Contenu: View>(selectionnee: Bool, @ViewBuilder contenu: () -> Contenu) -> some View {
+        contenu()
+            .frame(height: 110)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    .strokeBorder(selectionnee ? Color.accentColor : .clear, lineWidth: 3)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selectionnee {
+                    Image(systemName: "checkmark.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Color.accentColor)
+                        .font(.title3)
+                        .padding(6)
+                }
+            }
+            .contentShape(Rectangle())
     }
 }

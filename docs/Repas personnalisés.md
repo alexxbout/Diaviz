@@ -42,6 +42,14 @@ N'apparaît que si une clé d'API Anthropic est enregistrée (Profil → Repas �
 - Introuvables au format `{nom, raison}` (raison de 80 caractères au plus ; l'ancien format chaîne reste accepté ; textes trop longs coupés à l'affichage). Écartés par le contrôle : raison « Source non consultée ». Limite des outils atteinte (`max_uses_exceeded`, ou mentionnée par le modèle) : « Recherche incomplète » au lieu de « Introuvable ».
 - Écran résultat : éléments avec portion, extrait et lien ; introuvables sans chiffre, nom puis raison en petit ; total sourcé, estimation de l'utilisateur, écart (affiché, jamais arbitré). « Utiliser ces valeurs » enregistre le total, les URL, les extraits et la date ; « Garder mon estimation » ne change rien.
 
+### Photos du produit
+
+- Candidates par élément trouvé : les URL d'image rapportées par le modèle (4 au plus), plus l'image d'aperçu (`og:image`) de la page source, lue par l'app.
+- Gardées seulement en `https` et si leur domaine correspond à une page réellement consultée (ou si l'adresse figure dans une page lue). Dédoublonnées ; une image qui ne se charge pas est ignorée sans message.
+- L'app contacte alors directement le site de l'enseigne (page source et images) ; aucune donnée de l'utilisateur n'est envoyée.
+- Écran résultat : une vignette par élément s'il y a au moins une candidate, la première présélectionnée ; toucher ouvre une grille pour en choisir une autre ou « Aucune ». Aucune image trouvée : rien ne s'affiche.
+- « Utiliser ces valeurs » ajoute les images choisies à la fiche, réduites comme les autres photos, marquées « Photo de l'enseigne » (`PhotoFiche.deLEnseigne`) et placées après les photos personnelles. Elles se retirent comme les autres.
+
 ## Page fiche
 
 - Photos, enseigne, glucides déclarés et leur source (extraits, liens, date de consultation), plage des doses prises « Historique, pas une consigne », note.

@@ -63,9 +63,13 @@ nonisolated final class FicheRepas {
 
     @Relationship(deleteRule: .cascade, inverse: \PhotoFiche.fiche) var _photos: [PhotoFiche]? = []
 
-    /// Photos dans l'ordre d'ajout.
+    /// Photos personnelles dans l'ordre d'ajout, puis photos de l'enseigne.
     var photos: [PhotoFiche] {
-        get { (_photos ?? []).sorted { $0.ordre < $1.ordre } }
+        get {
+            (_photos ?? []).sorted {
+                $0.deLEnseigne == $1.deLEnseigne ? $0.ordre < $1.ordre : !$0.deLEnseigne
+            }
+        }
         set { _photos = newValue }
     }
 
@@ -110,11 +114,15 @@ nonisolated final class PhotoFiche {
     var ordre: Int = 0
     var dateAjout: Date = Date()
     var fiche: FicheRepas?
+    /// Photo du produit trouvée sur le site de l'enseigne (« Photo de
+    /// l'enseigne »), pas une photo prise par l'utilisateur.
+    var deLEnseigne: Bool = false
 
-    init(id: UUID = UUID(), donnees: Data, ordre: Int, dateAjout: Date = Date()) {
+    init(id: UUID = UUID(), donnees: Data, ordre: Int, dateAjout: Date = Date(), deLEnseigne: Bool = false) {
         self.id = id
         self.donnees = donnees
         self.ordre = ordre
         self.dateAjout = dateAjout
+        self.deLEnseigne = deLEnseigne
     }
 }

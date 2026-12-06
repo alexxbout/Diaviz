@@ -14,6 +14,8 @@ nonisolated struct ValeurPubliee: Identifiable, Sendable, Equatable {
     let portion: String?
     let sourceURL: String
     let extrait: String?
+    /// Photos du produit retenues (voir `imagesRetenues`).
+    var images: [URL] = []
 }
 
 /// Élément sans valeur publiée retenue : listé sans chiffre, avec une raison
@@ -60,9 +62,10 @@ nonisolated enum ValidationValeursPubliees {
             let portion: String?
             let sourceURL: String?
             let extrait: String?
+            let images: [String]
 
             enum CodingKeys: String, CodingKey {
-                case nom, portion, extrait
+                case nom, portion, extrait, images
                 case glucides = "glucides_g"
                 case sourceURL = "source_url"
             }
@@ -80,6 +83,7 @@ nonisolated enum ValidationValeursPubliees {
                 portion = try? c.decodeIfPresent(String.self, forKey: .portion)
                 sourceURL = try? c.decodeIfPresent(String.self, forKey: .sourceURL)
                 extrait = try? c.decodeIfPresent(String.self, forKey: .extrait)
+                images = ValidationValeursPubliees.decoderImages(c, cle: .images)
             }
         }
 
@@ -179,7 +183,12 @@ nonisolated enum ValidationValeursPubliees {
 
     // MARK: - Contrôle
 
-    static func valider(_ reponse: ReponseBrute, urlsConsultees: Set<String>) -> ResultatValeursPubliees {
+    static func valider(
+        _ reponse: ReponseBrute, urlsConsultees: Set<String>, textesLus: String = ""
+    ) -> ResultatValeursPubliees {
+        func images(_ brutes: [String]) -> [URL] {
+            imagesRetenues(brutes, urlsConsultees: urlsConsultees, textesLus: textesLus)
+        }
         var valeurs: [ValeurPubliee] = []
         var rejetes: [ElementIntrouvable] = []
         for item in reponse.items {
@@ -196,7 +205,8 @@ nonisolated enum ValidationValeursPubliees {
                 glucides: glucides,
                 portion: item.portion?.nonVide,
                 sourceURL: url.trimmingCharacters(in: .whitespacesAndNewlines),
-                extrait: item.extrait?.nonVide
+                extrait: item.extrait?.nonVide,
+                images: images(item.images)
             ))
         }
         let introuvables = reponse.introuvables.compactMap { element -> ElementIntrouvable? in
@@ -205,6 +215,65 @@ nonisolated enum ValidationValeursPubliees {
             return ElementIntrouvable(nom: nom, raison: element.raison?.nonVide)
         }
         return ResultatValeursPubliees(valeurs: valeurs, introuvables: introuvables, rejetes: rejetes)
+    }
+
+    // MARK: - Photos du produit
+
+    /// Photos par élément au plus.
+    static let imagesMaxParElement = 4
+
+    /// `images` décodé avec tolérance : liste de chaînes, ou chaîne seule.
+    static func decoderImages<K: CodingKey>(_ c: KeyedDecodingContainer<K>, cle: K) -> [String] {
+        if let liste = try? c.decode([String].self, forKey: cle) { return liste }
+        if let seule = try? c.decode(String.self, forKey: cle) { return [seule] }
+        return []
+    }
+
+    /// Une photo n'est gardée que si elle est en `https` et qu'elle vient du
+    /// site d'une page réellement consultée (même domaine), ou que son
+    /// adresse figure telle quelle dans une page lue. Jamais une image prise
+    /// au hasard sur le web.
+    static func imagesRetenues(_ brutes: [String], urlsConsultees: Set<String>, textesLus: String = "") -> [URL] {
+        let domaines = Set(urlsConsultees.compactMap { domaine(hote: String($0.prefix { $0 != "/" && $0 != "?" })) })
+        var retenues: [URL] = []
+        for brute in brutes {
+            let texte = brute.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let url = URL(string: texte), url.scheme?.lowercased() == "https",
+                  let hote = url.host()?.lowercased(), !retenues.contains(url) else { continue }
+            let domaineConsulte = domaine(hote: hote).map { domaines.contains($0) } ?? false
+            guard domaineConsulte || textesLus.contains(texte) else { continue }
+            retenues.append(url)
+            if retenues.count == imagesMaxParElement { break }
+        }
+        return retenues
+    }
+
+    /// Deux derniers libellés de l'hôte (`cdn.exemple.fr` → `exemple.fr`).
+    static func domaine(hote: String) -> String? {
+        let libelles = hote.lowercased().split(separator: ".")
+        guard libelles.count >= 2 else { return nil }
+        return libelles.suffix(2).joined(separator: ".")
+    }
+
+    /// Texte des pages lues par l'outil de lecture web (`web_fetch_result`),
+    /// pour reconnaître une adresse d'image citée dans une page consultée.
+    static func textesLus(blocs: [Any]) -> String {
+        var morceaux: [String] = []
+        func collecter(_ valeur: Any) {
+            if let texte = valeur as? String { morceaux.append(texte) }
+            else if let dict = valeur as? [String: Any] { dict.values.forEach(collecter) }
+            else if let liste = valeur as? [Any] { liste.forEach(collecter) }
+        }
+        func parcourir(_ valeur: Any) {
+            if let dict = valeur as? [String: Any] {
+                if dict["type"] as? String == "web_fetch_result" { collecter(dict["content"] ?? "") ; return }
+                dict.values.forEach(parcourir)
+            } else if let liste = valeur as? [Any] {
+                liste.forEach(parcourir)
+            }
+        }
+        parcourir(blocs)
+        return morceaux.joined(separator: "\n")
     }
 
     /// Raison affichée pour un élément écarté par le contrôle des sources.

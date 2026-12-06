@@ -56,10 +56,10 @@ enum FichesRepasService {
     /// Plus grand côté d'une photo stockée.
     nonisolated static let dimensionMaxPhoto: CGFloat = 1600
 
-    static func ajouterPhoto(_ donnees: Data, a fiche: FicheRepas, contexte: ModelContext) {
+    static func ajouterPhoto(_ donnees: Data, a fiche: FicheRepas, deLEnseigne: Bool = false, contexte: ModelContext) {
         guard let jpeg = reduire(donnees) else { return }
         let ordre = (fiche.photos.map(\.ordre).max() ?? -1) + 1
-        let photo = PhotoFiche(donnees: jpeg, ordre: ordre)
+        let photo = PhotoFiche(donnees: jpeg, ordre: ordre, deLEnseigne: deLEnseigne)
         contexte.insert(photo)
         photo.fiche = fiche
         try? contexte.save()

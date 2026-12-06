@@ -112,6 +112,17 @@ struct PageFicheRepas: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 220)
                         .clipped()
+                        .overlay(alignment: .bottomLeading) {
+                            if photo.deLEnseigne {
+                                Text("Photo de l'enseigne")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(.black.opacity(0.6), in: Capsule())
+                                    .padding(10)
+                            }
+                        }
                 }
             }
         }

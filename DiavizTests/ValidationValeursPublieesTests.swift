@@ -121,6 +121,59 @@ struct ValidationValeursPublieesTests {
         #expect(ValidationValeursPubliees.tronquer("Ciabatta", a: 80) == "Ciabatta")
     }
 
+    @Test("Photos : gardées seulement si elles viennent du domaine d'une page consultée")
+    func filtrageDomainesImages() {
+        let consultees: Set<String> = ["columbuscafe.com/fr/menu", "mcdonalds.fr/nutrition.pdf"]
+        let retenues = ValidationValeursPubliees.imagesRetenues([
+            "https://www.columbuscafe.com/img/ciabatta.jpg",        // même domaine
+            "https://cdn.columbuscafe.com/cookie.png",              // sous-domaine du même site
+            "https://images.exemple-cdn.net/ciabatta.jpg",          // autre domaine
+            "http://www.columbuscafe.com/img/http.jpg",             // pas https
+            "https://www.columbuscafe.com/img/ciabatta.jpg",        // doublon
+            "pas une url",
+        ], urlsConsultees: consultees)
+        #expect(retenues.map(\.absoluteString) == [
+            "https://www.columbuscafe.com/img/ciabatta.jpg",
+            "https://cdn.columbuscafe.com/cookie.png",
+        ])
+    }
+
+    @Test("Photos : autre domaine accepté seulement si l'adresse figure dans une page lue")
+    func imageCiteeDansPageLue() {
+        let url = "https://images.exemple-cdn.net/ciabatta.jpg"
+        #expect(ValidationValeursPubliees.imagesRetenues([url], urlsConsultees: ["columbuscafe.com/fr/menu"]).isEmpty)
+        #expect(ValidationValeursPubliees.imagesRetenues(
+            [url], urlsConsultees: ["columbuscafe.com/fr/menu"], textesLus: "![Ciabatta](\(url))"
+        ).count == 1)
+    }
+
+    @Test("Photos : 4 au plus par élément")
+    func imagesMax() {
+        let urls = (1...6).map { "https://exemple.fr/\($0).jpg" }
+        #expect(ValidationValeursPubliees.imagesRetenues(urls, urlsConsultees: ["exemple.fr/page"]).count == 4)
+    }
+
+    @Test("Photos rapportées par le modèle : validées avec la valeur, rien pour une valeur rejetée")
+    func imagesDansValeurs() {
+        let brute = ValidationValeursPubliees.extraireReponse(texte: #"""
+        {"items":[{"nom":"Big Tasty","glucides_g":46,"source_url":"https://www.mcdonalds.fr/produits/big-tasty",
+        "images":["https://www.mcdonalds.fr/big-tasty.png","https://ailleurs.com/x.png"]}],"introuvables":[]}
+        """#)!
+        let resultat = ValidationValeursPubliees.valider(
+            brute, urlsConsultees: ValidationValeursPubliees.urlsConsultees(blocs: blocs)
+        )
+        #expect(resultat.valeurs.first?.images.map(\.absoluteString) == ["https://www.mcdonalds.fr/big-tasty.png"])
+    }
+
+    @Test("Image d'aperçu : og:image lue dans le HTML, attributs dans n'importe quel ordre")
+    func imageApercu() {
+        #expect(ImagesProduit.extraireImageApercu(
+            html: #"<head><meta name="x" content="y"><meta content="https://a.fr/p.jpg?w=1&amp;h=2" property="og:image"></head>"#
+        ) == "https://a.fr/p.jpg?w=1&h=2")
+        #expect(ImagesProduit.extraireImageApercu(html: "<meta property='og:image' content='/img/p.png'>") == "/img/p.png")
+        #expect(ImagesProduit.extraireImageApercu(html: "<meta property=\"og:title\" content=\"x\">") == nil)
+    }
+
     @Test("Réponse sans JSON → illisible")
     func illisible() {
         #expect(ValidationValeursPubliees.extraireReponse(texte: "Je n'ai rien trouvé.") == nil)

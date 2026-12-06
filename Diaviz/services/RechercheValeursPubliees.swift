@@ -43,6 +43,9 @@ nonisolated enum RechercheValeursPubliees {
     struct Resultat: Sendable, Equatable {
         let valeurs: ResultatValeursPubliees
         let dateConsultation: Date
+        /// Pages réellement consultées (forme normalisée) : sert aussi au
+        /// filtrage des photos du produit.
+        var urlsConsultees: Set<String> = []
     }
 
     // MARK: - Paramètres de l'API
@@ -68,10 +71,12 @@ nonisolated enum RechercheValeursPubliees {
     - Si tu ne trouves pas de valeur publiée pour un élément, mets-le dans "introuvables" : \
     "nom" est le nom court de l'élément (quelques mots), "raison" une raison de 80 caractères au plus. \
     N'estime jamais, ne déduis jamais, n'utilise jamais une base générique ou une recette type.
+    - Si une page officielle que tu as consultée montre une photo du produit, donne l'URL https \
+    directe de l'image dans "images" (4 au plus par élément, vide sinon). N'invente jamais une URL d'image.
     - Ne donne aucun conseil, aucune dose, aucun commentaire.
 
     Réponds uniquement par un objet JSON, sans texte autour :
-    {"items":[{"nom":"…","glucides_g":0,"portion":"…","source_url":"https://…","extrait":"…"}],"introuvables":[{"nom":"…","raison":"…"}]}
+    {"items":[{"nom":"…","glucides_g":0,"portion":"…","source_url":"https://…","extrait":"…","images":["https://…"]}],"introuvables":[{"nom":"…","raison":"…"}]}
     """
 
     // MARK: - Recherche
@@ -124,10 +129,12 @@ nonisolated enum RechercheValeursPubliees {
             throw Erreur.reponseIllisible
         }
         let urls = ValidationValeursPubliees.urlsConsultees(blocs: blocs)
-        var valeurs = ValidationValeursPubliees.valider(brute, urlsConsultees: urls)
+        var valeurs = ValidationValeursPubliees.valider(
+            brute, urlsConsultees: urls, textesLus: ValidationValeursPubliees.textesLus(blocs: blocs)
+        )
         valeurs.rechercheIncomplete = ValidationValeursPubliees.limiteOutilsAtteinte(blocs: blocs)
             || ValidationValeursPubliees.limiteMentionnee(valeurs.introuvables)
-        return Resultat(valeurs: valeurs, dateConsultation: Date())
+        return Resultat(valeurs: valeurs, dateConsultation: Date(), urlsConsultees: urls)
     }
 
     private static func envoyer(messages: [Any], cle: String, session: URLSession) async throws -> [String: Any] {
