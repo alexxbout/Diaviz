@@ -102,16 +102,12 @@ struct PageJournee: View {
                     GraphiqueJournee(journee: journee, mode: .portrait, filtres: filtres,
                                      selection: $selection, duree: $duree)
                         .frame(height: 320)
-                    if duree < 86_400 {
-                        Text("Glissez pour faire défiler · touchez pour placer le curseur · appui long pour le déplacer")
-                            .font(.caption2).foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 12)
                 .surfaceCarte()
-                PanneauSelectionJournee(journee: journee, instant: selection, effacer: { selection = nil })
+                PanneauSelectionJournee(journee: journee, instant: selection, defilable: duree < 86_400,
+                                        effacer: { selection = nil })
                 JournalJourneeVue(journee: journee, filtres: filtres, selection: $selection)
             }
             .padding(.horizontal)
@@ -308,6 +304,8 @@ struct PanneauSelectionJournee: View {
     let journee: Journee
     let instant: Date?
     var flottant = false
+    /// Graphique zoomé (il défile) : le mode d'emploi change.
+    var defilable = false
     var effacer: (() -> Void)? = nil
 
     private var proches: [Journee.Evenement] {
@@ -349,7 +347,9 @@ struct PanneauSelectionJournee: View {
                     }
                 }
             } else {
-                Text("Glissez le doigt sur la courbe : le curseur reste là où vous le lâchez.")
+                Text(defilable
+                     ? "Glissez pour faire défiler, touchez la courbe pour placer le curseur, appui long pour le déplacer."
+                     : "Glissez le doigt sur la courbe : le curseur reste là où vous le lâchez.")
                     .font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
