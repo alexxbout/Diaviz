@@ -106,6 +106,48 @@ struct GraphiqueJournee: View {
             .accessibilityChartDescriptor(DescripteurJournee(journee: journee))
             .onChange(of: journee.debut, initial: true) { recentrer() }
             .onChange(of: dureeVisible) { recentrer() }
+            .task(id: vitesseBord) { await defilerAuBord() }
+    }
+
+    // MARK: Défilement au bord
+
+    /// Pendant un appui long + glisser, le doigt près d'un bord fait défiler
+    /// le graphique tout seul, le curseur avec lui. -1 à 1 : sens et vitesse
+    /// (plus le doigt est près du bord, plus ça va vite). 0 = immobile.
+    @State private var vitesseBord: Double = 0
+    /// Position du doigt dans la fenêtre visible (0 = bord gauche, 1 = droit).
+    @State private var fractionDoigt: Double = 0.5
+
+    /// Bande sensible de chaque côté, en part de la fenêtre visible.
+    private static let bandeBord = 0.12
+
+    /// Met à jour la vitesse selon la position du doigt dans la fenêtre.
+    private func suivreBord(date: Date) {
+        guard defilable else { vitesseBord = 0; return }
+        let f = date.timeIntervalSince(positionDefilement) / dureeVisible
+        fractionDoigt = min(max(f, 0), 1)
+        let v: Double
+        if f < Self.bandeBord { v = -(1 - max(f, 0) / Self.bandeBord) }
+        else if f > 1 - Self.bandeBord { v = 1 - max(1 - f, 0) / Self.bandeBord }
+        else { v = 0 }
+        // Paliers de 0,25 : évite de relancer la boucle à chaque point du geste.
+        let palier = (v * 4).rounded() / 4
+        if palier != vitesseBord { vitesseBord = palier }
+    }
+
+    /// Boucle de défilement, ~60 images/s, tant que la vitesse n'est pas nulle.
+    /// Au plus vite, la fenêtre avance de sa largeur en ~1,5 s.
+    private func defilerAuBord() async {
+        guard vitesseBord != 0 else { return }
+        while !Task.isCancelled {
+            let pas = vitesseBord * dureeVisible / 90
+            let maxi = finJour.addingTimeInterval(-dureeVisible)
+            let nouvelle = min(max(positionDefilement.addingTimeInterval(pas), journee.debut), maxi)
+            if nouvelle == positionDefilement { return } // bord de la journée atteint
+            positionDefilement = nouvelle
+            selectionAimantee.wrappedValue = nouvelle.addingTimeInterval(fractionDoigt * dureeVisible)
+            try? await Task.sleep(for: .milliseconds(16))
+        }
     }
 
     // MARK: Sélection
@@ -163,8 +205,12 @@ struct GraphiqueJournee: View {
         let appuiGlisser = LongPressGesture(minimumDuration: 0.3)
             .sequenced(before: DragGesture(minimumDistance: 0))
             .onChanged { valeur in
-                if case .second(true, let drag?) = valeur { proxy.selectXValue(at: drag.location.x) }
+                if case .second(true, let drag?) = valeur {
+                    proxy.selectXValue(at: drag.location.x)
+                    if let date: Date = proxy.value(atX: drag.location.x) { suivreBord(date: date) }
+                }
             }
+            .onEnded { _ in vitesseBord = 0 }
         let enDefilement = appuiGlisser.map { _ in () }.exclusively(before: toucher.map { _ in () }).map { _ in () }
         return (mode == .portrait && !defilable) ? AnyGesture(glisser.map { _ in () }) : AnyGesture(enDefilement)
     }
