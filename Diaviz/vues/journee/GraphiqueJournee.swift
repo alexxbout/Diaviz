@@ -35,8 +35,17 @@ struct GraphiqueJournee: View {
     /// Instant sélectionné au toucher (`nil` = aucune sélection).
     var selection: Binding<Date?>? = nil
 
-    /// Paysage : durée visible (zoom), en secondes.
-    @State private var dureeVisible: TimeInterval = 86_400
+    /// Durée affichée (3, 6, 12 ou 24 h), partagée par l'écran entre portrait
+    /// et paysage. Sous 24 h, le graphique défile.
+    var duree: Binding<TimeInterval>? = nil
+    @State private var dureeLocale: TimeInterval = 86_400
+    private var dureeVisible: TimeInterval { duree?.wrappedValue ?? dureeLocale }
+    private var defilable: Bool { mode != .compact && dureeVisible < 86_400 }
+    /// Étiquettes dans les rangées dès qu'il y a la place : paysage, ou
+    /// portrait zoomé à 6 h ou moins.
+    private var avecEtiquettes: Bool { mode == .paysage || (mode == .portrait && dureeVisible <= 6 * 3600) }
+    /// Largeur de tracé estimée, pour placer les étiquettes sans chevauchement.
+    private var largeurTrace: Double { mode == .paysage ? 720 : 310 }
     @State private var dureeAuDebutDuPincement: TimeInterval?
     @State private var positionDefilement: Date = .distantPast
 
@@ -56,7 +65,7 @@ struct GraphiqueJournee: View {
         guard mode != .compact else { return [] }
         return Rangee.allCases.filter { filtres.contains($0.filtre) }
     }
-    private var hauteurRangee: Double { mode == .paysage ? 28 : 22 }
+    private var hauteurRangee: Double { avecEtiquettes ? 28 : 22 }
     private var debutRangees: Double { glyMax + 8 }
     /// Première rangée (Repas) en haut, comme sur le rapport.
     private func centre(_ r: Rangee) -> Double {
@@ -90,11 +99,13 @@ struct GraphiqueJournee: View {
             .chartGesture { proxy in gesteSelection(proxy) }
             .sensoryFeedback(.selection, trigger: evenementAimante)
             .modifier(Interactions(mode: mode,
-                                   dureeVisible: $dureeVisible,
+                                   defilable: defilable,
+                                   dureeVisible: duree ?? $dureeLocale,
                                    dureeAuDebut: $dureeAuDebutDuPincement,
                                    position: $positionDefilement))
             .accessibilityChartDescriptor(DescripteurJournee(journee: journee))
-            .onChange(of: journee.debut, initial: true) { positionDefilement = journee.debut }
+            .onChange(of: journee.debut, initial: true) { recentrer() }
+            .onChange(of: dureeVisible) { recentrer() }
     }
 
     // MARK: Sélection
@@ -104,7 +115,18 @@ struct GraphiqueJournee: View {
 
     /// Distance d'aimantation : un événement à moins de ce délai du doigt
     /// attire le curseur, comme sur la frise d'une séance de sport.
-    private var seuilAimantation: TimeInterval { mode == .paysage ? min(8 * 60, dureeVisible / 180) : 10 * 60 }
+    private var seuilAimantation: TimeInterval { min(10 * 60, dureeVisible / 140) }
+
+    /// Après un changement de durée ou de jour : la fenêtre se centre sur le
+    /// curseur s'il y en a un, sinon sur « maintenant » pour le jour en cours,
+    /// sinon sur midi.
+    private func recentrer() {
+        let maintenant = Date()
+        let centre = selection?.wrappedValue
+            ?? (maintenant < finJour && maintenant > journee.debut ? maintenant.addingTimeInterval(-dureeVisible / 4) : journee.debut.addingTimeInterval(12 * 3600))
+        let debutFenetre = centre.addingTimeInterval(-dureeVisible / 2)
+        positionDefilement = min(max(debutFenetre, journee.debut), finJour.addingTimeInterval(-dureeVisible))
+    }
 
     /// Le curseur **reste posé** après le geste : on lit la journée en
     /// relâchant le doigt. Il s'efface par la croix du panneau.
@@ -129,14 +151,22 @@ struct GraphiqueJournee: View {
         )
     }
 
-    /// Portrait : glisser pose et déplace le curseur. Paysage : le glissement
-    /// fait défiler la journée, un toucher pose le curseur.
+    /// Journée entière (24 h, portrait) : glisser pose et déplace le curseur.
+    /// Dès que le graphique défile (zoom, ou paysage), le glissement fait
+    /// défiler ; un toucher pose le curseur, un appui long puis glisser le
+    /// déplace. C'est ce qui permet d'avoir les deux sans conflit.
     private func gesteSelection(_ proxy: ChartProxy) -> some Gesture {
         let glisser = DragGesture(minimumDistance: 0)
             .onChanged { proxy.selectXValue(at: $0.location.x) }
         let toucher = SpatialTapGesture()
             .onEnded { proxy.selectXValue(at: $0.location.x) }
-        return mode == .portrait ? AnyGesture(glisser.map { _ in () }) : AnyGesture(toucher.map { _ in () })
+        let appuiGlisser = LongPressGesture(minimumDuration: 0.3)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .onChanged { valeur in
+                if case .second(true, let drag?) = valeur { proxy.selectXValue(at: drag.location.x) }
+            }
+        let enDefilement = appuiGlisser.map { _ in () }.exclusively(before: toucher.map { _ in () }).map { _ in () }
+        return (mode == .portrait && !defilable) ? AnyGesture(glisser.map { _ in () }) : AnyGesture(enDefilement)
     }
 
     private var chart: some View {
@@ -279,11 +309,11 @@ struct GraphiqueJournee: View {
     private var placements: [Placement] {
         guard mode != .compact else { return [] }
         // Points par seconde, estimés sur ~720 pt de tracé en paysage.
-        let ptsParSeconde = 720 / dureeVisible
+        let ptsParSeconde = largeurTrace / dureeVisible
         var finCouloirs: [Rangee: [Date]] = [:]
         return evenementsAffiches.compactMap { e in
             guard let r = Rangee(e) else { return nil }
-            guard mode == .paysage else { return Placement(evenement: e, y: centre(r), texte: nil) }
+            guard avecEtiquettes else { return Placement(evenement: e, y: centre(r), texte: nil) }
             let texte = Symbole(e).etiquette
             let largeur = TimeInterval(14 + Double(texte.count) * 5.6) / ptsParSeconde
             var couloirs = finCouloirs[r] ?? [.distantPast, .distantPast]
@@ -422,8 +452,8 @@ struct GraphiqueJournee: View {
     private var pasHeures: Int {
         switch mode {
         case .compact: 6
-        case .portrait: 3
-        case .paysage: dureeVisible <= 4 * 3600 ? 1 : (dureeVisible <= 12 * 3600 ? 1 : 2)
+        case .portrait: dureeVisible <= 6 * 3600 ? 1 : (dureeVisible <= 12 * 3600 ? 2 : 3)
+        case .paysage: dureeVisible <= 12 * 3600 ? 1 : 2
         }
     }
 
@@ -467,9 +497,13 @@ struct GraphiqueJournee: View {
 
 private struct Interactions: ViewModifier {
     let mode: GraphiqueJournee.Mode
+    let defilable: Bool
     @Binding var dureeVisible: TimeInterval
     @Binding var dureeAuDebut: TimeInterval?
     @Binding var position: Date
+
+    /// Durées proposées ; un pincement se cale sur la plus proche.
+    static let durees: [TimeInterval] = [3, 6, 12, 24].map { $0 * 3600 }
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -477,7 +511,14 @@ private struct Interactions: ViewModifier {
         case .compact:
             content.allowsHitTesting(false)
         case .portrait:
-            content
+            if defilable {
+                content
+                    .chartScrollableAxes(.horizontal)
+                    .chartXVisibleDomain(length: dureeVisible)
+                    .chartScrollPosition(x: $position)
+            } else {
+                content
+            }
         case .paysage:
             content
                 .chartScrollableAxes(.horizontal)
@@ -488,11 +529,29 @@ private struct Interactions: ViewModifier {
                         .onChanged { g in
                             let base = dureeAuDebut ?? dureeVisible
                             if dureeAuDebut == nil { dureeAuDebut = dureeVisible }
-                            dureeVisible = min(86_400, max(2 * 3600, base / g.magnification))
+                            dureeVisible = min(86_400, max(3 * 3600, base / g.magnification))
                         }
-                        .onEnded { _ in dureeAuDebut = nil }
+                        .onEnded { _ in
+                            dureeAuDebut = nil
+                            let v = dureeVisible
+                            dureeVisible = Self.durees.min { abs($0 - v) < abs($1 - v) } ?? 86_400
+                        }
                 )
         }
+    }
+}
+
+/// Sélecteur de durée affichée, commun au portrait et au paysage.
+struct SelecteurDureeJournee: View {
+    @Binding var duree: TimeInterval
+    var body: some View {
+        Picker("Durée affichée", selection: $duree) {
+            Text("3 h").tag(3.0 * 3600)
+            Text("6 h").tag(6.0 * 3600)
+            Text("12 h").tag(12.0 * 3600)
+            Text("24 h").tag(24.0 * 3600)
+        }
+        .pickerStyle(.segmented)
     }
 }
 

@@ -26,6 +26,8 @@ struct PageJournee: View {
     @State private var jour: Date
     @State private var cache: [Date: Journee] = [:]
     @State private var selection: Date?
+    /// Durée affichée, gardée en tournant l'écran.
+    @State private var duree: TimeInterval = 86_400
 
     /// Filtres mémorisés d'une ouverture à l'autre. Réglages masqués par
     /// défaut : rares, et longs à lire.
@@ -93,11 +95,21 @@ struct PageJournee: View {
                 enteteJour
                 ResumeJourneeCarte(journee: journee)
                 if let e = journee.episodes.first { bandeauEpisode(e) }
-                GraphiqueJournee(journee: journee, mode: .portrait, filtres: filtres, selection: $selection)
-                    .frame(height: 320)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 12)
-                    .surfaceCarte()
+                VStack(spacing: 10) {
+                    SelecteurDureeJournee(duree: $duree)
+                        .padding(.horizontal, 6)
+                    GraphiqueJournee(journee: journee, mode: .portrait, filtres: filtres,
+                                     selection: $selection, duree: $duree)
+                        .frame(height: 320)
+                    if duree < 86_400 {
+                        Text("Glissez pour faire défiler · touchez pour placer le curseur · appui long pour le déplacer")
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 12)
+                .surfaceCarte()
                 PanneauSelectionJournee(journee: journee, instant: selection, effacer: { selection = nil })
                 FiltresJourneeVue(actifs: filtres, basculer: basculer)
                 JournalJourneeVue(journee: journee, filtres: filtres, selection: $selection)
@@ -158,7 +170,7 @@ struct PageJournee: View {
     private var vuePaysage: some View {
         ZStack(alignment: .top) {
             Color(.systemBackground).ignoresSafeArea()
-            GraphiqueJournee(journee: journee, mode: .paysage, filtres: filtres, selection: $selection)
+            GraphiqueJournee(journee: journee, mode: .paysage, filtres: filtres, selection: $selection, duree: $duree)
                 .padding(.top, 46)
                 .padding(.horizontal, 4)
             HStack(spacing: 8) {
@@ -177,6 +189,8 @@ struct PageJournee: View {
                 .padding(.horizontal, 6)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 Spacer()
+                SelecteurDureeJournee(duree: $duree)
+                    .frame(width: 220)
                 Button { VerrouOrientation.tourner(versPaysage: false) } label: {
                     Image(systemName: "rectangle.portrait.rotate").font(.body.weight(.semibold)).frame(width: 40, height: 40)
                 }
@@ -204,7 +218,7 @@ struct PageJournee: View {
         var l: [String] = []
         if let s = journee.score { l.append("Score \(s.score) · \(Int(s.tir.rounded())) % en cible") }
         if let e = journee.episodes.first { l.append("\(e.titre) · \(e.jourLibelle)") }
-        return l.isEmpty ? "Pincer pour zoomer" : l.joined(separator: " · ")
+        return l.joined(separator: " · ")
     }
 }
 
@@ -438,12 +452,14 @@ struct JournalJourneeVue: View {
                     // l'événement, pas un fond gris (qui prenait les coins
                     // arrondis de la carte et semblait flotter).
                     .overlay(alignment: .leading) {
-                        if actif { Rectangle().fill(s.couleur).frame(width: 3) }
+                        // Pastille en retrait du bord : elle ne touche jamais
+                        // l'arrondi de la carte, même sur la dernière ligne.
+                        if actif { Capsule().fill(s.couleur).frame(width: 4).padding(.vertical, 9).padding(.leading, 5) }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 14)
+                if e.id != evenements.last?.id { Divider().padding(.leading, 14) }
             }
         }
         .surfaceCarte()
