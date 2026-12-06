@@ -1,0 +1,180 @@
+//
+//  RechercheValeursPubliees.swift
+//  diaviz
+//
+
+import Foundation
+
+/// Recherche, pour une fiche repas, des **glucides publiés par l'enseigne**,
+/// via l'API Claude (recherche et lecture web côté serveur Anthropic).
+///
+/// Optionnelle : n'apparaît que si une clé d'API est configurée
+/// (`CleAPIAnthropic`). N'envoie que le titre de la fiche, l'enseigne et le
+/// pays. Aucune glycémie, aucune dose, aucune photo ne quitte l'iPhone.
+///
+/// Toute valeur dont la source n'a pas été réellement consultée pendant la
+/// recherche est écartée par `ValidationValeursPubliees`, dans le code.
+nonisolated enum RechercheValeursPubliees {
+
+    enum Erreur: LocalizedError, Equatable {
+        case cleAbsente
+        case cleRefusee
+        case limiteAtteinte
+        case serviceIndisponible
+        case refus
+        case reponseIllisible
+        case reseau(String)
+        case http(Int, String)
+
+        var errorDescription: String? {
+            switch self {
+            case .cleAbsente: "Aucune clé d'API n'est configurée (Profil → Repas)."
+            case .cleRefusee: "La clé d'API a été refusée. Vérifiez-la dans Profil → Repas."
+            case .limiteAtteinte: "Trop de requêtes pour le moment. Réessayez dans quelques minutes."
+            case .serviceIndisponible: "Le service est momentanément surchargé. Réessayez plus tard."
+            case .refus: "La recherche n'a pas abouti pour ce repas."
+            case .reponseIllisible: "La réponse reçue n'a pas pu être lue. Aucune valeur n'est proposée."
+            case .reseau(let detail): "La recherche a échoué (réseau) : \(detail)"
+            case .http(let code, let detail): "La recherche a échoué (erreur \(code)). \(detail)"
+            }
+        }
+    }
+
+    struct Resultat: Sendable, Equatable {
+        let valeurs: ResultatValeursPubliees
+        let dateConsultation: Date
+    }
+
+    // MARK: - Paramètres de l'API
+
+    private static let urlAPI = URL(string: "https://api.anthropic.com/v1/messages")!
+    private static let versionAPI = "2026-10-21"
+    private static let modele = "claude-opus-5-5"
+    /// Reprises après `pause_turn` (boucle serveur interrompue) au plus.
+    private static let reprisesMax = 4
+
+    private static let consignes = """
+    Tu cherches les valeurs nutritionnelles officiellement publiées par une enseigne de restauration, \
+    pour une personne qui compte ses glucides.
+
+    Règles strictes :
+    - Décompose le repas en ses éléments (par exemple : burger, frites, boisson, sauce).
+    - Pour chaque élément, ne retiens QUE la quantité de glucides publiée par l'enseigne elle-même \
+    (site officiel, fiche ou PDF nutritionnel officiel), pour le pays indiqué.
+    - Chaque valeur retenue doit venir d'une page que tu as réellement consultée avec tes outils ; \
+    donne son URL exacte et un extrait court, cité mot pour mot, qui contient le chiffre.
+    - Si tu ne trouves pas de valeur publiée pour un élément, mets-le dans "introuvables". \
+    N'estime jamais, ne déduis jamais, n'utilise jamais une base générique ou une recette type.
+    - Ne donne aucun conseil, aucune dose, aucun commentaire.
+
+    Réponds uniquement par un objet JSON, sans texte autour :
+    {"items":[{"nom":"…","glucides_g":0,"portion":"…","source_url":"https://…","extrait":"…"}],"introuvables":["…"]}
+    """
+
+    // MARK: - Recherche
+
+    static func rechercher(titre: String, enseigne: String?, session: URLSession = .shared) async throws -> Resultat {
+        guard let cle = CleAPIAnthropic.lire() else { throw Erreur.cleAbsente }
+
+        var demande = "Repas : « \(titre.trimmingCharacters(in: .whitespacesAndNewlines)) »"
+        if let enseigne = enseigne?.trimmingCharacters(in: .whitespacesAndNewlines), !enseigne.isEmpty {
+            demande += "\nEnseigne : « \(enseigne) »"
+        }
+        demande += "\nPays : France"
+
+        let messageUtilisateur: [String: Any] = ["role": "user", "content": demande]
+        var contenuAssistant: [Any] = []
+        var tousLesBlocs: [Any] = []
+        var dernierTexte = ""
+
+        for _ in 0...reprisesMax {
+            var messages: [Any] = [messageUtilisateur]
+            if !contenuAssistant.isEmpty {
+                // Reprise après `pause_turn` : le tour en cours est renvoyé
+                // tel quel, le serveur reprend là où il s'était arrêté.
+                messages.append(["role": "assistant", "content": contenuAssistant])
+            }
+            let reponse = try await envoyer(messages: messages, cle: cle, session: session)
+            let blocs = reponse["content"] as? [Any] ?? []
+            tousLesBlocs.append(contentsOf: blocs)
+            contenuAssistant.append(contentsOf: blocs)
+            let texte = blocs.compactMap { bloc -> String? in
+                guard let dict = bloc as? [String: Any], dict["type"] as? String == "text" else { return nil }
+                return dict["text"] as? String
+            }.joined()
+            if !texte.isEmpty { dernierTexte = texte }
+
+            switch reponse["stop_reason"] as? String {
+            case "pause_turn":
+                continue
+            case "refusal":
+                throw Erreur.refus
+            default:
+                return try analyser(texte: dernierTexte, blocs: tousLesBlocs)
+            }
+        }
+        return try analyser(texte: dernierTexte, blocs: tousLesBlocs)
+    }
+
+    private static func analyser(texte: String, blocs: [Any]) throws -> Resultat {
+        guard let brute = ValidationValeursPubliees.extraireReponse(texte: texte) else {
+            throw Erreur.reponseIllisible
+        }
+        let urls = ValidationValeursPubliees.urlsConsultees(blocs: blocs)
+        return Resultat(
+            valeurs: ValidationValeursPubliees.valider(brute, urlsConsultees: urls),
+            dateConsultation: Date()
+        )
+    }
+
+    private static func envoyer(messages: [Any], cle: String, session: URLSession) async throws -> [String: Any] {
+        let corps: [String: Any] = [
+            "model": modele,
+            "max_tokens": 16000,
+            "system": consignes,
+            "messages": messages,
+            "tools": [
+                [
+                    "type": "web_search_20260318",
+                    "name": "web_search",
+                    "max_uses": 3,
+                    "user_location": ["type": "approximate", "country": "FR"],
+                ],
+                ["type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 3],
+            ],
+            // Si le modèle décline, le serveur bascule sur un modèle de repli
+            // adapté plutôt que d'échouer.
+            "fallbacks": "default",
+        ]
+
+        var requete = URLRequest(url: urlAPI)
+        requete.httpMethod = "POST"
+        requete.timeoutInterval = 300
+        requete.setValue(cle, forHTTPHeaderField: "x-api-key")
+        requete.setValue(versionAPI, forHTTPHeaderField: "anthropic-version")
+        requete.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        requete.setValue("application/json", forHTTPHeaderField: "content-type")
+        requete.httpBody = try JSONSerialization.data(withJSONObject: corps)
+
+        let donnees: Data
+        let reponse: URLResponse
+        do {
+            (donnees, reponse) = try await session.data(for: requete)
+        } catch {
+            throw Erreur.reseau(error.localizedDescription)
+        }
+        let code = (reponse as? HTTPURLResponse)?.statusCode ?? 0
+        let json = (try? JSONSerialization.jsonObject(with: donnees)) as? [String: Any]
+        switch code {
+        case 200:
+            guard let json else { throw Erreur.reponseIllisible }
+            return json
+        case 401, 403: throw Erreur.cleRefusee
+        case 429: throw Erreur.limiteAtteinte
+        case 500..<600: throw Erreur.serviceIndisponible
+        default:
+            let detail = ((json?["error"] as? [String: Any])?["message"] as? String) ?? ""
+            throw Erreur.http(code, detail)
+        }
+    }
+}
