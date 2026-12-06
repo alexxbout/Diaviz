@@ -339,7 +339,7 @@ struct PanneauSelectionJournee: View {
                     ForEach(proches) { e in
                         let s = Symbole(e)
                         HStack(spacing: 6) {
-                            Circle().fill(s.couleur).frame(width: 8, height: 8)
+                            PastilleIcone(symbole: s, taille: 16)
                             Text("\(FormatJournee.heure.string(from: e.date)) · \(s.titre) · \(s.etiquette)")
                                 .font(.footnote).lineLimit(2)
                         }
@@ -440,7 +440,7 @@ struct JournalJourneeVue: View {
                         Text(FormatJournee.heure.string(from: e.date)).font(.subheadline.weight(.semibold)).monospacedDigit()
                             .foregroundStyle(actif ? s.couleurTexte : Color.primary)
                             .frame(width: 46, alignment: .leading)
-                        RoundedRectangle(cornerRadius: 3).fill(s.couleur).frame(width: 10, height: 10)
+                        PastilleIcone(symbole: s, taille: 20)
                         Text("\(s.titre) · \(s.etiquette)").font(.subheadline).lineLimit(2)
                         Spacer()
                         if let v = journee.glycemie(a: e.date) {

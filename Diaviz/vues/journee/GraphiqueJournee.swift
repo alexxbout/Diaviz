@@ -41,72 +41,58 @@ struct GraphiqueJournee: View {
     @State private var dureeLocale: TimeInterval = 86_400
     private var dureeVisible: TimeInterval { duree?.wrappedValue ?? dureeLocale }
     private var defilable: Bool { mode != .compact && dureeVisible < 86_400 }
-    /// Étiquettes dans les rangées dès qu'il y a la place : paysage, ou
-    /// portrait zoomé à 6 h ou moins.
-    private var avecEtiquettes: Bool { mode == .paysage || (mode == .portrait && dureeVisible <= 6 * 3600) }
-    /// Largeur de tracé estimée, pour placer les étiquettes sans chevauchement.
-    private var largeurTrace: Double { mode == .paysage ? 720 : 310 }
     @State private var dureeAuDebutDuPincement: TimeInterval?
+
+    /// Début de la fenêtre visible, tenu par le graphique pendant que
+    /// l'utilisateur fait défiler.
     @State private var positionDefilement: Date = .distantPast
+    /// Dernière position imposée par l'app (recentrage, défilement au bord) :
+    /// seule elle oblige la couche dessinée à se mettre à jour.
+    @State private var positionProgrammee: Date = .distantPast
 
-    private var seuils: SeuilsGlycemiques { ProfilService.shared.profil.seuilsGlycemiques }
-
-    // MARK: Géométrie de l'axe Y
-
-    private static let glyMin = 40.0
-    /// Haut de la plage de glycémie : juste au-dessus du maximum du jour
-    /// (au moins 260 pour garder le repère 250), pour ne pas laisser de vide
-    /// sous les rangées une journée calme.
-    private var glyMax: Double {
-        min(400, max(260, ((journee.glycemies.map(\.valeur).max() ?? 0) + 25).rounded()))
-    }
-
-    private var rangees: [Rangee] {
-        guard mode != .compact else { return [] }
-        return Rangee.allCases.filter { filtres.contains($0.filtre) }
-    }
-    private var hauteurRangee: Double { avecEtiquettes ? 28 : 22 }
-    private var debutRangees: Double { glyMax + 8 }
-    /// Première rangée (Repas) en haut, comme sur le rapport.
-    private func centre(_ r: Rangee) -> Double {
-        let i = Double(rangees.firstIndex(of: r) ?? 0)
-        return debutRangees + hauteurRangee * (Double(rangees.count) - i - 0.5)
-    }
-    private var hautEpisode: Double {
-        debutRangees + hauteurRangee * Double(rangees.count) + (rangees.isEmpty ? 0 : 4)
-    }
-    private var yMax: Double { journee.episodes.isEmpty ? hautEpisode : hautEpisode + 12 }
-    private var avecIOB: Bool { mode != .compact && filtres.contains(.iob) }
-    private var yMin: Double { avecIOB ? -44 : Self.glyMin }
-    /// IOB de 0 à `iobMax` dessiné entre -40 et -4.
-    private var iobMax: Double { max(2, journee.iob.map(\.valeur).max() ?? 0) }
-    private func yIOB(_ v: Double) -> Double { -40 + 36 * min(v, iobMax) / iobMax }
-
-    private func clamp(_ v: Double) -> Double { min(max(v, Self.glyMin), glyMax) }
+    /// Données dérivées de la journée, recalculées seulement quand la
+    /// journée, les filtres ou la durée changent.
+    @State private var derivees: DeriveesGraphiqueJournee?
+    /// Instant du curseur, observé par la seule couche du curseur.
+    @State private var curseur = EtatCurseurJournee()
 
     private var finJour: Date { journee.debut.addingTimeInterval(86_400) }
+
+    private var cle: DeriveesGraphiqueJournee.Cle {
+        let seuils = ProfilService.shared.profil.seuilsGlycemiques
+        return .init(journee: journee, filtres: filtres, mode: mode, duree: dureeVisible,
+                     hypo: seuils.hypoglycemie, hyper: seuils.hyperglycemie)
+    }
+
+    private var d: DeriveesGraphiqueJournee {
+        let c = cle
+        if let derivees, derivees.cle == c { return derivees }
+        return DeriveesGraphiqueJournee(cle: c)
+    }
 
     // MARK: Corps
 
     var body: some View {
-        chart
-            .chartXScale(domain: journee.debut...finJour)
-            .chartYScale(domain: yMin...yMax)
-            .chartXAxis { axeX }
-            .chartYAxis { axeY }
-            .chartLegend(.hidden)
-            .chartXSelection(value: selectionAimantee)
-            .chartGesture { proxy in gesteSelection(proxy) }
-            .sensoryFeedback(.selection, trigger: evenementAimante)
-            .modifier(Interactions(mode: mode,
-                                   defilable: defilable,
-                                   dureeVisible: duree ?? $dureeLocale,
-                                   dureeAuDebut: $dureeAuDebutDuPincement,
-                                   position: $positionDefilement))
-            .accessibilityChartDescriptor(DescripteurJournee(journee: journee))
-            .onChange(of: journee.debut, initial: true) { recentrer() }
-            .onChange(of: dureeVisible) { recentrer() }
-            .task(id: vitesseBord) { await defilerAuBord() }
+        CoucheGraphiqueJournee(
+            journee: journee, mode: mode, filtres: filtres, dureeVisible: dureeVisible,
+            d: d, positionProgrammee: positionProgrammee,
+            position: $positionDefilement, duree: duree ?? $dureeLocale,
+            dureeAuDebut: $dureeAuDebutDuPincement,
+            selection: selectionAimantee, geste: gesteSelection, curseur: curseur
+        )
+        .equatable()
+        .sensoryFeedback(.selection, trigger: evenementAimante)
+        .onChange(of: cle, initial: true) { _, c in derivees = DeriveesGraphiqueJournee(cle: c) }
+        .onChange(of: journee.debut, initial: true) { recentrer() }
+        .onChange(of: dureeVisible) { recentrer() }
+        .onChange(of: selection?.wrappedValue, initial: true) { _, v in curseur.instant = v }
+        .task(id: vitesseBord) { await defilerAuBord() }
+    }
+
+    /// Place la fenêtre visible ; la couche dessinée suit.
+    private func placer(_ debut: Date) {
+        positionDefilement = debut
+        positionProgrammee = debut
     }
 
     // MARK: Défilement au bord
@@ -144,7 +130,7 @@ struct GraphiqueJournee: View {
             let maxi = finJour.addingTimeInterval(-dureeVisible)
             let nouvelle = min(max(positionDefilement.addingTimeInterval(pas), journee.debut), maxi)
             if nouvelle == positionDefilement { return } // bord de la journée atteint
-            positionDefilement = nouvelle
+            placer(nouvelle)
             selectionAimantee.wrappedValue = nouvelle.addingTimeInterval(fractionDoigt * dureeVisible)
             try? await Task.sleep(for: .milliseconds(16))
         }
@@ -167,7 +153,7 @@ struct GraphiqueJournee: View {
         let centre = selection?.wrappedValue
             ?? (maintenant < finJour && maintenant > journee.debut ? maintenant.addingTimeInterval(-dureeVisible / 4) : journee.debut.addingTimeInterval(12 * 3600))
         let debutFenetre = centre.addingTimeInterval(-dureeVisible / 2)
-        positionDefilement = min(max(debutFenetre, journee.debut), finJour.addingTimeInterval(-dureeVisible))
+        placer(min(max(debutFenetre, journee.debut), finJour.addingTimeInterval(-dureeVisible)))
     }
 
     /// Le curseur **reste posé** après le geste : on lit la journée en
@@ -179,7 +165,7 @@ struct GraphiqueJournee: View {
                 guard let selection else { return }
                 guard let brut else { return } // un geste qui se termine ne l'efface pas
                 let borne = min(max(brut, journee.debut), finJour)
-                let proche = evenementsAffiches.min {
+                let proche = d.evenements.min {
                     abs($0.date.timeIntervalSince(borne)) < abs($1.date.timeIntervalSince(borne))
                 }
                 if let proche, abs(proche.date.timeIntervalSince(borne)) <= seuilAimantation {
@@ -197,7 +183,7 @@ struct GraphiqueJournee: View {
     /// Dès que le graphique défile (zoom, ou paysage), le glissement fait
     /// défiler ; un toucher pose le curseur, un appui long puis glisser le
     /// déplace. C'est ce qui permet d'avoir les deux sans conflit.
-    private func gesteSelection(_ proxy: ChartProxy) -> some Gesture {
+    private func gesteSelection(_ proxy: ChartProxy) -> AnyGesture<Void> {
         let glisser = DragGesture(minimumDistance: 0)
             .onChanged { proxy.selectXValue(at: $0.location.x) }
         let toucher = SpatialTapGesture()
@@ -215,7 +201,76 @@ struct GraphiqueJournee: View {
         return (mode == .portrait && !defilable) ? AnyGesture(glisser.map { _ in () }) : AnyGesture(enDefilement)
     }
 
-    private var chart: some View {
+}
+
+// MARK: - Couche dessinée
+
+/// Le graphique lui-même. Vue `Equatable` : elle n'est redessinée que si la
+/// journée, les filtres, la durée ou une position imposée changent — jamais
+/// parce que le doigt bouge ou que l'utilisateur fait défiler. Le curseur est
+/// dessiné à part, dans `CurseurJourneeOverlay`.
+private struct CoucheGraphiqueJournee: View, @MainActor Equatable {
+
+    let journee: Journee
+    let mode: GraphiqueJournee.Mode
+    let filtres: Set<FiltreJournee>
+    let dureeVisible: TimeInterval
+    let d: DeriveesGraphiqueJournee
+    let positionProgrammee: Date
+    @Binding var position: Date
+    @Binding var duree: TimeInterval
+    @Binding var dureeAuDebut: TimeInterval?
+    let selection: Binding<Date?>
+    let geste: (ChartProxy) -> AnyGesture<Void>
+    let curseur: EtatCurseurJournee
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.d.cle == b.d.cle && a.dureeVisible == b.dureeVisible && a.positionProgrammee == b.positionProgrammee
+    }
+
+    private var defilable: Bool { mode != .compact && dureeVisible < 86_400 }
+    /// Étiquettes dans les rangées dès qu'il y a la place : paysage, ou
+    /// portrait zoomé à 6 h ou moins.
+    private var avecEtiquettes: Bool { DeriveesGraphiqueJournee.avecEtiquettes(mode: mode, duree: dureeVisible) }
+
+    private var seuils: SeuilsGlycemiques { ProfilService.shared.profil.seuilsGlycemiques }
+
+    // MARK: Géométrie de l'axe Y
+
+    static let glyMin = 40.0
+    /// Haut de la plage de glycémie : juste au-dessus du maximum du jour
+    /// (au moins 260 pour garder le repère 250), pour ne pas laisser de vide
+    /// sous les rangées une journée calme.
+    private var glyMax: Double { d.glyMax }
+
+    private var rangees: [Rangee] {
+        guard mode != .compact else { return [] }
+        return Rangee.allCases.filter { filtres.contains($0.filtre) }
+    }
+    private var hauteurRangee: Double { avecEtiquettes ? 28 : 22 }
+    private var debutRangees: Double { glyMax + 8 }
+    /// Première rangée (Repas) en haut, comme sur le rapport.
+    private func centre(_ r: Rangee) -> Double {
+        let i = Double(rangees.firstIndex(of: r) ?? 0)
+        return debutRangees + hauteurRangee * (Double(rangees.count) - i - 0.5)
+    }
+    private var hautEpisode: Double {
+        debutRangees + hauteurRangee * Double(rangees.count) + (rangees.isEmpty ? 0 : 4)
+    }
+    private var yMax: Double { journee.episodes.isEmpty ? hautEpisode : hautEpisode + 12 }
+    private var avecIOB: Bool { mode != .compact && filtres.contains(.iob) }
+    private var yMin: Double { avecIOB ? -44 : Self.glyMin }
+    /// IOB de 0 à `iobMax` dessiné entre -40 et -4.
+    private var iobMax: Double { d.iobMax }
+    private func yIOB(_ v: Double) -> Double { -40 + 36 * min(v, iobMax) / iobMax }
+
+    private func clamp(_ v: Double) -> Double { min(max(v, Self.glyMin), glyMax) }
+
+    private var finJour: Date { journee.debut.addingTimeInterval(86_400) }
+
+    // MARK: Corps
+
+    var body: some View {
         Chart {
             fonds
             seuilsEtCible
@@ -226,8 +281,24 @@ struct GraphiqueJournee: View {
             rangeesContent
             if avecIOB { iob }
             episodes
-            curseur
         }
+        .chartXScale(domain: journee.debut...finJour)
+        .chartYScale(domain: yMin...yMax)
+        .chartXAxis { axeX }
+        .chartYAxis { axeY }
+        .chartLegend(.hidden)
+        .chartXSelection(value: selection)
+        .chartGesture { proxy in geste(proxy) }
+        .chartOverlay { proxy in
+            CurseurJourneeOverlay(proxy: proxy, curseur: curseur, journee: journee,
+                                  bas: Self.glyMin, haut: glyMax)
+        }
+        .modifier(Interactions(mode: mode,
+                               defilable: defilable,
+                               dureeVisible: $duree,
+                               dureeAuDebut: $dureeAuDebut,
+                               position: $position))
+        .accessibilityChartDescriptor(DescripteurJournee(journee: journee))
     }
 
     // MARK: Fonds
@@ -283,58 +354,40 @@ struct GraphiqueJournee: View {
 
     // MARK: Événements
 
-    private var evenementsAffiches: [Journee.Evenement] {
-        journee.evenements.filter { e in
-            if case .seance = e { return false }
-            return filtres.contains(e.filtre)
-        }
-    }
-
     @ChartContentBuilder
     private var reperesVerticaux: some ChartContent {
         if mode != .compact {
-            ForEach(evenementsAffiches) { e in
-                if !estLente(e) {
+            ForEach(d.evenements) { e in
+                if !e.lente {
                     RuleMark(x: .value("Heure", e.date),
                              yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", glyMax))
-                        .foregroundStyle(Symbole(e).couleur.opacity(0.45))
+                        .foregroundStyle(e.symbole.couleur.opacity(0.45))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
             }
         }
     }
 
-    private func estLente(_ e: Journee.Evenement) -> Bool {
-        if case .injection(let i) = e, i.type == .lente { return true }
-        return false
-    }
-
     @ChartContentBuilder
     private var symbolesSurCourbe: some ChartContent {
-        ForEach(evenementsAffiches) { e in
-            if let v = journee.glycemie(a: e.date) {
-                let s = Symbole(e)
+        ForEach(d.evenements) { e in
+            if let v = e.glycemie {
                 PointMark(x: .value("Heure", e.date), y: .value("Glycémie", clamp(v)))
-                    .symbol(s.forme)
-                    .symbolSize(mode == .compact ? 30 : 60)
-                    .foregroundStyle(s.couleur)
+                    .symbol { PastilleIcone(symbole: e.symbole, taille: mode == .compact ? 12 : 18) }
             }
         }
     }
 
     @ChartContentBuilder
     private var rangeesContent: some ChartContent {
-        ForEach(placements) { p in
-            let s = Symbole(p.evenement)
-            PointMark(x: .value("Heure", p.evenement.date), y: .value("Rangée", p.y))
-                .symbol(s.forme)
-                .symbolSize(mode == .paysage ? 44 : 38)
-                .foregroundStyle(s.couleur)
+        ForEach(d.placements) { p in
+            PointMark(x: .value("Heure", p.evt.date), y: .value("Rangée", y(p)))
+                .symbol { PastilleIcone(symbole: p.evt.symbole, taille: 16) }
                 .annotation(position: .trailing, alignment: .leading, spacing: 3) {
                     if let texte = p.texte {
                         Text(texte)
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(s.couleurTexte)
+                            .foregroundStyle(p.evt.symbole.couleurTexte)
                             .lineLimit(1)
                             .fixedSize()
                     }
@@ -342,102 +395,36 @@ struct GraphiqueJournee: View {
         }
     }
 
-    /// Placement d'un événement dans sa rangée. En paysage, deux couloirs par
-    /// rangée : une étiquette prend le premier libre ; sans couloir libre, le
-    /// symbole reste mais sans texte (comme le rapport).
-    private struct Placement: Identifiable {
-        let evenement: Journee.Evenement
-        let y: Double
-        let texte: String?
-        var id: UUID { evenement.id }
-    }
-
-    private var placements: [Placement] {
-        guard mode != .compact else { return [] }
-        // Points par seconde, estimés sur ~720 pt de tracé en paysage.
-        let ptsParSeconde = largeurTrace / dureeVisible
-        var finCouloirs: [Rangee: [Date]] = [:]
-        return evenementsAffiches.compactMap { e in
-            guard let r = Rangee(e) else { return nil }
-            guard avecEtiquettes else { return Placement(evenement: e, y: centre(r), texte: nil) }
-            let texte = Symbole(e).etiquette
-            let largeur = TimeInterval(14 + Double(texte.count) * 5.6) / ptsParSeconde
-            var couloirs = finCouloirs[r] ?? [.distantPast, .distantPast]
-            let decalages = [hauteurRangee / 4, -hauteurRangee / 4]
-            if let k = couloirs.firstIndex(where: { $0 < e.date }) {
-                couloirs[k] = e.date.addingTimeInterval(largeur)
-                finCouloirs[r] = couloirs
-                return Placement(evenement: e, y: centre(r) + decalages[k], texte: texte)
-            }
-            return Placement(evenement: e, y: centre(r), texte: nil)
-        }
-    }
-
-    // MARK: Courbe
-
-    /// Tronçons de même zone, reliés entre eux (le dernier point d'un tronçon
-    /// ouvre le suivant) et coupés aux trous capteur.
-    private struct Troncon: Identifiable {
-        let id: Int
-        let points: [Journee.Point]
-        let couleur: Color
-    }
-
-    private var troncons: [Troncon] {
-        var res: [Troncon] = []
-        var courant: [Journee.Point] = []
-        var zone: Int?
-        func zoneDe(_ v: Double) -> Int { v < seuils.hypoglycemie ? 0 : (v > seuils.hyperglycemie ? 2 : 1) }
-        func couleur(_ z: Int) -> Color {
-            [StatutGlycemie.bas, StatutGlycemie.cible, StatutGlycemie.haut][z]
-        }
-        func clore() {
-            if let z = zone, !courant.isEmpty { res.append(.init(id: res.count, points: courant, couleur: couleur(z))) }
-        }
-        var precedent: Journee.Point?
-        for p in journee.glycemies {
-            let z = zoneDe(p.valeur)
-            if let prec = precedent, p.date.timeIntervalSince(prec.date) > CalculJournee.trouCapteur {
-                clore(); courant = [p]; zone = z
-            } else if zone == nil {
-                courant = [p]; zone = z
-            } else if z != zone {
-                // Le point de bascule ferme le tronçon et ouvre le suivant.
-                courant.append(p); clore(); courant = [p]; zone = z
-            } else {
-                courant.append(p)
-            }
-            precedent = p
-        }
-        clore()
-        return res
+    /// Hauteur d'un événement dans sa rangée : au centre, ou dans l'un des
+    /// deux couloirs quand il porte une étiquette.
+    private func y(_ p: DeriveesGraphiqueJournee.Placement) -> Double {
+        guard let k = p.couloir else { return centre(p.rangee) }
+        return centre(p.rangee) + (k == 0 ? hauteurRangee / 4 : -hauteurRangee / 4)
     }
 
     @ChartContentBuilder
     private var courbe: some ChartContent {
-        ForEach(troncons) { t in
+        ForEach(d.troncons) { t in
             ForEach(t.points, id: \.date) { p in
                 LineMark(x: .value("Heure", p.date), y: .value("Glycémie", clamp(p.valeur)),
                          series: .value("Tronçon", t.id))
                     .foregroundStyle(t.couleur)
                     .lineStyle(StrokeStyle(lineWidth: mode == .compact ? 1.8 : StyleGrapheGlycemie.epaisseurCourbe,
                                            lineCap: .round, lineJoin: .round))
-                    .interpolationMethod(.monotone)
+                    .interpolationMethod(.linear)
             }
         }
         // Extrêmes étiquetés seulement hors de la cible : une journée calme
         // n'a pas besoin de chiffres sur la courbe (et le minimum venait
         // chevaucher le « 70 » de l'axe).
-        if mode != .compact, let haut = journee.glycemies.max(by: { $0.valeur < $1.valeur }),
-           haut.valeur > seuils.hyperglycemie {
+        if mode != .compact, let haut = d.haut {
             PointMark(x: .value("Heure", haut.date), y: .value("Glycémie", clamp(haut.valeur)))
                 .symbolSize(0)
                 .annotation(position: .top, spacing: 2) {
                     Text("\(Int(haut.valeur))").font(.caption2.bold()).foregroundStyle(couleurTexte(haut.valeur))
                 }
         }
-        if mode != .compact, let bas = journee.glycemies.min(by: { $0.valeur < $1.valeur }),
-           bas.valeur < seuils.hypoglycemie {
+        if mode != .compact, let bas = d.bas {
             PointMark(x: .value("Heure", bas.date), y: .value("Glycémie", clamp(bas.valeur)))
                 .symbolSize(0)
                 .annotation(position: .bottom, spacing: 2) {
@@ -450,7 +437,7 @@ struct GraphiqueJournee: View {
         v < seuils.hypoglycemie ? .red : (v > seuils.hyperglycemie ? Color(red: 0.76, green: 0.42, blue: 0) : Color(red: 0.12, green: 0.6, blue: 0.28))
     }
 
-    // MARK: IOB, épisodes, curseur
+    // MARK: IOB, épisodes
 
     @ChartContentBuilder
     private var iob: some ChartContent {
@@ -458,7 +445,7 @@ struct GraphiqueJournee: View {
             AreaMark(x: .value("Heure", p.date),
                      yStart: .value("Base", yIOB(0)), yEnd: .value("IOB", yIOB(p.valeur)))
                 .foregroundStyle(DomaineDiaviz.medications.couleur.opacity(0.22))
-                .interpolationMethod(.monotone)
+                .interpolationMethod(.linear)
         }
         RuleMark(y: .value("Base IOB", yIOB(0)))
             .foregroundStyle(Color(.separator))
@@ -475,21 +462,6 @@ struct GraphiqueJournee: View {
             )
             .foregroundStyle(DomaineDiaviz.episodes.couleur)
             .cornerRadius(3)
-        }
-    }
-
-    @ChartContentBuilder
-    private var curseur: some ChartContent {
-        if let instant = selection?.wrappedValue {
-            RuleMark(x: .value("Sélection", instant))
-                .foregroundStyle(Color.primary)
-                .lineStyle(StrokeStyle(lineWidth: 1))
-            if let v = journee.glycemie(a: instant) {
-                PointMark(x: .value("Sélection", instant), y: .value("Glycémie", clamp(v)))
-                    .symbol(BasicChartSymbolShape.circle.strokeBorder(lineWidth: 2.5))
-                    .symbolSize(110)
-                    .foregroundStyle(Color.primary)
-            }
         }
     }
 
@@ -603,7 +575,7 @@ struct SelecteurDureeJournee: View {
 
 // MARK: - Rangées et symboles
 
-private enum Rangee: Int, CaseIterable, Identifiable {
+fileprivate enum Rangee: Int, CaseIterable, Identifiable {
     case repas, insuline, resucrage, reglages
     var id: Int { rawValue }
     var index: Int { rawValue }
@@ -644,10 +616,13 @@ private enum Rangee: Int, CaseIterable, Identifiable {
     }
 }
 
-/// Forme, couleur et étiquette d'un événement — partagées par le graphique,
-/// le panneau de sélection et le journal.
+/// Icône, couleur et étiquette d'un événement — partagées par le graphique,
+/// le panneau de sélection et le journal. Icônes = celles du rapport PDF.
 struct Symbole {
-    let forme: AnyChartSymbolShape
+    /// Nom SF Symbol.
+    let icone: String
+    /// Pastille blanche cerclée (insuline lente) au lieu de pleine.
+    let contour: Bool
     let couleur: Color
     let couleurTexte: Color
     let etiquette: String
@@ -657,47 +632,277 @@ struct Symbole {
         let violet = DomaineDiaviz.medications.couleur
         switch e {
         case .repas(let r):
-            forme = AnyChartSymbolShape(BasicChartSymbolShape.square)
+            icone = "fork.knife"
+            contour = false
             couleur = DomaineDiaviz.repas.couleur
             couleurTexte = couleur
             etiquette = "\(r.glucides) g" + (r.bolus.map { " · \(FormatJournee.dose($0)) U" } ?? "")
             titre = r.libelle
         case .injection(let i):
+            icone = "syringe.fill"
             switch i.type {
             case .lente:
-                forme = AnyChartSymbolShape(BasicChartSymbolShape.triangle.strokeBorder(lineWidth: 2))
+                contour = true
                 etiquette = "Lente \(FormatJournee.dose(i.dose)) U"
                 titre = "Insuline lente"
             case .correction:
-                forme = AnyChartSymbolShape(BasicChartSymbolShape.triangle)
+                contour = false
                 etiquette = "Corr. \(FormatJournee.dose(i.dose)) U"
                 titre = "Correction"
             case .bolus:
-                forme = AnyChartSymbolShape(BasicChartSymbolShape.triangle)
+                contour = false
                 etiquette = "Bolus \(FormatJournee.dose(i.dose)) U"
                 titre = "Bolus"
             }
             couleur = violet
             couleurTexte = violet
         case .resucrage(let r):
-            forme = AnyChartSymbolShape(BasicChartSymbolShape.circle)
+            icone = r.intention.icone
+            contour = false
             couleur = DomaineDiaviz.resucrage.couleur
             couleurTexte = couleur
             etiquette = "\(r.glucides) g" + (r.verdict.map { " · \($0.libelle)" } ?? "")
             titre = "Resucrage"
         case .reglage(let r):
-            forme = AnyChartSymbolShape(BasicChartSymbolShape.diamond.strokeBorder(lineWidth: 1.8))
+            icone = "gearshape.fill"
+            contour = false
             couleur = Color(.label)
             couleurTexte = Color(.label)
             etiquette = "\(r.libelle) \(r.avant) → \(r.apres)"
             titre = "Réglage modifié"
         case .seance(let s):
-            forme = AnyChartSymbolShape(BasicChartSymbolShape.circle)
+            icone = s.type.icone
+            contour = false
             couleur = DomaineDiaviz.sport.couleur
             couleurTexte = couleur
             etiquette = "\(s.type.rawValue) \(s.dureeMinutes) min"
             titre = s.type.rawValue
         }
+    }
+}
+
+/// Pastille ronde d'un événement : glyphe blanc sur fond de couleur (ou
+/// glyphe coloré sur fond blanc cerclé pour la lente), liseré clair pour se
+/// détacher de la courbe. Sert au graphique, au panneau et au journal.
+struct PastilleIcone: View {
+    let symbole: Symbole
+    var taille: CGFloat = 16
+
+    var body: some View {
+        let fond = Color(.systemBackground)
+        ZStack {
+            Circle().fill(fond)
+            Circle().fill(symbole.contour ? fond : symbole.couleur).padding(1)
+            if symbole.contour {
+                Circle().strokeBorder(symbole.couleur, lineWidth: max(1.2, taille / 11)).padding(1)
+            }
+            Image(systemName: symbole.icone)
+                .font(.system(size: taille * 0.5, weight: .bold))
+                .foregroundStyle(symbole.contour ? symbole.couleur : fond)
+        }
+        .frame(width: taille, height: taille)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Données dérivées et curseur
+
+/// Tout ce que le graphique tire de la journée : événements affichés avec
+/// leur symbole, tronçons de courbe, placements dans les rangées, échelle.
+/// Calculé une fois par journée / filtres / durée.
+fileprivate struct DeriveesGraphiqueJournee {
+
+    struct Cle: Equatable {
+        let journee: Journee
+        let filtres: Set<FiltreJournee>
+        let mode: GraphiqueJournee.Mode
+        let duree: TimeInterval
+        let hypo: Double
+        let hyper: Double
+    }
+
+    struct EvtAffiche: Identifiable {
+        let evenement: Journee.Evenement
+        let symbole: Symbole
+        /// Glycémie à l'heure de l'événement (symbole posé sur la courbe).
+        let glycemie: Double?
+        let lente: Bool
+        var id: UUID { evenement.id }
+        var date: Date { evenement.date }
+    }
+
+    /// Tronçons de même zone, reliés entre eux (le dernier point d'un tronçon
+    /// ouvre le suivant) et coupés aux trous capteur.
+    struct Troncon: Identifiable {
+        let id: Int
+        let points: [Journee.Point]
+        let couleur: Color
+    }
+
+    /// Placement d'un événement dans sa rangée. Avec étiquettes, deux couloirs
+    /// par rangée : une étiquette prend le premier libre ; sans couloir libre,
+    /// le symbole reste mais sans texte (comme le rapport).
+    struct Placement: Identifiable {
+        let evt: EvtAffiche
+        let rangee: Rangee
+        let couloir: Int?
+        let texte: String?
+        var id: UUID { evt.id }
+    }
+
+    let cle: Cle
+    let evenements: [EvtAffiche]
+    let troncons: [Troncon]
+    let placements: [Placement]
+    let glyMax: Double
+    let iobMax: Double
+    /// Extrêmes étiquetés seulement hors de la cible.
+    let haut: Journee.Point?
+    let bas: Journee.Point?
+
+    static func avecEtiquettes(mode: GraphiqueJournee.Mode, duree: TimeInterval) -> Bool {
+        mode == .paysage || (mode == .portrait && duree <= 6 * 3600)
+    }
+
+    init(cle: Cle) {
+        self.cle = cle
+        let j = cle.journee
+        let glyMax = min(400, max(260, ((j.glycemies.map(\.valeur).max() ?? 0) + 25).rounded()))
+        self.glyMax = glyMax
+        iobMax = max(2, j.iob.map(\.valeur).max() ?? 0)
+        let maxi = j.glycemies.max { $0.valeur < $1.valeur }
+        let mini = j.glycemies.min { $0.valeur < $1.valeur }
+        haut = maxi.flatMap { $0.valeur > cle.hyper ? $0 : nil }
+        bas = mini.flatMap { $0.valeur < cle.hypo ? $0 : nil }
+
+        let evts: [EvtAffiche] = j.evenements.compactMap { e in
+            if case .seance = e { return nil }
+            guard cle.filtres.contains(e.filtre) else { return nil }
+            var lente = false
+            if case .injection(let i) = e, i.type == .lente { lente = true }
+            return EvtAffiche(evenement: e, symbole: Symbole(e), glycemie: j.glycemie(a: e.date), lente: lente)
+        }
+        evenements = evts
+
+        // Courbe : journée entière = au plus un point toutes les 5 min (min et
+        // max de chaque tranche gardés : les pics restent) ; en zoom, tout.
+        let points = (cle.mode == .compact || cle.duree >= 86_400) ? Self.reduire(j.glycemies) : j.glycemies
+        troncons = Self.troncons(points, hypo: cle.hypo, hyper: cle.hyper)
+
+        // Placements dans les rangées.
+        guard cle.mode != .compact else { placements = []; return }
+        let etiquettes = Self.avecEtiquettes(mode: cle.mode, duree: cle.duree)
+        let largeurTrace: Double = cle.mode == .paysage ? 720 : 310
+        let ptsParSeconde = largeurTrace / cle.duree
+        var finCouloirs: [Rangee: [Date]] = [:]
+        placements = evts.compactMap { e in
+            guard let r = Rangee(e.evenement) else { return nil }
+            guard etiquettes else { return Placement(evt: e, rangee: r, couloir: nil, texte: nil) }
+            let texte = e.symbole.etiquette
+            let largeur = TimeInterval(14 + Double(texte.count) * 5.6) / ptsParSeconde
+            var couloirs = finCouloirs[r] ?? [.distantPast, .distantPast]
+            if let k = couloirs.firstIndex(where: { $0 < e.date }) {
+                couloirs[k] = e.date.addingTimeInterval(largeur)
+                finCouloirs[r] = couloirs
+                return Placement(evt: e, rangee: r, couloir: k, texte: texte)
+            }
+            return Placement(evt: e, rangee: r, couloir: nil, texte: nil)
+        }
+    }
+
+    /// Un point toutes les 5 min au plus : dans chaque tranche, le minimum et
+    /// le maximum, dans l'ordre du temps.
+    static func reduire(_ points: [Journee.Point]) -> [Journee.Point] {
+        guard points.count > 288 else { return points }
+        var res: [Journee.Point] = []
+        res.reserveCapacity(600)
+        var tranche: [Journee.Point] = []
+        var idTranche = -1
+        func vider() {
+            guard !tranche.isEmpty else { return }
+            if tranche.count <= 2 { res += tranche; return }
+            let mn = tranche.min { $0.valeur < $1.valeur }!
+            let mx = tranche.max { $0.valeur < $1.valeur }!
+            res += mn.date <= mx.date ? [mn, mx] : [mx, mn]
+        }
+        for p in points {
+            let id = Int(p.date.timeIntervalSinceReferenceDate / 300)
+            if id != idTranche { vider(); tranche = []; idTranche = id }
+            tranche.append(p)
+        }
+        vider()
+        return res
+    }
+
+    static func troncons(_ points: [Journee.Point], hypo: Double, hyper: Double) -> [Troncon] {
+        var res: [Troncon] = []
+        var courant: [Journee.Point] = []
+        var zone: Int?
+        func zoneDe(_ v: Double) -> Int { v < hypo ? 0 : (v > hyper ? 2 : 1) }
+        func couleur(_ z: Int) -> Color {
+            [StatutGlycemie.bas, StatutGlycemie.cible, StatutGlycemie.haut][z]
+        }
+        func clore() {
+            if let z = zone, !courant.isEmpty { res.append(.init(id: res.count, points: courant, couleur: couleur(z))) }
+        }
+        var precedent: Journee.Point?
+        for p in points {
+            let z = zoneDe(p.valeur)
+            if let prec = precedent, p.date.timeIntervalSince(prec.date) > CalculJournee.trouCapteur {
+                clore(); courant = [p]; zone = z
+            } else if zone == nil {
+                courant = [p]; zone = z
+            } else if z != zone {
+                // Le point de bascule ferme le tronçon et ouvre le suivant.
+                courant.append(p); clore(); courant = [p]; zone = z
+            } else {
+                courant.append(p)
+            }
+            precedent = p
+        }
+        clore()
+        return res
+    }
+}
+
+/// Instant du curseur. Objet observé : seule la couche du curseur se
+/// redessine quand le doigt bouge.
+@Observable
+final class EtatCurseurJournee {
+    var instant: Date?
+}
+
+/// Curseur (trait vertical + cercle sur la courbe), dessiné par-dessus le
+/// graphique à partir de la géométrie du `Chart`.
+private struct CurseurJourneeOverlay: View {
+    let proxy: ChartProxy
+    let curseur: EtatCurseurJournee
+    let journee: Journee
+    let bas: Double
+    let haut: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            if let instant = curseur.instant, let cadre = proxy.plotFrame,
+               let x = proxy.position(forX: instant) {
+                let rect = geo[cadre]
+                let px = rect.minX + x
+                if px >= rect.minX - 1, px <= rect.maxX + 1 {
+                    Rectangle()
+                        .fill(Color.primary)
+                        .frame(width: 1, height: rect.height)
+                        .position(x: px, y: rect.midY)
+                    if let v = journee.glycemie(a: instant),
+                       let y = proxy.position(forY: min(max(v, bas), haut)) {
+                        Circle()
+                            .strokeBorder(Color.primary, lineWidth: 2.5)
+                            .frame(width: 11, height: 11)
+                            .position(x: px, y: rect.minY + y)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
