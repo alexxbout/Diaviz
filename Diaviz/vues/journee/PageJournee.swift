@@ -348,7 +348,7 @@ struct PanneauSelectionJournee: View {
                 }
             } else {
                 Text(defilable
-                     ? "Glissez pour faire défiler, touchez la courbe pour placer le curseur, appui long pour le déplacer."
+                     ? "Touchez la courbe pour placer le curseur, appui long pour le déplacer. Glissez pour faire défiler."
                      : "Glissez le doigt sur la courbe : le curseur reste là où vous le lâchez.")
                     .font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
