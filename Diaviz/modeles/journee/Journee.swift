@@ -109,7 +109,7 @@ nonisolated struct Journee: Sendable, Equatable {
 
 // MARK: - Lecture
 
-extension Journee {
+nonisolated extension Journee {
 
     /// Événement ponctuel, tous types confondus, pour le journal et la sélection.
     nonisolated enum Evenement: Sendable, Equatable, Identifiable {
