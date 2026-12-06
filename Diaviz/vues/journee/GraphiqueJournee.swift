@@ -45,17 +45,23 @@ struct GraphiqueJournee: View {
     // MARK: Géométrie de l'axe Y
 
     private static let glyMin = 40.0
-    private static let glyMax = 320.0
+    /// Haut de la plage de glycémie : juste au-dessus du maximum du jour
+    /// (au moins 260 pour garder le repère 250), pour ne pas laisser de vide
+    /// sous les rangées une journée calme.
+    private var glyMax: Double {
+        min(400, max(260, ((journee.glycemies.map(\.valeur).max() ?? 0) + 25).rounded()))
+    }
 
     private var rangees: [Rangee] {
         guard mode != .compact else { return [] }
         return Rangee.allCases.filter { filtres.contains($0.filtre) }
     }
-    private var hauteurRangee: Double { mode == .paysage ? 34 : 22 }
-    private var debutRangees: Double { Self.glyMax + 8 }
+    private var hauteurRangee: Double { mode == .paysage ? 28 : 22 }
+    private var debutRangees: Double { glyMax + 8 }
+    /// Première rangée (Repas) en haut, comme sur le rapport.
     private func centre(_ r: Rangee) -> Double {
         let i = Double(rangees.firstIndex(of: r) ?? 0)
-        return debutRangees + hauteurRangee * (i + 0.5)
+        return debutRangees + hauteurRangee * (Double(rangees.count) - i - 0.5)
     }
     private var hautEpisode: Double {
         debutRangees + hauteurRangee * Double(rangees.count) + (rangees.isEmpty ? 0 : 4)
@@ -67,7 +73,7 @@ struct GraphiqueJournee: View {
     private var iobMax: Double { max(2, journee.iob.map(\.valeur).max() ?? 0) }
     private func yIOB(_ v: Double) -> Double { -40 + 36 * min(v, iobMax) / iobMax }
 
-    private func clamp(_ v: Double) -> Double { min(max(v, Self.glyMin), Self.glyMax) }
+    private func clamp(_ v: Double) -> Double { min(max(v, Self.glyMin), glyMax) }
 
     private var finJour: Date { journee.debut.addingTimeInterval(86_400) }
 
@@ -80,13 +86,57 @@ struct GraphiqueJournee: View {
             .chartXAxis { axeX }
             .chartYAxis { axeY }
             .chartLegend(.hidden)
-            .modifier(Interactions(mode: mode, selection: selection,
+            .chartXSelection(value: selectionAimantee)
+            .chartGesture { proxy in gesteSelection(proxy) }
+            .sensoryFeedback(.selection, trigger: evenementAimante)
+            .modifier(Interactions(mode: mode,
                                    dureeVisible: $dureeVisible,
                                    dureeAuDebut: $dureeAuDebutDuPincement,
-                                   position: $positionDefilement,
-                                   debut: journee.debut))
+                                   position: $positionDefilement))
             .accessibilityChartDescriptor(DescripteurJournee(journee: journee))
             .onChange(of: journee.debut, initial: true) { positionDefilement = journee.debut }
+    }
+
+    // MARK: Sélection
+
+    /// Événement sur lequel le curseur s'est aimanté (retour haptique).
+    @State private var evenementAimante: UUID?
+
+    /// Distance d'aimantation : un événement à moins de ce délai du doigt
+    /// attire le curseur, comme sur la frise d'une séance de sport.
+    private var seuilAimantation: TimeInterval { mode == .paysage ? min(8 * 60, dureeVisible / 180) : 10 * 60 }
+
+    /// Le curseur **reste posé** après le geste : on lit la journée en
+    /// relâchant le doigt. Il s'efface par la croix du panneau.
+    private var selectionAimantee: Binding<Date?> {
+        Binding(
+            get: { selection?.wrappedValue },
+            set: { brut in
+                guard let selection else { return }
+                guard let brut else { return } // un geste qui se termine ne l'efface pas
+                let borne = min(max(brut, journee.debut), finJour)
+                let proche = evenementsAffiches.min {
+                    abs($0.date.timeIntervalSince(borne)) < abs($1.date.timeIntervalSince(borne))
+                }
+                if let proche, abs(proche.date.timeIntervalSince(borne)) <= seuilAimantation {
+                    selection.wrappedValue = proche.date
+                    if evenementAimante != proche.id { evenementAimante = proche.id }
+                } else {
+                    selection.wrappedValue = borne
+                    if evenementAimante != nil { evenementAimante = nil }
+                }
+            }
+        )
+    }
+
+    /// Portrait : glisser pose et déplace le curseur. Paysage : le glissement
+    /// fait défiler la journée, un toucher pose le curseur.
+    private func gesteSelection(_ proxy: ChartProxy) -> some Gesture {
+        let glisser = DragGesture(minimumDistance: 0)
+            .onChanged { proxy.selectXValue(at: $0.location.x) }
+        let toucher = SpatialTapGesture()
+            .onEnded { proxy.selectXValue(at: $0.location.x) }
+        return mode == .portrait ? AnyGesture(glisser.map { _ in () }) : AnyGesture(toucher.map { _ in () })
     }
 
     private var chart: some View {
@@ -119,7 +169,7 @@ struct GraphiqueJournee: View {
         ForEach(journee.trous, id: \.start) { trou in
             RectangleMark(
                 xStart: .value("Début", trou.start), xEnd: .value("Fin", trou.end),
-                yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", Self.glyMax)
+                yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", glyMax)
             )
             .foregroundStyle(Color(.systemGray3).opacity(0.3))
         }
@@ -141,7 +191,7 @@ struct GraphiqueJournee: View {
         ForEach(journee.seances) { s in
             RectangleMark(
                 xStart: .value("Début", s.debut), xEnd: .value("Fin", max(s.fin, s.debut.addingTimeInterval(60))),
-                yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", Self.glyMax)
+                yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", glyMax)
             )
             .foregroundStyle(Color.gray.opacity(0.16))
             .annotation(position: .overlay, alignment: .topLeading, spacing: 0) {
@@ -149,7 +199,7 @@ struct GraphiqueJournee: View {
             }
             RectangleMark(
                 xStart: .value("Début", s.fin), xEnd: .value("Fin", min(s.finObservation, finJour)),
-                yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", Self.glyMax)
+                yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", glyMax)
             )
             .foregroundStyle(Color.gray.opacity(0.06))
         }
@@ -170,7 +220,7 @@ struct GraphiqueJournee: View {
             ForEach(evenementsAffiches) { e in
                 if !estLente(e) {
                     RuleMark(x: .value("Heure", e.date),
-                             yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", Self.glyMax))
+                             yStart: .value("Bas", Self.glyMin), yEnd: .value("Haut", glyMax))
                         .foregroundStyle(Symbole(e).couleur.opacity(0.45))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
@@ -299,13 +349,19 @@ struct GraphiqueJournee: View {
                     .interpolationMethod(.monotone)
             }
         }
+        // Extrêmes étiquetés seulement hors de la cible : une journée calme
+        // n'a pas besoin de chiffres sur la courbe (et le minimum venait
+        // chevaucher le « 70 » de l'axe).
         if mode != .compact, let haut = journee.glycemies.max(by: { $0.valeur < $1.valeur }),
-           let bas = journee.glycemies.min(by: { $0.valeur < $1.valeur }) {
+           haut.valeur > seuils.hyperglycemie {
             PointMark(x: .value("Heure", haut.date), y: .value("Glycémie", clamp(haut.valeur)))
                 .symbolSize(0)
                 .annotation(position: .top, spacing: 2) {
                     Text("\(Int(haut.valeur))").font(.caption2.bold()).foregroundStyle(couleurTexte(haut.valeur))
                 }
+        }
+        if mode != .compact, let bas = journee.glycemies.min(by: { $0.valeur < $1.valeur }),
+           bas.valeur < seuils.hypoglycemie {
             PointMark(x: .value("Heure", bas.date), y: .value("Glycémie", clamp(bas.valeur)))
                 .symbolSize(0)
                 .annotation(position: .bottom, spacing: 2) {
@@ -376,7 +432,7 @@ struct GraphiqueJournee: View {
         if mode != .compact {
             AxisMarks(values: .stride(by: .hour, count: pasHeures)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: StyleGrapheGlycemie.epaisseurGrille))
-                AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)))
+                AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)), centered: false, anchor: .top)
                     .font(StyleGrapheGlycemie.policeAxe)
             }
         }
@@ -411,11 +467,9 @@ struct GraphiqueJournee: View {
 
 private struct Interactions: ViewModifier {
     let mode: GraphiqueJournee.Mode
-    let selection: Binding<Date?>?
     @Binding var dureeVisible: TimeInterval
     @Binding var dureeAuDebut: TimeInterval?
     @Binding var position: Date
-    let debut: Date
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -423,9 +477,9 @@ private struct Interactions: ViewModifier {
         case .compact:
             content.allowsHitTesting(false)
         case .portrait:
-            if let selection { content.chartXSelection(value: selection) } else { content }
+            content
         case .paysage:
-            let zoome = content
+            content
                 .chartScrollableAxes(.horizontal)
                 .chartXVisibleDomain(length: dureeVisible)
                 .chartScrollPosition(x: $position)
@@ -438,7 +492,6 @@ private struct Interactions: ViewModifier {
                         }
                         .onEnded { _ in dureeAuDebut = nil }
                 )
-            if let selection { zoome.chartXSelection(value: selection) } else { zoome }
         }
     }
 }

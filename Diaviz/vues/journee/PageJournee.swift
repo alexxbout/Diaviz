@@ -59,6 +59,7 @@ struct PageJournee: View {
         }
         .toolbarVisibility(paysage ? .hidden : .automatic, for: .navigationBar, .tabBar)
         .statusBarHidden(paysage)
+        .persistentSystemOverlays(paysage ? .hidden : .automatic)
         .onAppear { VerrouOrientation.ouvrirPaysage() }
         .onDisappear { VerrouOrientation.verrouillerPortrait() }
         .task(id: jour) { charger() }
@@ -90,14 +91,14 @@ struct PageJournee: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 enteteJour
-                indicateurs
+                ResumeJourneeCarte(journee: journee)
                 if let e = journee.episodes.first { bandeauEpisode(e) }
                 GraphiqueJournee(journee: journee, mode: .portrait, filtres: filtres, selection: $selection)
                     .frame(height: 320)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 12)
                     .surfaceCarte()
-                PanneauSelectionJournee(journee: journee, instant: selection)
+                PanneauSelectionJournee(journee: journee, instant: selection, effacer: { selection = nil })
                 FiltresJourneeVue(actifs: filtres, basculer: basculer)
                 JournalJourneeVue(journee: journee, filtres: filtres, selection: $selection)
             }
@@ -107,6 +108,14 @@ struct PageJournee: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Journée")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { VerrouOrientation.tourner(versPaysage: true) } label: {
+                    Image(systemName: "rectangle.landscape.rotate")
+                }
+                .accessibilityLabel("Passer en paysage")
+            }
+        }
     }
 
     private var enteteJour: some View {
@@ -119,8 +128,6 @@ struct PageJournee: View {
             VStack(spacing: 2) {
                 Text(FormatJournee.jourLong.string(from: jour).capitalized(with: Locale(identifier: "fr_FR")))
                     .font(.title2.bold())
-                Text("Tournez l'iPhone pour le détail")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Button { changerDeJour(1) } label: {
@@ -128,15 +135,6 @@ struct PageJournee: View {
             }
             .disabled(jour >= aujourdhui)
             .accessibilityLabel("Jour suivant")
-        }
-    }
-
-    private var indicateurs: some View {
-        HStack(spacing: 6) {
-            Indicateur(titre: "Score", valeur: journee.score.map { "\($0.score)" } ?? "–", detail: "/100")
-            Indicateur(titre: "Cible", valeur: journee.score.map { "\(Int($0.tir.rounded())) %" } ?? "–", detail: "70–180")
-            Indicateur(titre: "Moyenne", valeur: journee.moyenne.map { "\(Int($0.rounded()))" } ?? "–", detail: "mg/dL")
-            Indicateur(titre: "Rapide", valeur: "\(FormatJournee.dose(journee.rapideTotale)) U", detail: "\(journee.glucidesTotal) g")
         }
     }
 
@@ -153,62 +151,139 @@ struct PageJournee: View {
 
     // MARK: Paysage
 
+    /// Paysage : la courbe prend tout l'écran. Deux commandes flottent en
+    /// verre dans la marge du haut, sans recouvrir les rangées : le jour à
+    /// gauche, le retour au portrait à droite. Le panneau de sélection flotte
+    /// au-dessus de la courbe, du côté opposé au curseur.
     private var vuePaysage: some View {
         ZStack(alignment: .top) {
             Color(.systemBackground).ignoresSafeArea()
             GraphiqueJournee(journee: journee, mode: .paysage, filtres: filtres, selection: $selection)
-                .padding(.top, 52)
-                .padding(.bottom, 4)
-                .padding(.horizontal, 8)
-            HStack(spacing: 10) {
-                Button { changerDeJour(-1) } label: { Image(systemName: "chevron.left").frame(width: 32, height: 32) }
-                    .accessibilityLabel("Jour précédent")
-                Text(FormatJournee.jourLong.string(from: jour).capitalized(with: Locale(identifier: "fr_FR")))
-                    .font(.headline)
-                Button { changerDeJour(1) } label: { Image(systemName: "chevron.right").frame(width: 32, height: 32) }
-                    .disabled(jour >= aujourdhui)
-                    .accessibilityLabel("Jour suivant")
-                if let e = journee.episodes.first {
-                    Text("\(e.titre) · \(e.jourLibelle)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(DomaineDiaviz.episodes.couleur)
+                .padding(.top, 46)
+                .padding(.horizontal, 4)
+            HStack(spacing: 8) {
+                HStack(spacing: 2) {
+                    Button { changerDeJour(-1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }
+                        .accessibilityLabel("Jour précédent")
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(FormatJournee.jourLong.string(from: jour).capitalized(with: Locale(identifier: "fr_FR")))
+                            .font(.subheadline.weight(.semibold))
+                        Text(resumePaysage).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Button { changerDeJour(1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
+                        .disabled(jour >= aujourdhui)
+                        .accessibilityLabel("Jour suivant")
                 }
+                .padding(.horizontal, 6)
+                .glassEffect(.regular.interactive(), in: .capsule)
                 Spacer()
-                Text("Pincer pour zoomer").font(.caption).foregroundStyle(.secondary)
+                Button { VerrouOrientation.tourner(versPaysage: false) } label: {
+                    Image(systemName: "rectangle.portrait.rotate").font(.body.weight(.semibold)).frame(width: 40, height: 40)
+                }
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("Revenir en portrait")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .glassEffect(.regular, in: .capsule)
             .padding(.horizontal, 8)
 
-            if selection != nil {
-                PanneauSelectionJournee(journee: journee, instant: selection, flottant: true)
-                    .frame(maxWidth: 280)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.top, 56)
-                    .padding(.trailing, 12)
-                    .allowsHitTesting(false)
+            if let instant = selection {
+                PanneauSelectionJournee(journee: journee, instant: instant, flottant: true, effacer: { selection = nil })
+                    .frame(width: 260)
+                    .frame(maxWidth: .infinity, alignment: panneauAGauche(instant) ? .leading : .trailing)
+                    .padding(.top, 50)
+                    .padding(.horizontal, 56)
             }
         }
+    }
+
+    /// Le panneau se met du côté où le curseur n'est pas.
+    private func panneauAGauche(_ instant: Date) -> Bool {
+        instant.timeIntervalSince(journee.debut) > 12 * 3600
+    }
+
+    private var resumePaysage: String {
+        var l: [String] = []
+        if let s = journee.score { l.append("Score \(s.score) · \(Int(s.tir.rounded())) % en cible") }
+        if let e = journee.episodes.first { l.append("\(e.titre) · \(e.jourLibelle)") }
+        return l.isEmpty ? "Pincer pour zoomer" : l.joined(separator: " · ")
     }
 }
 
 // MARK: - Sous-vues
 
-private struct Indicateur: View {
-    let titre: String
-    let valeur: String
-    let detail: String
+/// En-tête chiffré de la journée : score et temps par zone en une barre
+/// (lecture du rapport), puis moyenne, glucides et insuline sur une ligne.
+/// Une seule carte au lieu de quatre petites : le score domine, le reste
+/// se lit d'un coup d'œil.
+struct ResumeJourneeCarte: View {
+    let journee: Journee
+
+    private var zones: (bas: Double, cible: Double, haut: Double)? {
+        guard let s = journee.score else { return nil }
+        return (s.tbrLevel1 + s.tbrLevel2, s.tir, s.tarLevel1 + s.tarLevel2)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(titre).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            Text(valeur).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(detail).font(.caption2).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(journee.score.map { "\($0.score)" } ?? "–")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundStyle(journee.score.map { CouleurScore.couleur(pour: $0.score) } ?? .secondary)
+                        .monospacedDigit()
+                    Text("Score").font(.caption).foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    if let z = zones {
+                        Text("\(Int(z.cible.rounded())) % dans la cible").font(.subheadline.weight(.semibold))
+                        BarreZonesJournee(bas: z.bas, cible: z.cible, haut: z.haut)
+                    } else {
+                        Text("Capteur porté moins de 70 % du jour").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Divider()
+            HStack(spacing: 0) {
+                chiffre(journee.moyenne.map { "\(Int($0.rounded()))" } ?? "–", "mg/dL moyen")
+                chiffre("\(journee.glucidesTotal) g", "glucides")
+                chiffre("\(FormatJournee.dose(journee.rapideTotale)) U", "rapide")
+                chiffre("\(FormatJournee.dose(journee.lenteTotale)) U", "lente")
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10).padding(.vertical, 8)
+        .padding(14)
         .surfaceCarte()
         .accessibilityElement(children: .combine)
+    }
+
+    private func chiffre(_ valeur: String, _ libelle: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(valeur).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+            Text(libelle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Temps sous / dans / au-dessus de la cible, en une barre.
+private struct BarreZonesJournee: View {
+    let bas: Double
+    let cible: Double
+    let haut: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let total = max(1, bas + cible + haut)
+            HStack(spacing: 2) {
+                if bas > 0 { segment(StatutGlycemie.bas, bas / total * geo.size.width) }
+                if cible > 0 { segment(StatutGlycemie.cible, cible / total * geo.size.width) }
+                if haut > 0 { segment(StatutGlycemie.haut, haut / total * geo.size.width) }
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
+
+    private func segment(_ c: Color, _ w: CGFloat) -> some View {
+        Capsule().fill(c).frame(width: max(3, w - 2))
     }
 }
 
@@ -219,6 +294,7 @@ struct PanneauSelectionJournee: View {
     let journee: Journee
     let instant: Date?
     var flottant = false
+    var effacer: (() -> Void)? = nil
 
     private var proches: [Journee.Evenement] {
         guard let instant else { return [] }
@@ -237,6 +313,14 @@ struct PanneauSelectionJournee: View {
                         } else {
                             Text("Pas de glycémie").font(.subheadline).foregroundStyle(.secondary)
                         }
+                        if let effacer {
+                            Button(action: effacer) {
+                                Image(systemName: "xmark.circle.fill").font(.title3)
+                                    .symbolRenderingMode(.hierarchical).foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Retirer le curseur")
+                        }
                     }
                     ForEach(proches) { e in
                         let s = Symbole(e)
@@ -251,14 +335,14 @@ struct PanneauSelectionJournee: View {
                     }
                 }
             } else {
-                Text("Glissez le doigt sur la courbe pour lire une heure précise.")
+                Text("Glissez le doigt sur la courbe : le curseur reste là où vous le lâchez.")
                     .font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(12)
         .modifier(FondPanneau(flottant: flottant))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -337,8 +421,10 @@ struct JournalJourneeVue: View {
             ForEach(evenements) { e in
                 let s = Symbole(e)
                 Button { selection = e.date } label: {
+                    let actif = plusProche == e.id
                     HStack(spacing: 10) {
                         Text(FormatJournee.heure.string(from: e.date)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(actif ? s.couleurTexte : Color.primary)
                             .frame(width: 46, alignment: .leading)
                         RoundedRectangle(cornerRadius: 3).fill(s.couleur).frame(width: 10, height: 10)
                         Text("\(s.titre) · \(s.etiquette)").font(.subheadline).lineLimit(2)
@@ -348,7 +434,12 @@ struct JournalJourneeVue: View {
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(plusProche == e.id ? Color(.tertiarySystemFill) : Color.clear)
+                    // Ligne au curseur : un filet à gauche dans la couleur de
+                    // l'événement, pas un fond gris (qui prenait les coins
+                    // arrondis de la carte et semblait flotter).
+                    .overlay(alignment: .leading) {
+                        if actif { Rectangle().fill(s.couleur).frame(width: 3) }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

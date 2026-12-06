@@ -24,6 +24,12 @@ enum VerrouOrientation {
     /// Revient au portrait et y ramène l'écran s'il était tourné.
     static func verrouillerPortrait() { appliquer(.portrait, forcer: .portrait) }
 
+    /// Bouton de rotation de l'écran Journée : tourne l'écran sans attendre
+    /// que l'iPhone soit pivoté, le paysage restant ouvert.
+    static func tourner(versPaysage: Bool) {
+        appliquer(.allButUpsideDown, forcer: versPaysage ? .landscapeRight : .portrait)
+    }
+
     private static func appliquer(_ nouveau: UIInterfaceOrientationMask, forcer: UIInterfaceOrientationMask?) {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
         masque = nouveau
