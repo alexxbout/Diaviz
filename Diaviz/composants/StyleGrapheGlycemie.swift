@@ -54,9 +54,9 @@ nonisolated enum StyleGrapheGlycemie {
     /// Opacité des lignes de seuil : présentes, jamais dominantes.
     static let opaciteSeuil: Double = 0.5
 
-    static let couleurSeuilBas = Color.red
-    static let couleurSeuilHaut = Color.orange
-    static let couleurZoneCible = Color.green
+    static let couleurSeuilBas = StatutGlycemie.bas
+    static let couleurSeuilHaut = StatutGlycemie.haut
+    static let couleurZoneCible = StatutGlycemie.cible
 
     // MARK: Gabarit
 

@@ -79,8 +79,8 @@ struct CarteAnalyseRatio: View {
         }
     }
 
-    /// Bleu azur, celui de la carte de présentation de la page « Écart de ratio ».
-    fileprivate static let teinte = Color(red: 0.04, green: 0.52, blue: 1.0)
+    /// Couleur du domaine Repas, comme le bandeau de la page « Écart de ratio ».
+    fileprivate static let teinte = DomaineDiaviz.repas.couleur
 
     var body: some View {
         if lignes.isEmpty {

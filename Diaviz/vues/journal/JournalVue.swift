@@ -1,5 +1,5 @@
 //
-//  RepasView.swift
+//  JournalVue.swift
 //  diaviz
 //
 //  Created by Alexandre on 19/04/2026.
@@ -8,195 +8,224 @@
 import SwiftData
 import SwiftUI
 
+/// Onglet Journal : un **résumé du jour** façon app Santé. Chaque domaine
+/// dit ce qui a été enregistré aujourd'hui (chiffre du jour, frise 24 h) et
+/// mène à sa page.
+///
+/// Hiérarchie : les domaines du quotidien (Repas, Médications, Sport) en
+/// pleine largeur, les plus rares (Resucrage, Épisodes) en demi-largeur.
+/// Mes données n'y figure plus : la page vit dans Profil → Données.
+///
+/// La journée est le jour calendaire local, comme avant la refonte : le
+/// « jour métabolique » qui démarre plus tard sert au score, pas au Journal.
 struct JournalVue: View {
 
-    /// Service hub des repas, partagé via l'environnement (même instance que la
-    /// saisie) → le compteur et la liste reflètent le hub en direct.
-    @Environment(RepasService.self) private var repasService
-
-    /// Service d'import HealthKit — injecté depuis la racine de l'app via
-    /// `@Environment`. Alimente le badge rouge superposé à la carte « Activités
-    /// sportives » quand des workouts sont en attente d'import.
+    /// Service d'import HealthKit — alimente la pastille rouge de la carte
+    /// « Activités sportives » quand des séances attendent leur import.
     @Environment(HealthKitImportService.self) private var importService
 
-    /// Services médications/sport **locaux** — juste pour dériver les
-    /// compteurs du jour affichés en sous-titre (les vues détail
-    /// `MedicationsVue`/`SportVue` gardent leur propre instance, pas de
-    /// partage nécessaire ici). Avant, ces cartes affichaient un texte figé
-    /// « Aucune... aujourd'hui » qui ne reflétait jamais le hub.
-    @State private var injectionsService = InjectionsService()
-    @State private var sportService = ActivitesSportService()
+    @Environment(\.dynamicTypeSize) private var tailleTexte
 
-    /// Resucrages lus en `@Query` plutôt que via un service local : un
-    /// resucrage peut être écrit depuis la page dédiée **ou** depuis l'écran
-    /// de séance live, chacun avec sa propre instance de `ResucragesService`.
-    /// Une instance locale ici ne verrait jamais ces écritures (`.task` ne
-    /// rejoue pas, `.onAppear` du `NavigationStack` racine non plus au retour
-    /// d'un push). `@Query` observe le store directement — toujours à jour,
-    /// quel que soit l'écrivain.
-    @Query private var resucrages: [Resucrage]
-
-    /// Épisodes déclarés — lus en `@Query` pour le même motif : ils
-    /// s'écrivent depuis l'accueil comme depuis leur page.
+    /// Toutes les familles lues en `@Query` : une saisie peut s'écrire depuis
+    /// plusieurs écrans (accueil, page dédiée, séance en direct), chacun avec
+    /// sa propre instance de service. `@Query` observe le store directement,
+    /// donc le résumé est toujours à jour, quel que soit l'écrivain. Volumes
+    /// triviaux (quelques milliers de lignes sur des années).
+    @Query(sort: \Repas.heure, order: .reverse) private var repas: [Repas]
+    @Query(sort: \Injection.heure, order: .reverse) private var injections: [Injection]
+    @Query(sort: \ActiviteSportive.dateDebut, order: .reverse) private var activites: [ActiviteSportive]
+    @Query(sort: \Resucrage.date, order: .reverse) private var resucrages: [Resucrage]
     @Query(sort: \EpisodeDeclare.debut, order: .reverse) private var episodes: [EpisodeDeclare]
-
-    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 EnTetePage(titre: "Journal")
 
-                // Pas de `GlassEffectContainer` : il ne sert qu'à fusionner des
-                // verres qui se touchent ou s'animent ensemble (morph via
-                // `glassEffectID`) — les 3 cartes ont 16pt d'écart et aucune
-                // animation partagée. Il cassait par ailleurs le feedback
-                // d'appui natif du bouton, obligeant à le reproduire à la
-                // main ; sans lui, `.buttonStyle(.plain)` suffit, comme sur
-                // la carte « Analyse du coucher ».
-                // Défilement comme sur l'accueil : six cartes ne tiennent plus
-                // toujours à l'écran, et l'ombre du bas doit pouvoir remonter.
+                // Libellé du jour fixe, hors du défilement : il passait à
+                // moitié sous le grand titre en défilant.
+                Text("Aujourd'hui · \(Self.libelleJour(.now))")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+
                 ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    // Ombre colorée posée sur le `NavigationLink` lui-même,
-                    // pas dans le `label:` (`CarteSection`) : appliquée
-                    // dedans, elle se faisait rogner par le système de rendu
-                    // du bouton et ne s'affichait jamais — voir
-                    // `CarteSection.swift`.
-                    NavigationLink(destination: ListeRepasParSection()) {
-                        CarteSection(
-                            icone: "fork.knife",
-                            titre: "Repas",
-                            sousTitre: sousTitreRepas,
-                            couleur: .blue
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.blue.opacity(0.45), radius: 16, x: 0, y: 8)
+                    VStack(alignment: .leading, spacing: 12) {
 
-                    NavigationLink(destination: MedicationsVue()) {
-                        CarteSection(
-                            icone: "syringe",
-                            titre: "Médications",
-                            sousTitre: sousTitreMedications,
-                            couleur: .green
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.green.opacity(0.45), radius: 16, x: 0, y: 8)
+                        NavigationLink(destination: ListeRepasParSection()) { carteRepas }
+                            .buttonStyle(.plain)
+                        NavigationLink(destination: MedicationsVue()) { carteMedications }
+                            .buttonStyle(.plain)
+                        NavigationLink(destination: SportVue()) { carteSport }
+                            .buttonStyle(.plain)
 
-                    NavigationLink(destination: SportVue()) {
-                        CarteSection(
-                            icone: "figure.run",
-                            titre: "Activités sportives",
-                            sousTitre: sousTitreSport,
-                            couleur: .orange,
-                            badgeImport: importService.aDesImportsEnAttente ? importService.nombreEnAttente : nil
-                        )
+                        // Une colonne en très grande taille de texte : deux
+                        // demi-cartes n'y tiennent plus.
+                        let disposition = tailleTexte >= .accessibility1
+                            ? AnyLayout(VStackLayout(spacing: 12))
+                            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                        disposition {
+                            NavigationLink(destination: ListeResucrages()) { carteResucrage }
+                                .buttonStyle(.plain)
+                            NavigationLink(destination: PageEpisodes()) { carteEpisodes }
+                                .buttonStyle(.plain)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.orange.opacity(0.45), radius: 16, x: 0, y: 8)
-
-                    NavigationLink(destination: ListeResucrages()) {
-                        CarteSection(
-                            icone: "cross.case",
-                            titre: "Resucrage",
-                            sousTitre: sousTitreResucrage,
-                            couleur: .red
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.red.opacity(0.45), radius: 16, x: 0, y: 8)
-
-                    // Bord accentué tant qu'un épisode tourne : l'état se
-                    // voit sans ouvrir la page.
-                    NavigationLink(destination: PageEpisodes()) {
-                        CarteSection(
-                            icone: "calendar.badge.clock",
-                            titre: "Épisodes",
-                            sousTitre: sousTitreEpisodes,
-                            couleur: TeinteEpisode.couleur
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: TeinteEpisode.couleur.opacity(0.45), radius: 16, x: 0, y: 8)
-
-                    // Même page que Profil → Données : l'inventaire appartient
-                    // au corpus, mais le réflexe « où sont mes données » mène
-                    // ici, où vivent déjà les quatre familles de faits.
-                    NavigationLink(destination: PageInventaireDonnees()) {
-                        CarteSection(
-                            icone: "externaldrive",
-                            titre: "Mes données",
-                            sousTitre: "Tout ce qui a été enregistré",
-                            couleur: .indigo
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .compositingGroup()
-                    .shadow(color: Color.indigo.opacity(0.45), radius: 16, x: 0, y: 8)
-                }
-                .padding(.horizontal)
-                .padding(.top, 20)
-                .padding(.bottom, 24)
+                    .padding(.horizontal)
+                    .padding(.top, 6)
+                    .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
+                // La barre d'onglets réduite en bouton flottant (iOS 26)
+                // recouvrait la dernière carte : marge pour la faire remonter.
+                .contentMargins(.bottom, 56, for: .scrollContent)
             }
             .background(Color(.systemGroupedBackground))
         }
-        .task {
-            injectionsService.demarrer(contexte: modelContext)
-            sportService.demarrer(contexte: modelContext)
+    }
+
+    // MARK: - Cartes
+
+    private var carteRepas: some View {
+        let vivants = repas.filter { $0.estEncoreDansLeHub && $0.heure <= .now }
+        let jour = vivants.filter { Self.estAujourdhui($0.heure) }
+        let resume: ResumeDomaine
+        if let dernier = jour.first {
+            let n = jour.count
+            resume = .init(valeur: "\(jour.reduce(0) { $0 + $1.totalGlucides }) g", etat: .aujourdhui,
+                           detail: "Glucides · \(n) repas", heure: Self.heure(dernier.heure),
+                           saisies: jour.map(\.heure))
+        } else if let dernier = vivants.first {
+            // Les repas de ce jour-là, pour « · 2 repas ».
+            let memeJour = vivants.filter { Calendar.current.isDate($0.heure, inSameDayAs: dernier.heure) }
+            resume = .init(valeur: "\(memeJour.reduce(0) { $0 + $1.totalGlucides }) g", etat: .passe,
+                           detail: "\(Self.quand(dernier.heure)) · \(memeJour.count) repas")
+        } else {
+            resume = .vide
         }
+        return CarteResumeJour(icone: "fork.knife", titre: "Repas", couleur: DomaineDiaviz.repas.couleur, resume: resume)
     }
 
-    /// Sous-titre de la carte « Repas » — compteur du jour, accordé au pluriel.
-    private var sousTitreRepas: String {
-        let n = repasService.nombreRepasAujourdhui
-        return "\(n) repas enregistré\(n > 1 ? "s" : "") aujourd'hui"
+    private var carteMedications: some View {
+        let vivants = injections.filter { $0.estEncoreDansLeHub && $0.heure <= .now }
+        let jour = vivants.filter { Self.estAujourdhui($0.heure) }
+        let resume: ResumeDomaine
+        if let dernier = jour.first {
+            let n = jour.count
+            // Toutes insulines confondues : lente, bolus repas et corrections.
+            resume = .init(valeur: "\(Self.unites(jour.reduce(0) { $0 + $1.dose })) U", etat: .aujourdhui,
+                           detail: "\(n) injection\(n > 1 ? "s" : "")", heure: Self.heure(dernier.heure),
+                           saisies: jour.map(\.heure))
+        } else if let dernier = vivants.first {
+            resume = .init(valeur: "\(Self.unites(dernier.dose)) U", etat: .passe, detail: Self.quand(dernier.heure))
+        } else {
+            resume = .vide
+        }
+        return CarteResumeJour(icone: "syringe", titre: "Médications", couleur: DomaineDiaviz.medications.couleur, resume: resume)
     }
 
-    /// Sous-titre de la carte « Médications » — compteur du jour, accordé au
-    /// pluriel. Message dédié quand le compteur est à zéro.
-    private var sousTitreMedications: String {
-        let n = injectionsService.nombreInjectionsAujourdhui
-        guard n > 0 else { return "Aucune médication aujourd'hui" }
-        return "\(n) médication\(n > 1 ? "s" : "") enregistrée\(n > 1 ? "s" : "") aujourd'hui"
+    private var carteSport: some View {
+        let vivants = activites.filter { $0.estEncoreDansLeHub && $0.dateDebut <= .now }
+        let jour = vivants.filter { Self.estAujourdhui($0.dateDebut) }
+        let resume: ResumeDomaine
+        if let dernier = jour.first {
+            let n = jour.count
+            resume = .init(valeur: Self.duree(jour.reduce(0) { $0 + $1.dureeMinutes }), etat: .aujourdhui,
+                           detail: "\(n) séance\(n > 1 ? "s" : "")", heure: Self.heure(dernier.dateDebut),
+                           saisies: jour.map(\.dateDebut))
+        } else if let dernier = vivants.first {
+            resume = .init(valeur: Self.duree(dernier.dureeMinutes), etat: .passe,
+                           detail: "\(Self.jourRelatif(dernier.dateDebut, majuscule: true)) · \(dernier.type.rawValue.lowercased())")
+        } else {
+            resume = .vide
+        }
+        return CarteResumeJour(
+            icone: "figure.run",
+            titre: "Activités sportives",
+            couleur: DomaineDiaviz.sport.couleur,
+            resume: resume,
+            badgeImport: importService.aDesImportsEnAttente ? importService.nombreEnAttente : nil
+        )
     }
 
-    /// Sous-titre de la carte « Activités sportives » — compteur du jour,
-    /// accordé au pluriel. Message dédié quand le compteur est à zéro.
-    private var sousTitreSport: String {
-        let n = sportService.nombreActivitesAujourdhui
-        guard n > 0 else { return "Aucune activité aujourd'hui" }
-        return "\(n) activité\(n > 1 ? "s" : "") enregistrée\(n > 1 ? "s" : "") aujourd'hui"
+    private var carteResucrage: some View {
+        let vivants = resucrages.filter { $0.estEncoreDansLeHub && $0.date <= .now }
+        let n = vivants.count { Self.estAujourdhui($0.date) }
+        let resume: ResumeDomaine
+        if let dernier = vivants.first, Self.estAujourdhui(dernier.date) {
+            resume = .init(valeur: "\(n)", etat: .aujourdhui, detail: "à \(Self.heure(dernier.date))")
+        } else if let dernier = vivants.first {
+            resume = .init(valeur: "0", etat: .passe, detail: "Dernier : \(Self.jourRelatif(dernier.date))")
+        } else {
+            resume = .init(valeur: "0", etat: .passe, detail: "Aucun enregistré")
+        }
+        return CarteResumeCompacte(icone: "cross.case", titre: "Resucrage", couleur: DomaineDiaviz.resucrage.couleur, resume: resume)
     }
 
-    private var episodeEnCours: EpisodeDeclare? {
-        episodes.first { $0.estEncoreDansLeHub && $0.estEnCours }
+    private var carteEpisodes: some View {
+        let enCours = episodes.filter { $0.estEncoreDansLeHub && $0.estEnCours }
+        let resume: ResumeDomaine
+        if let e = enCours.first {
+            let jour = CalculEpisodesDeclares.avancement(e.bornes, maintenant: .now).jour
+            let autres = enCours.count - 1
+            resume = .init(valeur: "J\(jour)", etat: .aujourdhui,
+                           detail: "\(e.titreAffiche), en cours" + (autres > 0 ? " · +\(autres)" : ""))
+        } else {
+            resume = .init(valeur: "—", etat: .aucun, detail: "Démarrer un épisode", detailEnCouleur: true)
+        }
+        return CarteResumeCompacte(icone: "calendar.badge.clock", titre: "Épisodes", couleur: DomaineDiaviz.episodes.couleur, resume: resume)
     }
 
-    /// Sous-titre de la carte « Épisodes » : l'épisode qui tourne et son
-    /// jour, sinon un rappel de ce qu'on y fait.
-    private var sousTitreEpisodes: String {
-        guard let e = episodeEnCours else { return "Aucun épisode en cours" }
-        let jour = CalculEpisodesDeclares.avancement(e.bornes, maintenant: Date()).jour
-        let autres = episodes.count { $0.estEncoreDansLeHub && $0.estEnCours } - 1
-        return "\(e.titreAffiche) · jour \(jour)" + (autres > 0 ? " · +\(autres) en cours" : "")
+    // MARK: - Formats
+
+    private static func estAujourdhui(_ date: Date) -> Bool {
+        Calendar.current.isDateInToday(date)
     }
 
-    /// Sous-titre de la carte « Resucrage » — compteur du jour, accordé au
-    /// pluriel. Message dédié quand le compteur est à zéro.
-    private var sousTitreResucrage: String {
+    private static let locale = Locale(identifier: "fr_FR")
+
+    /// « samedi 5 décembre ».
+    private static func libelleJour(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(locale))
+    }
+
+    /// « 12:40 ».
+    private static func heure(_ date: Date) -> String {
+        date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
+    }
+
+    /// « hier », « jeudi » dans la semaine écoulée, sinon « 12 nov. ».
+    private static func jourRelatif(_ date: Date, majuscule: Bool = false) -> String {
         let cal = Calendar.current
-        let n = resucrages.count { cal.isDateInToday($0.date) }
-        guard n > 0 else { return "Aucun resucrage aujourd'hui" }
-        return "\(n) resucrage\(n > 1 ? "s" : "") aujourd'hui"
+        let jours = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: .now)).day ?? 0
+        let texte: String
+        switch jours {
+        case 1: texte = "hier"
+        case 2...6: texte = date.formatted(.dateTime.weekday(.wide).locale(locale))
+        default: texte = date.formatted(.dateTime.day().month(.abbreviated).locale(locale))
+        }
+        return majuscule ? texte.prefix(1).uppercased() + texte.dropFirst() : texte
+    }
+
+    /// « Hier à 21:40 », « Jeudi à 08:10 », « 12 nov. à 08:10 ».
+    private static func quand(_ date: Date) -> String {
+        "\(jourRelatif(date, majuscule: true)) à \(heure(date))"
+    }
+
+    /// « 29,5 » ou « 18 » : une décimale seulement si elle existe.
+    private static func unites(_ valeur: Double) -> String {
+        valeur.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+    }
+
+    /// « 42 min », « 1 h 15 ».
+    private static func duree(_ minutes: Int) -> String {
+        guard minutes >= 60 else { return "\(minutes) min" }
+        let m = minutes % 60
+        return m == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(String(format: "%02d", m))"
     }
 }
 
