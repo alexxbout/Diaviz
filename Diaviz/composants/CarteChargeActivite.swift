@@ -21,8 +21,7 @@ struct CarteChargeActivite: View {
     let marcheIncluse: Bool
     let onTap: () -> Void
 
-    /// Domaine Sport. La marche en est une nuance pâle : la sarcelle qu'elle
-    /// portait est désormais celle de Médications.
+    /// Domaine Sport. La marche en est une nuance pâle du même orange.
     static let teinteSeances = DomaineDiaviz.sport.couleur
     static let teinteMarche = DomaineDiaviz.sport.couleur.opacity(0.45)
 

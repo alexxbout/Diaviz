@@ -19,12 +19,12 @@ Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre 
 
 **Statuts** (courbes, barres, verdicts, jamais pour habiller) : rouge = bas, vert = cible, orange = haut, jaune = pic modéré (R1).
 
-**Domaines** (pastille, bandeau, bouton d'ajout) :
+**Domaines** (pastille, nom de section, bandeau, bouton d'ajout) :
 
 | Domaine | Couleur | Pages |
 |---|---|---|
 | Repas | bleu | Repas, Glucides, Écart de ratio, Repas à revoir |
-| Médications | sarcelle | Médications |
+| Médications | violet | Médications (sarcelle écartée le 6 décembre 2026) |
 | Sport | orange | Activités sportives, Charge d'activité, Charge et glycémie |
 | Resucrage | rouge | Resucrage (même sens que « bas ») |
 | Nuit | indigo | Tendance basale, Hypos au coucher |
@@ -37,13 +37,15 @@ Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre 
 
 ## Cartes
 
-- Fond de carte standard (`surfaceCarte()`) sur le fond groupé. Exception : les cartes du Journal ont un fond teinté léger, à 6 % de la couleur du domaine.
-- **Le Journal est un résumé du jour** (choix du 6 décembre 2026, maquette 6a), façon app Santé :
-  - Repas, Médications, Activités sportives en **pleine largeur** : en-tête (pastille, nom du domaine en couleur, heure de la dernière saisie, chevron), chiffre du jour en grand avec son unité (glucides du jour et nombre de repas, unités d'insuline toutes confondues et nombre d'injections, durée cumulée et nombre de séances), **frise 24 h** avec un point par saisie et la portion écoulée plus foncée.
-  - Journée vide : « Rien aujourd'hui » et la dernière saisie (« · hier : course, 42 min »), sans frise.
-  - Resucrage et Épisodes en **demi-largeur** (une colonne en très grande taille de texte) : nombre du jour et dernier resucrage ; épisode en cours (« J3 ») ou « Aucun ».
+- Fond de carte **opaque standard** (`surfaceCarte()`) sur le fond groupé, sans teinte, y compris sur le Journal. Une teinte posée seule laissait voir le noir de la page en mode sombre.
+- **Le Journal est un résumé du jour** (choix du 6 décembre 2026, maquette 6a), façon app Santé. Captures : `docs/images/journal-resume/`.
+  - Repas, Médications, Activités sportives en **pleine largeur**, même hauteur minimale (celle d'une carte avec frise, qui grandit avec la taille de texte) : en-tête (pastille, nom du domaine en couleur, heure de la dernière saisie si elle est d'aujourd'hui, chevron), valeur du jour (glucides et nombre de repas, unités d'insuline toutes confondues et nombre d'injections, durée cumulée et nombre de séances), **frise 24 h** avec un point par saisie.
+  - Rien aujourd'hui : la dernière saisie, même typographie, valeur en gris secondaire, posée en bas de la carte (« 38 g » / « Hier à 21:40 · 1 repas »), sans frise. Aucune saisie du tout : « — » et « Aucune saisie ».
+  - Resucrage et Épisodes en **demi-largeur**, sans chevron (une colonne en très grande taille de texte) : nombre du jour et heure ou jour du dernier ; épisode en cours (« J3 ») ou « — » et « Démarrer un épisode » en couleur.
   - Mes données en **simple ligne**, façon cellule de liste groupée.
+  - **Une seule échelle de texte** : nom du domaine en sous-titre semi-gras, valeur en titre 2 gras, ligne secondaire en sous-titre. Mes données en corps de texte.
+  - Nom du domaine : couleur système en mode sombre ; en mode clair, assombrie juste assez pour atteindre 4,5:1 sur blanc.
   - La journée est le jour calendaire local.
 - **Pas d'ombre colorée** sous une carte de contenu.
-- La couleur du domaine vit dans la pastille (badge plein, icône blanche) et les icônes. Titre en couleur de texte principale, chevron gris tertiaire.
+- La couleur du domaine vit dans la pastille (badge plein, icône blanche) et les icônes. Titre en couleur de texte principale, chevron gris tertiaire. Exception : sur le Journal, le nom du domaine est en couleur, comme dans Santé.
 - Les icônes de la liste du Profil restent multicolores, comme Réglages : ce sont des repères, pas des domaines.

@@ -16,8 +16,9 @@ import SwiftUI
 ///   pastille, de bandeau d'analyse et de bouton d'ajout. Une page hérite de
 ///   la couleur de son domaine, jamais d'une teinte qui lui serait propre.
 ///
-/// Règle (HIG, Couleur) : une teinte ne veut dire qu'une chose. D'où la
-/// sarcelle de Médications, qui a quitté le vert de la zone cible.
+/// Règle (HIG, Couleur) : une teinte ne veut dire qu'une chose. D'où le
+/// violet de Médications (6 décembre 2026), loin du vert de la zone cible
+/// et du bleu de Repas.
 ///
 /// **Exception assumée : l'orange.** Il est à la fois le statut « haut »
 /// (convention des capteurs, échelle vert / jaune / orange / rouge de R1) et
@@ -49,7 +50,7 @@ enum DomaineDiaviz {
     var couleur: Color {
         switch self {
         case .repas:       .blue
-        case .medications: Self.sarcelle
+        case .medications: .purple
         case .sport:       .orange
         // Même rouge que le statut « bas » : un resucrage répond à une hypo,
         // les deux veulent dire la même chose.
@@ -59,12 +60,4 @@ enum DomaineDiaviz {
         case .neutre:      .gray
         }
     }
-
-    /// Sarcelle de Médications : plus foncée que `Color.teal` en mode clair,
-    /// où la teinte système est trop pâle sous une icône blanche.
-    private static let sarcelle = Color(uiColor: UIColor { @Sendable traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0x3C / 255, green: 0xD3 / 255, blue: 0xDE / 255, alpha: 1)
-            : UIColor(red: 0x00 / 255, green: 0xA0 / 255, blue: 0xAE / 255, alpha: 1)
-    })
 }

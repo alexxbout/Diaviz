@@ -90,57 +90,63 @@ struct JournalVue: View {
     // MARK: - Cartes
 
     private var carteRepas: some View {
-        let jour = repas.filter { $0.estEncoreDansLeHub && Self.estAujourdhui($0.heure) }
-        let avant = repas.first { $0.estEncoreDansLeHub && !Self.estAujourdhui($0.heure) && $0.heure < .now }
-        let glucides = jour.reduce(0) { $0 + $1.totalGlucides }
-        let n = jour.count
-        return CarteResumeJour(
-            icone: "fork.knife",
-            titre: "Repas",
-            couleur: DomaineDiaviz.repas.couleur,
-            valeur: n > 0 ? "\(glucides) g" : nil,
-            detail: n > 0
-                ? "de glucides · \(n) repas"
-                : avant.map { "· \(Self.jourRelatif($0.heure)) : \($0.totalGlucides) g" } ?? "",
-            entete: jour.first.map { Self.heure($0.heure) } ?? avant.map { Self.jourRelatif($0.heure, majuscule: true) },
-            saisies: jour.map(\.heure)
-        )
+        let vivants = repas.filter { $0.estEncoreDansLeHub && $0.heure <= .now }
+        let jour = vivants.filter { Self.estAujourdhui($0.heure) }
+        let resume: ResumeDomaine
+        if let dernier = jour.first {
+            let n = jour.count
+            resume = .init(valeur: "\(jour.reduce(0) { $0 + $1.totalGlucides }) g", etat: .aujourdhui,
+                           detail: "Glucides · \(n) repas", heure: Self.heure(dernier.heure),
+                           saisies: jour.map(\.heure))
+        } else if let dernier = vivants.first {
+            // Les repas de ce jour-là, pour « · 2 repas ».
+            let memeJour = vivants.filter { Calendar.current.isDate($0.heure, inSameDayAs: dernier.heure) }
+            resume = .init(valeur: "\(memeJour.reduce(0) { $0 + $1.totalGlucides }) g", etat: .passe,
+                           detail: "\(Self.quand(dernier.heure)) · \(memeJour.count) repas")
+        } else {
+            resume = .vide
+        }
+        return CarteResumeJour(icone: "fork.knife", titre: "Repas", couleur: DomaineDiaviz.repas.couleur, resume: resume)
     }
 
     private var carteMedications: some View {
-        let jour = injections.filter { $0.estEncoreDansLeHub && Self.estAujourdhui($0.heure) }
-        let avant = injections.first { $0.estEncoreDansLeHub && !Self.estAujourdhui($0.heure) && $0.heure < .now }
-        // Toutes insulines confondues : lente, bolus repas et corrections.
-        let unites = jour.reduce(0) { $0 + $1.dose }
-        let n = jour.count
-        return CarteResumeJour(
-            icone: "syringe",
-            titre: "Médications",
-            couleur: DomaineDiaviz.medications.couleur,
-            valeur: n > 0 ? "\(Self.unites(unites)) U" : nil,
-            detail: n > 0
-                ? "\(n) injection\(n > 1 ? "s" : "")"
-                : avant.map { "· \(Self.jourRelatif($0.heure)) : \(Self.unites($0.dose)) U" } ?? "",
-            entete: jour.first.map { Self.heure($0.heure) } ?? avant.map { Self.jourRelatif($0.heure, majuscule: true) },
-            saisies: jour.map(\.heure)
-        )
+        let vivants = injections.filter { $0.estEncoreDansLeHub && $0.heure <= .now }
+        let jour = vivants.filter { Self.estAujourdhui($0.heure) }
+        let resume: ResumeDomaine
+        if let dernier = jour.first {
+            let n = jour.count
+            // Toutes insulines confondues : lente, bolus repas et corrections.
+            resume = .init(valeur: "\(Self.unites(jour.reduce(0) { $0 + $1.dose })) U", etat: .aujourdhui,
+                           detail: "\(n) injection\(n > 1 ? "s" : "")", heure: Self.heure(dernier.heure),
+                           saisies: jour.map(\.heure))
+        } else if let dernier = vivants.first {
+            resume = .init(valeur: "\(Self.unites(dernier.dose)) U", etat: .passe, detail: Self.quand(dernier.heure))
+        } else {
+            resume = .vide
+        }
+        return CarteResumeJour(icone: "syringe", titre: "Médications", couleur: DomaineDiaviz.medications.couleur, resume: resume)
     }
 
     private var carteSport: some View {
-        let jour = activites.filter { $0.estEncoreDansLeHub && Self.estAujourdhui($0.dateDebut) }
-        let avant = activites.first { $0.estEncoreDansLeHub && !Self.estAujourdhui($0.dateDebut) && $0.dateDebut < .now }
-        let minutes = jour.reduce(0) { $0 + $1.dureeMinutes }
-        let n = jour.count
+        let vivants = activites.filter { $0.estEncoreDansLeHub && $0.dateDebut <= .now }
+        let jour = vivants.filter { Self.estAujourdhui($0.dateDebut) }
+        let resume: ResumeDomaine
+        if let dernier = jour.first {
+            let n = jour.count
+            resume = .init(valeur: Self.duree(jour.reduce(0) { $0 + $1.dureeMinutes }), etat: .aujourdhui,
+                           detail: "\(n) séance\(n > 1 ? "s" : "")", heure: Self.heure(dernier.dateDebut),
+                           saisies: jour.map(\.dateDebut))
+        } else if let dernier = vivants.first {
+            resume = .init(valeur: Self.duree(dernier.dureeMinutes), etat: .passe,
+                           detail: "\(Self.jourRelatif(dernier.dateDebut, majuscule: true)) · \(dernier.type.rawValue.lowercased())")
+        } else {
+            resume = .vide
+        }
         return CarteResumeJour(
             icone: "figure.run",
             titre: "Activités sportives",
             couleur: DomaineDiaviz.sport.couleur,
-            valeur: n > 0 ? Self.duree(minutes) : nil,
-            detail: n > 0
-                ? "\(n) séance\(n > 1 ? "s" : "")"
-                : avant.map { "· \(Self.jourRelatif($0.dateDebut)) : \($0.type.rawValue.lowercased()), \(Self.duree($0.dureeMinutes))" } ?? "",
-            entete: jour.first.map { Self.heure($0.dateDebut) } ?? avant.map { Self.jourRelatif($0.dateDebut, majuscule: true) },
-            saisies: jour.map(\.dateDebut),
+            resume: resume,
             badgeImport: importService.aDesImportsEnAttente ? importService.nombreEnAttente : nil
         )
     }
@@ -148,41 +154,29 @@ struct JournalVue: View {
     private var carteResucrage: some View {
         let vivants = resucrages.filter { $0.estEncoreDansLeHub && $0.date <= .now }
         let n = vivants.count { Self.estAujourdhui($0.date) }
-        let detail: String
-        if let dernier = vivants.first {
-            detail = "Dernier : " + (Self.estAujourdhui(dernier.date) ? Self.heure(dernier.date) : Self.jourRelatif(dernier.date))
+        let resume: ResumeDomaine
+        if let dernier = vivants.first, Self.estAujourdhui(dernier.date) {
+            resume = .init(valeur: "\(n)", etat: .aujourdhui, detail: "à \(Self.heure(dernier.date))")
+        } else if let dernier = vivants.first {
+            resume = .init(valeur: "0", etat: .passe, detail: "Dernier : \(Self.jourRelatif(dernier.date))")
         } else {
-            detail = "Aucun récemment"
+            resume = .init(valeur: "0", etat: .passe, detail: "Aucun enregistré")
         }
-        return CarteResumeCompacte(
-            icone: "cross.case",
-            titre: "Resucrage",
-            couleur: DomaineDiaviz.resucrage.couleur,
-            valeur: "\(n)",
-            detail: detail
-        )
+        return CarteResumeCompacte(icone: "cross.case", titre: "Resucrage", couleur: DomaineDiaviz.resucrage.couleur, resume: resume)
     }
 
     private var carteEpisodes: some View {
         let enCours = episodes.filter { $0.estEncoreDansLeHub && $0.estEnCours }
-        guard let e = enCours.first else {
-            return CarteResumeCompacte(
-                icone: "calendar.badge.clock",
-                titre: "Épisodes",
-                couleur: DomaineDiaviz.episodes.couleur,
-                valeur: "Aucun",
-                detail: "Démarrer un épisode"
-            )
+        let resume: ResumeDomaine
+        if let e = enCours.first {
+            let jour = CalculEpisodesDeclares.avancement(e.bornes, maintenant: .now).jour
+            let autres = enCours.count - 1
+            resume = .init(valeur: "J\(jour)", etat: .aujourdhui,
+                           detail: "\(e.titreAffiche), en cours" + (autres > 0 ? " · +\(autres)" : ""))
+        } else {
+            resume = .init(valeur: "—", etat: .aucun, detail: "Démarrer un épisode", detailEnCouleur: true)
         }
-        let jour = CalculEpisodesDeclares.avancement(e.bornes, maintenant: .now).jour
-        let autres = enCours.count - 1
-        return CarteResumeCompacte(
-            icone: "calendar.badge.clock",
-            titre: "Épisodes",
-            couleur: DomaineDiaviz.episodes.couleur,
-            valeur: "J\(jour)",
-            detail: "\(e.titreAffiche), en cours" + (autres > 0 ? " · +\(autres)" : "")
-        )
+        return CarteResumeCompacte(icone: "calendar.badge.clock", titre: "Épisodes", couleur: DomaineDiaviz.episodes.couleur, resume: resume)
     }
 
     // MARK: - Formats
@@ -214,6 +208,11 @@ struct JournalVue: View {
         default: texte = date.formatted(.dateTime.day().month(.abbreviated).locale(locale))
         }
         return majuscule ? texte.prefix(1).uppercased() + texte.dropFirst() : texte
+    }
+
+    /// « Hier à 21:40 », « Jeudi à 08:10 », « 12 nov. à 08:10 ».
+    private static func quand(_ date: Date) -> String {
+        "\(jourRelatif(date, majuscule: true)) à \(heure(date))"
     }
 
     /// « 29,5 » ou « 18 » : une décimale seulement si elle existe.
