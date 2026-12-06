@@ -39,11 +39,12 @@ Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre 
 
 - Fond de carte **opaque standard** (`surfaceCarte()`) sur le fond groupé, sans teinte, y compris sur le Journal. Une teinte posée seule laissait voir le noir de la page en mode sombre.
 - **Le Journal est un résumé du jour** (choix du 6 décembre 2026, maquette 6a), façon app Santé. Captures : `docs/images/journal-resume/`.
-  - Repas, Médications, Activités sportives en **pleine largeur**, même hauteur minimale (celle d'une carte avec frise, qui grandit avec la taille de texte) : en-tête (pastille, nom du domaine en couleur, heure de la dernière saisie si elle est d'aujourd'hui, chevron), valeur du jour (glucides et nombre de repas, unités d'insuline toutes confondues et nombre d'injections, durée cumulée et nombre de séances), **frise 24 h** avec un point par saisie.
-  - Rien aujourd'hui : la dernière saisie, même typographie, valeur en gris secondaire, posée en bas de la carte (« 38 g » / « Hier à 21:40 · 1 repas »), sans frise. Aucune saisie du tout : « — » et « Aucune saisie ».
+  - Repas, Médications, Activités sportives en **pleine largeur**, même hauteur minimale (environ 130 pt, qui grandit avec la taille de texte) : en-tête (pastille, nom du domaine en couleur, heure de la dernière saisie si elle est d'aujourd'hui, chevron), valeur du jour (glucides et nombre de repas, unités d'insuline toutes confondues et nombre d'injections, durée cumulée et nombre de séances), **frise 24 h** avec un point par saisie.
+  - Rien aujourd'hui : la dernière saisie, même typographie, valeur en gris secondaire, à la même place que dans l'état plein (l'espace libre va en bas) (« 38 g » / « Hier à 21:40 · 1 repas »), sans frise. Aucune saisie du tout : « — » et « Aucune saisie ».
   - Resucrage et Épisodes en **demi-largeur**, sans chevron (une colonne en très grande taille de texte) : nombre du jour et heure ou jour du dernier ; épisode en cours (« J3 ») ou « — » et « Démarrer un épisode » en couleur.
-  - Mes données en **simple ligne**, façon cellule de liste groupée.
-  - **Une seule échelle de texte** : nom du domaine en sous-titre semi-gras, valeur en titre 2 gras, ligne secondaire en sous-titre. Mes données en corps de texte.
+  - Plus de ligne Mes données : la page vit dans Profil → Données (retirée le 6 décembre 2026).
+  - **Une seule échelle de texte** : nom du domaine en titre 3 semi-gras avec une pastille de 34 pt, valeur en titre gras, ligne secondaire en sous-titre.
+  - Le libellé « Aujourd'hui · … » reste fixe sous le grand titre, hors du défilement.
   - Nom du domaine : couleur système en mode sombre ; en mode clair, assombrie juste assez pour atteindre 4,5:1 sur blanc.
   - La journée est le jour calendaire local.
 - **Pas d'ombre colorée** sous une carte de contenu.

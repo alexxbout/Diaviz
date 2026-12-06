@@ -14,10 +14,9 @@ import SwiftUI
 /// santé. C'est aussi ce qui répond, mieux qu'un message d'attente, à la
 /// question « pourquoi telle analyse est encore muette ».
 ///
-/// Deux entrées vers cet écran — Profil → Données, et le Journal — comme la
-/// sheet « Écart de ratio » : l'inventaire appartient au corpus (donc aux
-/// réglages de données), mais le réflexe « où sont mes données » pointe vers
-/// le Journal.
+/// Une seule entrée vers cet écran : Profil → Données. La ligne « Mes
+/// données » du Journal a été retirée le 6 décembre 2026, doublon des
+/// réglages.
 struct PageInventaireDonnees: View {
 
     @Environment(\.modelContext) private var modelContext

@@ -536,20 +536,16 @@ struct AccueilVue: View {
                                 // « Repas à revoir » — carte résumé (compteur
                                 // + répartition par moment), le détail complet
                                 // vit sur `PageTousRepasARevoir`.
-                                SectionRepasARevoir(
-                                    repas: repasARevoir,
-                                    onToutVoir: { afficherTousRepasARevoir = true }
-                                )
-                                    // Anime uniquement l'apparition/disparition
-                                    // de cette carte — pas tout le VStack —
-                                    // pour que le peuplement post-fetch
-                                    // (RepasService charge en arrière-plan) se
-                                    // voie comme un fondu doux plutôt qu'un
-                                    // saut de layout brutal.
-                                    .animation(
-                                        reduceMotion ? nil : .easeOut(duration: 0.3),
-                                        value: repasARevoir.count
+                                // Absente tant qu'aucun repas n'est à revoir :
+                                // ni carte d'attente ni titre orphelin, et pas
+                                // d'espacement fantôme dans la pile.
+                                if !repasARevoir.isEmpty {
+                                    SectionRepasARevoir(
+                                        repas: repasARevoir,
+                                        onToutVoir: { afficherTousRepasARevoir = true }
                                     )
+                                    .transition(.opacity)
+                                }
                             }
                             // Anime UNIQUEMENT l'insertion/sortie de la carte
                             // lente. Portée restreinte à ce VStack (et non au
@@ -563,6 +559,14 @@ struct AccueilVue: View {
                                 animationsLente && !reduceMotion
                                     ? .spring(response: 0.4, dampingFraction: 0.8) : nil,
                                 value: etatLente
+                            )
+                            // Apparition / disparition de « Repas à revoir »
+                            // en fondu doux, déclenchée seulement quand la
+                            // section passe de vide à remplie (chargement en
+                            // arrière-plan de RepasService) : pas de saut sec.
+                            .animation(
+                                reduceMotion ? nil : .easeOut(duration: 0.3),
+                                value: repasARevoir.isEmpty
                             )
 
                         // Verdict du mining R1 (ratio observé) par groupe —

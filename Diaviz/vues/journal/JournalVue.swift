@@ -13,8 +13,8 @@ import SwiftUI
 /// mène à sa page.
 ///
 /// Hiérarchie : les domaines du quotidien (Repas, Médications, Sport) en
-/// pleine largeur, les plus rares (Resucrage, Épisodes) en demi-largeur,
-/// Mes données en simple ligne.
+/// pleine largeur, les plus rares (Resucrage, Épisodes) en demi-largeur.
+/// Mes données n'y figure plus : la page vit dans Profil → Données.
 ///
 /// La journée est le jour calendaire local, comme avant la refonte : le
 /// « jour métabolique » qui démarre plus tard sert au score, pas au Journal.
@@ -42,12 +42,18 @@ struct JournalVue: View {
             VStack(spacing: 0) {
                 EnTetePage(titre: "Journal")
 
+                // Libellé du jour fixe, hors du défilement : il passait à
+                // moitié sous le grand titre en défilant.
+                Text("Aujourd'hui · \(Self.libelleJour(.now))")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Aujourd'hui · \(Self.libelleJour(.now))")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
 
                         NavigationLink(destination: ListeRepasParSection()) { carteRepas }
                             .buttonStyle(.plain)
@@ -68,20 +74,15 @@ struct JournalVue: View {
                                 .buttonStyle(.plain)
                         }
                         .fixedSize(horizontal: false, vertical: true)
-
-                        // Même page que Profil → Données : le réflexe « où
-                        // sont mes données » mène aussi ici.
-                        NavigationLink(destination: PageInventaireDonnees()) {
-                            LigneResumeJournal(icone: "externaldrive", titre: "Mes données")
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 8)
                     }
                     .padding(.horizontal)
-                    .padding(.top, 14)
+                    .padding(.top, 6)
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
+                // La barre d'onglets réduite en bouton flottant (iOS 26)
+                // recouvrait la dernière carte : marge pour la faire remonter.
+                .contentMargins(.bottom, 56, for: .scrollContent)
             }
             .background(Color(.systemGroupedBackground))
         }

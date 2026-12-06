@@ -35,7 +35,7 @@ struct ResumeDomaine {
 /// commencée, la frise 24 h.
 ///
 /// **Une seule échelle de texte** pour toutes les cartes du Journal :
-/// nom du domaine en `subheadline` semibold, valeur en `title2` bold, ligne
+/// nom du domaine en `title3` semibold, valeur en `title` bold, ligne
 /// secondaire en `subheadline`. Fond de carte opaque standard, sans teinte :
 /// la couleur du domaine ne vit que dans la pastille et le nom.
 ///
@@ -53,7 +53,7 @@ struct CarteResumeJour: View {
     var maintenant: Date = .now
 
     /// Hauteur d'une carte avec frise ; suit la taille de texte.
-    @ScaledMetric(relativeTo: .body) private var hauteurMinimale: CGFloat = 168
+    @ScaledMetric(relativeTo: .body) private var hauteurMinimale: CGFloat = 130
 
     private var aImporter: Int? {
         guard let badgeImport, badgeImport > 0 else { return nil }
@@ -72,10 +72,8 @@ struct CarteResumeJour: View {
         let r = resumeEffectif
         VStack(alignment: .leading, spacing: 0) {
             EnTeteResumeDomaine(icone: icone, titre: titre, couleur: couleur, heure: r.heure, badgeImport: aImporter)
-            // Valeur posée en bas de la carte, comme dans Santé : sans frise,
-            // l'espace libre reste entre l'en-tête et la valeur plutôt
-            // qu'un vide sous le texte.
-            Spacer(minLength: 0)
+            // Valeur juste sous l'en-tête dans les deux états : l'espace
+            // libre d'une carte sans frise va en bas, là où serait la frise.
             CorpsResume(resume: r, couleur: couleur)
             if r.etat == .aujourdhui, !r.saisies.isEmpty {
                 FriseJour(saisies: r.saisies, couleur: couleur, maintenant: maintenant)
@@ -83,7 +81,7 @@ struct CarteResumeJour: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 17)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: hauteurMinimale, alignment: .topLeading)
         .surfaceCarte()
         .accessibilityElement(children: .ignore)
@@ -119,39 +117,11 @@ struct CarteResumeCompacte: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 17)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .surfaceCarte()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CarteResumeJour.libelle(titre: titre, resume: resume))
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// Ligne simple façon cellule de liste groupée (Mes données).
-struct LigneResumeJournal: View {
-    let icone: String
-    let titre: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icone)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(DomaineDiaviz.neutre.couleur, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            Text(titre)
-                .font(.body)
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCarte()
-        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -195,11 +165,11 @@ private struct EnTeteResumeDomaine: View {
     @Environment(\.self) private var env
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: icone)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
+                .frame(width: 34, height: 34)
                 .background(couleur.gradient, in: Circle())
                 .overlay(alignment: .topTrailing) {
                     if let badgeImport {
@@ -214,7 +184,7 @@ private struct EnTeteResumeDomaine: View {
                     }
                 }
             Text(titre)
-                .font(.subheadline.weight(.semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(couleur.texteDomaine(env))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -237,7 +207,7 @@ private struct EnTeteResumeDomaine: View {
     }
 }
 
-/// Corps commun : valeur en `title2` bold, ligne secondaire en
+/// Corps commun : valeur en `title` bold, ligne secondaire en
 /// `subheadline`. Seule la couleur de la valeur change selon l'état.
 private struct CorpsResume: View {
     let resume: ResumeDomaine
@@ -256,7 +226,7 @@ private struct CorpsResume: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(resume.valeur)
-                .font(.title2.weight(.bold))
+                .font(.title.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(styleValeur)
                 .lineLimit(1)
@@ -345,8 +315,6 @@ struct ApercuJournalResume: View {
                     CarteResumeCompacte(icone: "calendar.badge.clock", titre: "Épisodes", couleur: DomaineDiaviz.episodes.couleur, resume: episodes)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                LigneResumeJournal(icone: "externaldrive", titre: "Mes données")
-                    .padding(.top, 8)
         }
         .padding()
         .background(Color(.systemGroupedBackground))

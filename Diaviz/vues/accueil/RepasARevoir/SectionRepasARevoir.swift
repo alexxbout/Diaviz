@@ -20,9 +20,9 @@ import SwiftUI
 /// (potentiellement arbitraire) — et annonce le regroupement par moment de
 /// la page détail.
 ///
-/// Quand le tableau est vide, affiche un `CartePlaceholderAccueil` au lieu de
-/// se masquer — la structure de l'accueil reste la même avant et après le
-/// premier repas sorti de cible.
+/// Quand le tableau est vide, la section disparaît entièrement (ni carte
+/// d'attente, ni titre) : la carte « s'afficheront ici » alourdissait
+/// l'accueil pour ne rien dire (retirée le 6 décembre 2026).
 struct SectionRepasARevoir: View {
 
     let repas: [RepasARevoir]
@@ -36,23 +36,8 @@ struct SectionRepasARevoir: View {
 
     var body: some View {
         if repas.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Repas à revoir")
-                    .font(.title2.bold())
-                    .foregroundStyle(.primary)
-                    .padding(.leading, 4)
-                    .accessibilityAddTraits(.isHeader)
-
-                // Pas de compteur de progression ici, contrairement aux
-                // tendances ou aux glucides : « repas à revoir » n'attend
-                // aucun seuil de volume (un seul repas sorti de cible suffit
-                // à remonter). Afficher une barre laisserait croire à une
-                // collecte en cours qui n'existe pas.
-                CartePlaceholderAccueil(
-                    icone: "fork.knife",
-                    message: "Les repas dont la glycémie est sortie de cible s'afficheront ici."
-                )
-            }
+            // Rien à revoir : la section disparaît, sans carte d'attente.
+            EmptyView()
         } else if let onToutVoir {
             Button(action: onToutVoir) { carte }
                 .buttonStyle(.plain)
