@@ -59,7 +59,7 @@ nonisolated enum CalculRepasARevoir {
         let borne = maintenant.addingTimeInterval(-Double(fenetreJours) * 86_400)
         let recents = repas.filter { $0.heure >= borne && !$0.exclureDesAnalyses }
 
-        var groupes: [Set<String>: [Repas]] = [:]
+        var groupes: [CleGroupe: [Repas]] = [:]
         for r in recents {
             guard case .disponible = r.etatAnalyse else { continue }
             // Mêmes exclusions que l'analyse des ratios : un repas dont la
@@ -67,7 +67,7 @@ nonisolated enum CalculRepasARevoir {
             // compte ni comme occurrence ni comme dernier résultat. Il reste
             // dans `tousRepas` pour la superposition des faits sur les courbes.
             guard !idsPollues.contains(r.id) else { continue }
-            groupes[signature(r), default: []].append(r)
+            groupes[cleGroupe(r), default: []].append(r)
         }
 
         let cartes = groupes.values.compactMap {
@@ -94,6 +94,21 @@ nonisolated enum CalculRepasARevoir {
             .sorted(by: plusSevereEnPremier)
             .prefix(maxCartes)
             .map { $0 }
+    }
+
+    // MARK: - Clé de regroupement
+
+    /// Clé d'un groupe d'occurrences : la fiche repas quand le repas en est
+    /// une prise — elle prime sur la composition, choisie explicitement par
+    /// l'utilisateur —, sinon la signature de composition.
+    enum CleGroupe: Hashable, Sendable {
+        case fiche(UUID)
+        case signature(Set<String>)
+    }
+
+    static func cleGroupe(_ repas: Repas) -> CleGroupe {
+        if let idFiche = repas.idFiche { return .fiche(idFiche) }
+        return .signature(signature(repas))
     }
 
     // MARK: - Signature de composition
@@ -128,8 +143,12 @@ nonisolated enum CalculRepasARevoir {
         // Tolérance de portion : ne garde que les occurrences dont les
         // glucides totaux restent proches de la dernière (qui motive le
         // « à revoir »).
+        // Une fiche repas désigne déjà le même plat : la tolérance ne
+        // s'applique qu'aux groupes formés par la composition.
         let glucidesRef = dernier.totalGlucides
-        let occurrences = tries.filter { abs($0.totalGlucides - glucidesRef) <= toleranceGlucides }
+        let occurrences = dernier.idFiche != nil
+            ? tries
+            : tries.filter { abs($0.totalGlucides - glucidesRef) <= toleranceGlucides }
         guard occurrences.count >= occurrencesMinimales else { return nil }
 
         guard let courbeDerniere = courbeAffichage(dernier) else { return nil }

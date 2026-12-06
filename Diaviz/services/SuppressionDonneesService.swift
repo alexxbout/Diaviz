@@ -41,6 +41,10 @@ enum SuppressionDonneesService {
         supprimerToutes(Medicament.self, contexte: contexte)
         supprimerToutes(PeriodePause.self, contexte: contexte)
         supprimerToutes(EpisodeDeclare.self, contexte: contexte)
+        // Les photos partent en cascade avec leur fiche ; le second passage
+        // ramasse d'éventuelles photos orphelines.
+        supprimerToutes(FicheRepas.self, contexte: contexte)
+        supprimerToutes(PhotoFiche.self, contexte: contexte)
         // Filet de sécurité : d'éventuels `Aliment` orphelins (sans parent,
         // donc jamais atteints par une cascade) partent aussi.
         supprimerToutes(Aliment.self, contexte: contexte)

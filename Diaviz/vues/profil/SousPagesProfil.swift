@@ -52,6 +52,7 @@ struct SousPageRepas: View {
             SectionHorairesRepas()
             SectionRepasARevoirReglages()
             SectionNouvellesTendancesReglages()
+            SectionCleAPIFiches()
         }
         .formStyle(.grouped)
         .navigationTitle("Repas")

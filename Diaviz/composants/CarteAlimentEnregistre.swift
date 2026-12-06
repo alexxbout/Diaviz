@@ -48,10 +48,13 @@ struct CarteAlimentEnregistre: View {
 
             Spacer(minLength: 8)
 
-            Text("\(quantite)g")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .monospacedDigit()
+            // 0 g : prise d'une fiche repas, sans poids.
+            if quantite > 0 {
+                Text("\(quantite)g")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .monospacedDigit()
+            }
 
             // Dose par aliment masquée quand elle vaut 0 : en mode dose
             // globale, `enregistrerDepuisSaisie` remet chaque aliment à 0 (la

@@ -476,6 +476,7 @@ extension AppTabVues {
             for: GlucoseReading.self, Injection.self, Repas.self, Aliment.self,
                  ActiviteSportive.self, EtatDeclare.self, Medicament.self, PeriodePause.self,
                  EpisodeDeclare.self, Resucrage.self, ProfilUtilisateur.self, ChangementParametre.self,
+                 FicheRepas.self, PhotoFiche.self,
             configurations: config
         )
         let contexte = container.mainContext
