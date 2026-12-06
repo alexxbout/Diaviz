@@ -51,6 +51,25 @@ struct DetailRepasVue: View {
     @State private var afficherEvenements = false
     @State private var afficherModification = false
 
+    /// Fiches repas, pour retrouver celle de ce repas (peu nombreuses).
+    @Environment(\.modelContext) private var modelContext
+    @Query private var fiches: [FicheRepas]
+    @State private var creationFichePresentee = false
+    @State private var ficheCreee: FicheRepas?
+    @State private var rattachement: RattachementFiche?
+
+    /// Repas semblables proposés au rattachement après création d'une fiche.
+    private struct RattachementFiche: Identifiable {
+        let fiche: FicheRepas
+        let repas: [Repas]
+        var id: UUID { fiche.id }
+    }
+
+    private var ficheDuRepas: FicheRepas? {
+        guard let id = repas.idFiche else { return nil }
+        return fiches.first { $0.id == id && $0.estEncoreDansLeHub }
+    }
+
     // MARK: - Corps
 
     var body: some View {
@@ -76,6 +95,7 @@ struct DetailRepasVue: View {
                 sectionMetriques
                 sectionAliments
                 sectionInjection
+                sectionFiche
             }
             .padding(.vertical, 16)
         }
@@ -94,6 +114,15 @@ struct DetailRepasVue: View {
         }
         .navigationDestination(isPresented: $afficherModification) {
             AjouterRepasVue(repasAModifier: repas)
+        }
+        .sheet(isPresented: $creationFichePresentee, onDismiss: proposerRattachement) {
+            EditionFicheVue(fiche: nil, brouillon: brouillonFiche) { fiche in
+                FichesRepasService.rattacher([repas], a: fiche, contexte: modelContext)
+                ficheCreee = fiche
+            }
+        }
+        .sheet(item: $rattachement) { item in
+            SheetRattacherRepas(fiche: item.fiche, repas: item.repas)
         }
         .sheet(isPresented: $afficherEvenements) {
             SheetEvenementsRepas(evenements: repas.evenementsAffiches) { nouveaux in
@@ -297,6 +326,63 @@ struct DetailRepasVue: View {
                 }
             }
             .padding(.horizontal, 16)
+        }
+    }
+
+    // MARK: - Section 6 — Fiche repas
+    //
+    // Un repas pris depuis une fiche y mène ; un autre peut en devenir une
+    // (titre et glucides repris du repas). Pas de carte d'accueil : la fiche
+    // se consulte d'ici ou depuis « Mes fiches » à la saisie.
+
+    @ViewBuilder
+    private var sectionFiche: some View {
+        CarteRegroupee {
+            if let fiche = ficheDuRepas {
+                NavigationLink {
+                    PageFicheRepas(fiche: fiche)
+                } label: {
+                    HStack(spacing: 12) {
+                        VignetteFiche(fiche: fiche, taille: 36)
+                        Text("Voir la fiche")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(16)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    creationFichePresentee = true
+                } label: {
+                    Label("Créer une fiche depuis ce repas", systemImage: "menucard")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var brouillonFiche: BrouillonFiche {
+        BrouillonFiche(
+            titre: repas.aliments.map(\.nomAffiche).joined(separator: " + "),
+            emoji: repas.aliments.max(by: { $0.glucides < $1.glucides })?.emojiAffiche,
+            glucides: repas.totalGlucides,
+            source: .aliments
+        )
+    }
+
+    private func proposerRattachement() {
+        guard let fiche = ficheCreee else { return }
+        ficheCreee = nil
+        let semblables = FichesRepasService.repasSemblables(a: repas, parmi: repasService.repas)
+        if !semblables.isEmpty {
+            rattachement = RattachementFiche(fiche: fiche, repas: semblables)
         }
     }
 

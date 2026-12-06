@@ -1,0 +1,190 @@
+//
+//  ResultatsValeursPublieesVue.swift
+//  diaviz
+//
+
+import SwiftUI
+
+/// Résultat de la recherche des glucides publiés par l'enseigne : chaque
+/// élément trouvé avec sa portion, l'extrait de la source et le lien ; les
+/// éléments introuvables **sans chiffre** ; le total sourcé face à
+/// l'estimation de l'utilisateur. L'écart est affiché, jamais arbitré :
+/// l'utilisateur choisit.
+struct ResultatsValeursPublieesVue: View {
+
+    let titre: String
+    let enseigne: String
+    let estimation: Int?
+    let onUtiliser: (RechercheValeursPubliees.Resultat) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    @State private var resultat: RechercheValeursPubliees.Resultat?
+    @State private var erreur: String?
+    @State private var tentative = 0
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let resultat {
+                    contenu(resultat)
+                } else if let erreur {
+                    ContentUnavailableView {
+                        Label("Recherche impossible", systemImage: "exclamationmark.magnifyingglass")
+                    } description: {
+                        Text(erreur)
+                    } actions: {
+                        Button("Réessayer") {
+                            self.erreur = nil
+                            tentative += 1
+                        }
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Recherche des valeurs publiées…")
+                            .foregroundStyle(.secondary)
+                        Text("Peut prendre une minute.")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Valeurs publiées")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Fermer", role: .cancel) { dismiss() }
+                }
+            }
+            .task(id: tentative) { await rechercher() }
+        }
+    }
+
+    private func rechercher() async {
+        do {
+            resultat = try await RechercheValeursPubliees.rechercher(
+                titre: titre,
+                enseigne: enseigne.isEmpty ? nil : enseigne
+            )
+        } catch is CancellationError {
+            return
+        } catch {
+            self.erreur = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    // MARK: - Contenu
+
+    private func contenu(_ resultat: RechercheValeursPubliees.Resultat) -> some View {
+        let valeurs = resultat.valeurs
+        let sansChiffre = valeurs.introuvables + valeurs.rejetes
+        return List {
+            if !valeurs.valeurs.isEmpty {
+                Section {
+                    ForEach(valeurs.valeurs) { valeur in
+                        ligne(valeur)
+                    }
+                } header: {
+                    Text(enseigne.isEmpty ? titre : "\(titre) · \(enseigne)")
+                        .textCase(nil)
+                }
+            }
+
+            if !sansChiffre.isEmpty {
+                Section {
+                    ForEach(sansChiffre, id: \.self) { nom in
+                        HStack {
+                            Image(systemName: "circle.dashed")
+                                .foregroundStyle(.secondary)
+                            Text(nom)
+                            Spacer()
+                            Text("Introuvable")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("Introuvables")
+                } footer: {
+                    Text("Aucune valeur publiée vérifiable : pas de chiffre proposé.")
+                }
+            }
+
+            if valeurs.estVide {
+                Section {
+                    Text("Aucune valeur publiée n'a pu être vérifiée pour ce repas.")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Section {
+                    LabeledContent("Total sourcé", value: FormatFiche.glucides(valeurs.totalGlucides))
+                    LabeledContent("Votre estimation", value: estimation.map { "\($0) g" } ?? "—")
+                    if let estimation {
+                        let ecart = Int(valeurs.totalGlucides.rounded()) - estimation
+                        LabeledContent("Écart", value: ecart == 0 ? "aucun" : (ecart > 0 ? "+\(ecart) g" : "\(ecart) g"))
+                    }
+                } footer: {
+                    if !sansChiffre.isEmpty {
+                        Text("Le total sourcé ne compte pas les éléments introuvables.")
+                    } else {
+                        Text("Consultées le \(FormatFiche.date(resultat.dateConsultation)).")
+                    }
+                }
+
+                Section {
+                    Button {
+                        onUtiliser(resultat)
+                        dismiss()
+                    } label: {
+                        Text("Utiliser ces valeurs")
+                            .frame(maxWidth: .infinity)
+                    }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("Garder mon estimation")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+    }
+
+    private func ligne(_ valeur: ValeurPubliee) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(valeur.nom)
+                Spacer()
+                Text(FormatFiche.glucides(valeur.glucides))
+                    .bold()
+                    .monospacedDigit()
+            }
+            if let portion = valeur.portion {
+                Text(portion)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let extrait = valeur.extrait {
+                Text("« \(extrait) »")
+                    .font(.caption)
+                    .italic()
+                    .foregroundStyle(.secondary)
+            }
+            if let url = URL(string: valeur.sourceURL) {
+                Button {
+                    openURL(url)
+                } label: {
+                    Text(url.host() ?? valeur.sourceURL)
+                        .font(.caption)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}

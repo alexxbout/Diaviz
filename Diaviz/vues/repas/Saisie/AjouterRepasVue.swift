@@ -11,11 +11,12 @@ import VisionKit
 
 /// Catégories de filtrage disponibles dans la barre de segmentation.
 /// `.bruts` → recherche CIQUAL locale (à la frappe), `.produits` → recherche
-/// Open Food Facts (déclenchement explicite), `.mesAliments` → pas encore branché.
+/// Open Food Facts (déclenchement explicite), `.mesFiches` → repas
+/// personnalisés (`FicheRepas`), filtrés par la même barre de recherche.
 enum FiltreAliment: String, CaseIterable {
     case bruts = "Bruts"
     case produits = "Produits"
-    case mesAliments = "Mes aliments"
+    case mesFiches = "Mes fiches"
 }
 
 /// Vue principale de composition d'un repas.
@@ -299,7 +300,10 @@ struct AjouterRepasVue: View {
             ajustements: ajustements,
             evenements: evenements,
             exclureDesAnalyses: exclureDesAnalyses,
-            momentChoisi: momentChoisi
+            momentChoisi: momentChoisi,
+            // Repas pris depuis une fiche : rattaché à elle (première
+            // fiche du repas s'il y en a plusieurs).
+            idFiche: alimentsRepas.lazy.compactMap(\.idFiche).first
         )
         // Le verdict de ce repas n'est pas encore connu (CGM pas encore
         // rempli), mais un repas plus ancien a pu changer de statut entre
@@ -312,7 +316,8 @@ struct AjouterRepasVue: View {
         // réelle du repas — pas à la simple composition en cours.
         // La quantité est mémorisée en même temps : elle prérempli la
         // prochaine saisie du même aliment (`DetailAlimentSheet`).
-        for entree in alimentsRepas {
+        // Une prise de fiche n'est pas un aliment : rien à mémoriser.
+        for entree in alimentsRepas where entree.idFiche == nil {
             AlimentsRecentsService.shared.marquerUtilise(
                 entree.aliment, quantite: entree.quantiteGrammes, modeQuantite: entree.modeQuantite
             )
@@ -476,7 +481,14 @@ struct AjouterRepasVue: View {
     /// ou état vide selon le contexte et l'onglet.
     @ViewBuilder
     private var contenuPrincipal: some View {
-        if recherche.isEmpty {
+        if filtre == .mesFiches {
+            ListeFichesSaisie(
+                recherche: recherche,
+                margeBasse: alimentsRepas.isEmpty ? 0 : 100
+            ) { entree in
+                alimentsRepas.append(entree)
+            }
+        } else if recherche.isEmpty {
             vueRecents
         } else if filtre == .produits {
             vueResultatsProduits

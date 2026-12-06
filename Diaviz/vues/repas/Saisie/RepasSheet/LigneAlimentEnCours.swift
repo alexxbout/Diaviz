@@ -94,6 +94,8 @@ struct LigneAlimentEnCours: View {
 
     /// Quantité sans la dose, utilisée quand on affiche "sans insuline" en rouge.
     private var qteSeule: String {
+        // Une prise de fiche repas n'a pas de poids.
+        if entree.idFiche != nil { return "Fiche repas" }
         let grammes = entree.quantiteApproximative
             ? "≈ \(Int(entree.quantiteGrammes))g"
             : "\(Int(entree.quantiteGrammes))g"

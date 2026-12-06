@@ -403,11 +403,18 @@ struct RepasSheet: View {
         }
         // Sheet enfant — édition d'une entrée existante (tap sur une row).
         .sheet(item: $entreeEnEdition) { entree in
-            DetailAlimentSheet(
-                aliment: entree.aliment,
-                entreeExistante: entree
-            ) { entreeMaj in
-                remplacerEntree(entreeMaj)
+            if entree.idFiche != nil {
+                // Prise d'une fiche repas : seuls ses glucides se modifient.
+                SheetPriseFiche(entree: entree) { entreeMaj in
+                    remplacerEntree(entreeMaj)
+                }
+            } else {
+                DetailAlimentSheet(
+                    aliment: entree.aliment,
+                    entreeExistante: entree
+                ) { entreeMaj in
+                    remplacerEntree(entreeMaj)
+                }
             }
         }
         // Sheet d'ajustement intentionnel — ajout ou édition selon l'item.
