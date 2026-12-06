@@ -180,6 +180,17 @@ struct DetailScoreVue: View {
                     .frame(maxWidth: .infinity)
                 }
 
+                // Le score est en 6 h → 6 h, la journée en minuit → minuit :
+                // le lien ouvre le jour calendaire qui porte ce nom.
+                NavigationLink(destination: PageJournee(jour: jourConsulte)) {
+                    HStack {
+                        Text("Voir la journée complète")
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.plain)
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: jourConsulte)
         }

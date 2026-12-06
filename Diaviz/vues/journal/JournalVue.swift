@@ -55,6 +55,11 @@ struct JournalVue: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
 
+                        NavigationLink(destination: PageJournee()) {
+                            CarteJourneeJournal(cle: repas.count &+ injections.count &* 31 &+ resucrages.count &* 961
+                                                &+ activites.count &* 29_791)
+                        }
+                        .buttonStyle(.plain)
                         NavigationLink(destination: ListeRepasParSection()) { carteRepas }
                             .buttonStyle(.plain)
                         NavigationLink(destination: MedicationsVue()) { carteMedications }

@@ -154,7 +154,7 @@ extension Color {
 
 /// En-tête commun : pastille, nom du domaine en couleur, heure de la
 /// dernière saisie du jour, chevron.
-private struct EnTeteResumeDomaine: View {
+struct EnTeteResumeDomaine: View {
     let icone: String
     let titre: String
     let couleur: Color
@@ -209,7 +209,7 @@ private struct EnTeteResumeDomaine: View {
 
 /// Corps commun : valeur en `title` bold, ligne secondaire en
 /// `subheadline`. Seule la couleur de la valeur change selon l'état.
-private struct CorpsResume: View {
+struct CorpsResume: View {
     let resume: ResumeDomaine
     let couleur: Color
 

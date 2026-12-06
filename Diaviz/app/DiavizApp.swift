@@ -10,6 +10,9 @@ import SwiftData
 
 @main
 struct DiavizApp: App {
+    /// Masque d'orientation écran par écran (`VerrouOrientation`).
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     /// Hub d'événements SwiftData. Toutes les entités du hub sont modélisées et
     /// enregistrées d'un bloc (évite les migrations de schéma ultérieures), même
     /// si la saisie de certaines (état, médicament, pause) n'est pas encore
