@@ -231,6 +231,12 @@ nonisolated final class Repas {
     /// pour le classement automatique selon l'heure et les horaires du profil.
     var momentChoisi: String?
 
+    /// Fiche repas (`FicheRepas.id`) dont ce repas est une prise, `nil` pour
+    /// un repas composé aliment par aliment ou enregistré avant l'ajout du
+    /// champ (migration légère). Pas de relation SwiftData : supprimer ou
+    /// archiver une fiche ne touche jamais au repas.
+    var idFiche: UUID?
+
     /// Moment du repas : le choix manuel prime. **Seule lecture à utiliser**
     /// pour ranger un repas ou lui associer un ratio.
     nonisolated func section(horaires: HorairesRepas) -> SectionRepas {

@@ -66,6 +66,7 @@ enum ArchiveDonneesService {
             medicaments: tout(Medicament.self).map(MedicamentArchive.init),
             pauses: tout(PeriodePause.self).map(PauseArchive.init),
             episodes: tout(EpisodeDeclare.self).map(EpisodeArchive.init),
+            fiches: tout(FicheRepas.self).map(FicheArchive.init),
             glycemies: tout(GlucoseReading.self).map(GlycemieArchive.init),
             preferencesAliments: tout(PreferenceAlimentCiqual.self).map(PreferenceAlimentArchive.init),
             alimentsRecents: tout(AlimentRecentEnregistre.self).map(AlimentRecentArchive.init),
@@ -128,6 +129,7 @@ enum ArchiveDonneesService {
         for element in archive.medicaments { contexte.insert(element.versModele()) }
         for element in archive.pauses { contexte.insert(element.versModele()) }
         for element in archive.episodes { contexte.insert(element.versModele()) }
+        for element in archive.fiches { contexte.insert(element.versModele()) }
         for element in archive.glycemies { contexte.insert(element.versModele()) }
 
         for element in archive.changementsParametres { contexte.insert(element.versModele()) }
@@ -206,6 +208,8 @@ private struct Archive: Codable {
     var medicaments: [MedicamentArchive]
     var pauses: [PauseArchive]
     var episodes: [EpisodeArchive]
+    /// Fiches repas avec leurs photos (JPEG en base64 dans le JSON).
+    var fiches: [FicheArchive]
     var glycemies: [GlycemieArchive]
     var preferencesAliments: [PreferenceAlimentArchive]
     var alimentsRecents: [AlimentRecentArchive]
@@ -219,7 +223,7 @@ private struct Archive: Codable {
     /// échouer l'import entier.
     enum CodingKeys: String, CodingKey {
         case version, dateExport, profil, repas, injections, activites
-        case resucrages, etats, medicaments, pauses, episodes, glycemies
+        case resucrages, etats, medicaments, pauses, episodes, fiches, glycemies
         case preferencesAliments, alimentsRecents, contextes, repasMasques
         case changementsParametres, preferences
     }
@@ -236,6 +240,7 @@ private struct Archive: Codable {
         medicaments: [MedicamentArchive],
         pauses: [PauseArchive],
         episodes: [EpisodeArchive],
+        fiches: [FicheArchive],
         glycemies: [GlycemieArchive],
         preferencesAliments: [PreferenceAlimentArchive],
         alimentsRecents: [AlimentRecentArchive],
@@ -255,6 +260,7 @@ private struct Archive: Codable {
         self.medicaments = medicaments
         self.pauses = pauses
         self.episodes = episodes
+        self.fiches = fiches
         self.glycemies = glycemies
         self.preferencesAliments = preferencesAliments
         self.alimentsRecents = alimentsRecents
@@ -277,6 +283,7 @@ private struct Archive: Codable {
         medicaments = try valeurs.decodeIfPresent([MedicamentArchive].self, forKey: .medicaments) ?? []
         pauses = try valeurs.decodeIfPresent([PauseArchive].self, forKey: .pauses) ?? []
         episodes = try valeurs.decodeIfPresent([EpisodeArchive].self, forKey: .episodes) ?? []
+        fiches = try valeurs.decodeIfPresent([FicheArchive].self, forKey: .fiches) ?? []
         glycemies = try valeurs.decodeIfPresent([GlycemieArchive].self, forKey: .glycemies) ?? []
         preferencesAliments = try valeurs.decodeIfPresent(
             [PreferenceAlimentArchive].self, forKey: .preferencesAliments
@@ -440,6 +447,7 @@ private struct RepasArchive: Codable {
     var exclureDesAnalyses: Bool
     var dateModification: Date? = nil
     var momentChoisi: String? = nil
+    var idFiche: UUID? = nil
 
     init(_ modele: Repas) {
         id = modele.id
@@ -458,6 +466,7 @@ private struct RepasArchive: Codable {
         exclureDesAnalyses = modele.exclureDesAnalyses
         dateModification = modele.dateModification
         momentChoisi = modele.momentChoisi
+        idFiche = modele.idFiche
     }
 
     func versModele() -> Repas {
@@ -479,6 +488,7 @@ private struct RepasArchive: Codable {
         )
         repas.dateModification = dateModification
         repas.momentChoisi = momentChoisi
+        repas.idFiche = idFiche
         return repas
     }
 }
@@ -696,6 +706,62 @@ private struct EpisodeArchive: Codable {
             titre: titre, note: note, bilan: bilan,
             exclureDesAnalyses: exclureDesAnalyses, inclureAuRapport: inclureAuRapport
         )
+    }
+}
+
+private struct FicheArchive: Codable {
+    struct PhotoArchive: Codable {
+        var id: UUID
+        var donnees: Data
+        var ordre: Int
+        var dateAjout: Date
+    }
+
+    var id: UUID
+    var titre: String
+    var emoji: String?
+    var enseigne: String?
+    var note: String?
+    var glucidesEstimes: Int
+    var sourceGlucides: SourceGlucidesFiche
+    var sourceURL: String?
+    var sourceExtrait: String?
+    var sourceDateConsultation: Date?
+    var dateCreation: Date
+    var archivee: Bool
+    var photos: [PhotoArchive]
+
+    init(_ modele: FicheRepas) {
+        id = modele.id
+        titre = modele.titre
+        emoji = modele.emoji
+        enseigne = modele.enseigne
+        note = modele.note
+        glucidesEstimes = modele.glucidesEstimes
+        sourceGlucides = modele.sourceGlucides
+        sourceURL = modele.sourceURL
+        sourceExtrait = modele.sourceExtrait
+        sourceDateConsultation = modele.sourceDateConsultation
+        dateCreation = modele.dateCreation
+        archivee = modele.archivee
+        photos = modele.photos.compactMap { photo in
+            photo.donnees.map { PhotoArchive(id: photo.id, donnees: $0, ordre: photo.ordre, dateAjout: photo.dateAjout) }
+        }
+    }
+
+    func versModele() -> FicheRepas {
+        let fiche = FicheRepas(
+            id: id, titre: titre, emoji: emoji, enseigne: enseigne, note: note,
+            glucidesEstimes: glucidesEstimes, sourceGlucides: sourceGlucides, dateCreation: dateCreation
+        )
+        fiche.sourceURL = sourceURL
+        fiche.sourceExtrait = sourceExtrait
+        fiche.sourceDateConsultation = sourceDateConsultation
+        fiche.archivee = archivee
+        fiche.photos = photos.map {
+            PhotoFiche(id: $0.id, donnees: $0.donnees, ordre: $0.ordre, dateAjout: $0.dateAjout)
+        }
+        return fiche
     }
 }
 

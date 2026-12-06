@@ -45,6 +45,8 @@ struct DiavizApp: App {
             AlimentRecentEnregistre.self,
             ContexteNormaliseEnregistre.self,
             RepasARevoirMasque.self,
+            FicheRepas.self,
+            PhotoFiche.self,
         ])
         #if DEMO
         // App « Diaviz Démo » : hub en mémoire, sans iCloud, rempli au

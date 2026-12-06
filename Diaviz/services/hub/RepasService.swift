@@ -200,7 +200,8 @@ final class RepasService {
         ajustements: [Ajustement] = [],
         evenements: [EvenementRepas] = [],
         exclureDesAnalyses: Bool = false,
-        momentChoisi: SectionRepas? = nil
+        momentChoisi: SectionRepas? = nil,
+        idFiche: UUID? = nil
     ) -> Repas? {
         let alimentsHub = entrees.map(Aliment.init(depuis:))
         guard !alimentsHub.isEmpty else { return nil }
@@ -219,6 +220,7 @@ final class RepasService {
             exclureDesAnalyses: exclureDesAnalyses
         )
         nouveau.momentChoisi = momentChoisi?.rawValue
+        nouveau.idFiche = idFiche
         // IOB actif juste avant le repas — snapshot figé du contexte insuline
         // (dérivé du hub à la saisie, donc avant le bolus de ce repas). `nil` si
         // négligeable, pour ne pas afficher un badge « 0u ».
@@ -414,6 +416,7 @@ final class RepasService {
         )
         copie.dateModification = unRepas.dateModification
         copie.momentChoisi = unRepas.momentChoisi
+        copie.idFiche = unRepas.idFiche
         return copie
     }
 
@@ -581,7 +584,9 @@ extension Aliment {
         self.init(
             emoji: entree.emojiFige ?? entree.aliment.emoji ?? "🍽",
             nom: entree.nomFige ?? entree.aliment.nom,
-            quantite: Int(entree.quantiteGrammes.rounded()),
+            // Une prise de fiche repas n'a pas de poids : seuls ses glucides
+            // ont un sens.
+            quantite: entree.idFiche != nil ? 0 : Int(entree.quantiteGrammes.rounded()),
             glucides: Int(entree.glucides.rounded()),
             insuline: entree.doseInsuline ?? 0,
             // Miniature 200 px : suffisante pour les rows du journal.
@@ -599,6 +604,45 @@ extension EntreeAliment {
     /// Préfixe des fiches reconstruites depuis un repas enregistré : jamais un
     /// vrai code-barres.
     static let prefixeCodeFige = "repas-"
+
+    /// Préfixe des entrées créées depuis une fiche repas, suivi de l'id de
+    /// la fiche. Commence par `prefixeCodeFige` : jamais pris pour un vrai
+    /// code-barres.
+    static let prefixeCodeFiche = prefixeCodeFige + "fiche-"
+
+    /// Entrée unique d'une prise de fiche : le titre de la fiche et ses
+    /// glucides. Une prise n'a pas de poids : la « quantité » interne porte
+    /// directement les glucides (100 g de glucides pour 100), et la quantité
+    /// enregistrée vaut 0. Aucune dose : l'app ne suggère jamais de dose.
+    init(fiche id: UUID, titre: String, emoji: String, glucides: Int) {
+        self.init(
+            aliment: .off(AlimentOFF(
+                code: Self.prefixeCodeFiche + id.uuidString, nom: titre, marque: nil, calories: nil,
+                glucides: 100, sucres: nil, proteines: nil, lipides: nil, fibres: nil,
+                imagePetiteURL: nil, imageURL: nil
+            )),
+            quantiteGrammes: Double(max(0, glucides)),
+            quantiteApproximative: false,
+            doseInsuline: nil,
+            note: "",
+            nomFige: titre,
+            emojiFige: emoji
+        )
+    }
+
+    /// Même prise de fiche, avec d'autres glucides (même `id` : remplace
+    /// l'entrée dans le repas en cours).
+    func avecGlucides(_ glucides: Int) -> EntreeAliment {
+        var copie = self
+        copie.quantiteGrammes = Double(max(0, glucides)) * 100 / max(aliment.glucides, 1)
+        return copie
+    }
+
+    /// Id de la fiche repas dont vient cette entrée, `nil` pour un aliment.
+    var idFiche: UUID? {
+        guard case .off(let produit) = aliment, produit.code.hasPrefix(Self.prefixeCodeFiche) else { return nil }
+        return UUID(uuidString: String(produit.code.dropFirst(Self.prefixeCodeFiche.count)))
+    }
 
     /// Rouvre un aliment enregistré pour modification. Le hub ne garde que des
     /// valeurs figées : la fiche d'origine sert si elle redonne les glucides
