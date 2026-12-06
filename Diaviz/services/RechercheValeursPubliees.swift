@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import OSLog
 
 /// Recherche, pour une fiche repas, des **glucides publiés par l'enseigne**,
 /// via l'API Claude (recherche et lecture web côté serveur Anthropic).
@@ -72,7 +73,8 @@ nonisolated enum RechercheValeursPubliees {
     "nom" est le nom court de l'élément (quelques mots), "raison" une raison de 80 caractères au plus. \
     N'estime jamais, ne déduis jamais, n'utilise jamais une base générique ou une recette type.
     - Si une page officielle que tu as consultée montre une photo du produit, donne l'URL https \
-    directe de l'image dans "images" (4 au plus par élément, vide sinon). N'invente jamais une URL d'image.
+    directe et complète de l'image dans "images" (4 au plus par élément, vide sinon), \
+    telle qu'elle apparaît dans la page, même si elle est hébergée sur un autre domaine. N'invente jamais une URL d'image.
     - Ne donne aucun conseil, aucune dose, aucun commentaire.
 
     Réponds uniquement par un objet JSON, sans texte autour :
@@ -134,6 +136,13 @@ nonisolated enum RechercheValeursPubliees {
         )
         valeurs.rechercheIncomplete = ValidationValeursPubliees.limiteOutilsAtteinte(blocs: blocs)
             || ValidationValeursPubliees.limiteMentionnee(valeurs.introuvables)
+        #if DEBUG
+        let proposees = brute.items.reduce(0) { $0 + $1.images.count }
+        let gardees = valeurs.valeurs.reduce(0) { $0 + $1.images.count }
+        Logger(subsystem: "fr.al3xdre.diaviz", category: "ImagesProduit").debug(
+            "Pages consultées : \(urls.count, privacy: .public) ; images proposées par le modèle : \(proposees, privacy: .public), gardées : \(gardees, privacy: .public)"
+        )
+        #endif
         return Resultat(valeurs: valeurs, dateConsultation: Date(), urlsConsultees: urls)
     }
 

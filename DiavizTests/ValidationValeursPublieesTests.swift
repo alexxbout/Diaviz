@@ -147,6 +147,31 @@ struct ValidationValeursPublieesTests {
         ).count == 1)
     }
 
+    @Test("Photos : CDN d'images accepté s'il est cité dans une page lue, URL relative résolue")
+    func cdnEtRelatives() {
+        let consultees: Set<String> = ["mcdonalds.fr/nos-produits/nos-burgers/filet-o-fish"]
+        let lu = #"<img src="https://eu-images.contentstack.com/v3/assets/autre.jpg">"#
+        let retenues = ValidationValeursPubliees.imagesRetenues([
+            "https://eu-images.contentstack.com/v3/assets/filet.jpg",   // hôte cité dans la page lue
+            "/images/filet-o-fish.png",                                   // relative à la page source
+            "https://autre-cdn.net/filet.jpg",                            // ni consulté ni cité
+        ], urlsConsultees: consultees, textesLus: lu,
+           base: URL(string: "https://www.mcdonalds.fr/nos-produits/nos-burgers/filet-o-fish"))
+        #expect(retenues.map(\.absoluteString) == [
+            "https://eu-images.contentstack.com/v3/assets/filet.jpg",
+            "https://www.mcdonalds.fr/images/filet-o-fish.png",
+        ])
+    }
+
+    @Test("Domaine enregistrable : sous-domaines et suffixes à deux niveaux")
+    func domaineEnregistrable() {
+        #expect(ValidationValeursPubliees.domaine(hote: "www.mcdonalds.fr") == "mcdonalds.fr")
+        #expect(ValidationValeursPubliees.domaine(hote: "img.cdn.mcdonalds.fr") == "mcdonalds.fr")
+        #expect(ValidationValeursPubliees.domaine(hote: "www.pret.co.uk") == "pret.co.uk")
+        #expect(ValidationValeursPubliees.domaine(hote: "co.uk") == nil)
+        #expect(ValidationValeursPubliees.domaine(hote: "localhost") == nil)
+    }
+
     @Test("Photos : 4 au plus par élément")
     func imagesMax() {
         let urls = (1...6).map { "https://exemple.fr/\($0).jpg" }

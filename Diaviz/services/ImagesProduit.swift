@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import OSLog
 import UIKit
 
 /// Photo de produit candidate, déjà téléchargée et lisible.
@@ -26,15 +27,28 @@ nonisolated enum ImagesProduit {
     private static let tailleMaxPage = 1_500_000
     private static let tailleMaxImage = 15_000_000
     private static let delai: TimeInterval = 15
+    private static let journal = Logger(subsystem: "fr.al3xdre.diaviz", category: "ImagesProduit")
+
+    /// Diagnostic en Debug seulement : aucune trace en Release.
+    private static func diagnostic(_ message: String) {
+        #if DEBUG
+        journal.debug("\(message, privacy: .public)")
+        #endif
+    }
 
     static func candidats(
         pour valeur: ValeurPubliee, urlsConsultees: Set<String>, session: URLSession = .shared
     ) async -> [PhotoProduitTrouvee] {
-        var brutes = valeur.images.map(\.absoluteString)
-        if let page = URL(string: valeur.sourceURL), let apercu = await imageApercu(de: page, session: session) {
-            brutes.append(apercu.absoluteString)
+        // Images du modèle : déjà filtrées par `ValidationValeursPubliees`
+        // (domaine consulté, hôte ou adresse cités dans une page lue).
+        var urls = valeur.images
+        // Image d'aperçu déclarée par la page source elle-même (page
+        // consultée) : acceptée quel que soit son domaine (CDN de l'enseigne).
+        if let page = URL(string: valeur.sourceURL), let apercu = await imageApercu(de: page, session: session),
+           apercu.scheme?.lowercased() == "https", !urls.contains(apercu) {
+            urls.append(apercu)
         }
-        let urls = ValidationValeursPubliees.imagesRetenues(brutes, urlsConsultees: urlsConsultees)
+        diagnostic("\(valeur.nom) : \(valeur.images.count) image(s) du modèle, \(urls.count) candidate(s)")
         return await withTaskGroup(of: (Int, PhotoProduitTrouvee?).self) { groupe in
             for (index, url) in urls.enumerated() {
                 groupe.addTask { (index, await charger(url, session: session)) }
@@ -53,10 +67,21 @@ nonisolated enum ImagesProduit {
         var requete = URLRequest(url: page, timeoutInterval: delai)
         requete.setValue("text/html", forHTTPHeaderField: "Accept")
         guard let (donnees, reponse) = try? await session.data(for: requete),
-              let http = reponse as? HTTPURLResponse, http.statusCode == 200,
-              (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().contains("html") else { return nil }
+              let http = reponse as? HTTPURLResponse else {
+            diagnostic("Aperçu \(page.host() ?? "") : échec réseau")
+            return nil
+        }
+        guard http.statusCode == 200,
+              (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().contains("html") else {
+            // Un site qui refuse l'app (403…) n'est pas contourné.
+            diagnostic("Aperçu \(page.host() ?? "") : HTTP \(http.statusCode)")
+            return nil
+        }
         let html = String(decoding: donnees.prefix(tailleMaxPage), as: UTF8.self)
-        guard let lien = extraireImageApercu(html: html) else { return nil }
+        guard let lien = extraireImageApercu(html: html) else {
+            diagnostic("Aperçu \(page.host() ?? "") : pas d'og:image")
+            return nil
+        }
         return URL(string: lien, relativeTo: page)?.absoluteURL
     }
 
@@ -90,7 +115,10 @@ nonisolated enum ImagesProduit {
         guard let (donnees, reponse) = try? await session.data(for: URLRequest(url: url, timeoutInterval: delai)),
               (reponse as? HTTPURLResponse)?.statusCode == 200,
               donnees.count <= tailleMaxImage,
-              let image = UIImage(data: donnees), image.size.width >= 80, image.size.height >= 80 else { return nil }
+              let image = UIImage(data: donnees), image.size.width >= 80, image.size.height >= 80 else {
+            diagnostic("Image ignorée (illisible, trop petite ou refusée) : \(url.host() ?? "")")
+            return nil
+        }
         return PhotoProduitTrouvee(url: url, donnees: donnees)
     }
 }

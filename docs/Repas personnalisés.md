@@ -45,7 +45,8 @@ N'apparaît que si une clé d'API Anthropic est enregistrée (Profil → Repas �
 ### Photos du produit
 
 - Candidates par élément trouvé : les URL d'image rapportées par le modèle (4 au plus), plus l'image d'aperçu (`og:image`) de la page source, lue par l'app.
-- Gardées seulement en `https` et si leur domaine correspond à une page réellement consultée (ou si l'adresse figure dans une page lue). Dédoublonnées ; une image qui ne se charge pas est ignorée sans message.
+- Gardées seulement en `https` et si : même domaine enregistrable qu'une page consultée, ou hôte (CDN d'images) / adresse cités dans le texte d'une page lue. L'image d'aperçu déclarée par la page source est acceptée quel que soit son domaine. Adresses relatives résolues contre la page source. Dédoublonnées ; une image qui ne se charge pas est ignorée sans message.
+- Un site qui refuse l'app (HTTP 403, cas de mcdonalds.fr pour un client non navigateur) n'est **pas** contourné : pas de faux User-Agent de navigateur. Il reste alors les images que le modèle a vues dans les pages lues côté Anthropic. Diagnostic en Debug : catégorie `ImagesProduit` dans la console.
 - L'app contacte alors directement le site de l'enseigne (page source et images) ; aucune donnée de l'utilisateur n'est envoyée.
 - Écran résultat : une vignette par élément s'il y a au moins une candidate, la première présélectionnée ; toucher ouvre une grille pour en choisir une autre ou « Aucune ». Aucune image trouvée : rien ne s'affiche.
 - « Utiliser ces valeurs » ajoute les images choisies à la fiche, réduites comme les autres photos, marquées « Photo de l'enseigne » (`PhotoFiche.deLEnseigne`) et placées après les photos personnelles. Elles se retirent comme les autres.

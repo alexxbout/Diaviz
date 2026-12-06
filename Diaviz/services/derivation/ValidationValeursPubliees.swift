@@ -186,8 +186,8 @@ nonisolated enum ValidationValeursPubliees {
     static func valider(
         _ reponse: ReponseBrute, urlsConsultees: Set<String>, textesLus: String = ""
     ) -> ResultatValeursPubliees {
-        func images(_ brutes: [String]) -> [URL] {
-            imagesRetenues(brutes, urlsConsultees: urlsConsultees, textesLus: textesLus)
+        func images(_ brutes: [String], base: String) -> [URL] {
+            imagesRetenues(brutes, urlsConsultees: urlsConsultees, textesLus: textesLus, base: URL(string: base))
         }
         var valeurs: [ValeurPubliee] = []
         var rejetes: [ElementIntrouvable] = []
@@ -206,7 +206,7 @@ nonisolated enum ValidationValeursPubliees {
                 portion: item.portion?.nonVide,
                 sourceURL: url.trimmingCharacters(in: .whitespacesAndNewlines),
                 extrait: item.extrait?.nonVide,
-                images: images(item.images)
+                images: images(item.images, base: url)
             ))
         }
         let introuvables = reponse.introuvables.compactMap { element -> ElementIntrouvable? in
@@ -229,30 +229,53 @@ nonisolated enum ValidationValeursPubliees {
         return []
     }
 
-    /// Une photo n'est gardée que si elle est en `https` et qu'elle vient du
-    /// site d'une page réellement consultée (même domaine), ou que son
-    /// adresse figure telle quelle dans une page lue. Jamais une image prise
-    /// au hasard sur le web.
-    static func imagesRetenues(_ brutes: [String], urlsConsultees: Set<String>, textesLus: String = "") -> [URL] {
+    /// Une photo n'est gardée que si elle est en `https` et qu'elle vient :
+    /// - du même domaine enregistrable qu'une page réellement consultée ;
+    /// - ou d'un hôte cité dans le texte d'une page lue (CDN d'images
+    ///   référencé par la page officielle elle-même) ;
+    /// - ou si son adresse figure telle quelle dans une page lue.
+    /// Une adresse relative est résolue par rapport à `base` (page source).
+    /// Jamais une image prise au hasard sur le web.
+    static func imagesRetenues(
+        _ brutes: [String], urlsConsultees: Set<String>, textesLus: String = "", base: URL? = nil
+    ) -> [URL] {
         let domaines = Set(urlsConsultees.compactMap { domaine(hote: String($0.prefix { $0 != "/" && $0 != "?" })) })
+        let texteLuMinuscule = textesLus.lowercased()
         var retenues: [URL] = []
         for brute in brutes {
             let texte = brute.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let url = URL(string: texte), url.scheme?.lowercased() == "https",
+            guard !texte.isEmpty, let url = URL(string: texte, relativeTo: base)?.absoluteURL,
+                  url.scheme?.lowercased() == "https",
                   let hote = url.host()?.lowercased(), !retenues.contains(url) else { continue }
             let domaineConsulte = domaine(hote: hote).map { domaines.contains($0) } ?? false
-            guard domaineConsulte || textesLus.contains(texte) else { continue }
+            let citee = !textesLus.isEmpty
+                && (textesLus.contains(texte) || texteLuMinuscule.contains("//" + hote + "/"))
+            guard domaineConsulte || citee else { continue }
             retenues.append(url)
             if retenues.count == imagesMaxParElement { break }
         }
         return retenues
     }
 
-    /// Deux derniers libellés de l'hôte (`cdn.exemple.fr` → `exemple.fr`).
+    /// Suffixes publics à deux niveaux les plus courants : le domaine
+    /// enregistrable garde alors trois libellés (`www.exemple.co.uk` →
+    /// `exemple.co.uk`).
+    private static let suffixesDoubles: Set<String> = [
+        "co.uk", "org.uk", "ac.uk", "gouv.fr", "asso.fr", "com.au", "net.au", "co.nz",
+        "co.jp", "com.br", "com.mx", "co.za", "com.tr", "com.cn", "co.in", "com.sg",
+    ]
+
+    /// Domaine enregistrable de l'hôte (eTLD+1, approché) :
+    /// `cdn.exemple.fr` → `exemple.fr`.
     static func domaine(hote: String) -> String? {
-        let libelles = hote.lowercased().split(separator: ".")
+        let libelles = hote.lowercased().split(separator: ".").map(String.init)
         guard libelles.count >= 2 else { return nil }
-        return libelles.suffix(2).joined(separator: ".")
+        let deuxDerniers = libelles.suffix(2).joined(separator: ".")
+        if suffixesDoubles.contains(deuxDerniers) {
+            guard libelles.count >= 3 else { return nil }
+            return libelles.suffix(3).joined(separator: ".")
+        }
+        return deuxDerniers
     }
 
     /// Texte des pages lues par l'outil de lecture web (`web_fetch_result`),
