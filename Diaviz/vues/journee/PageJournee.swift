@@ -95,6 +95,7 @@ struct PageJournee: View {
                 enteteJour
                 ResumeJourneeCarte(journee: journee)
                 if let e = journee.episodes.first { bandeauEpisode(e) }
+                FiltresJourneeVue(actifs: filtres, basculer: basculer)
                 VStack(spacing: 10) {
                     SelecteurDureeJournee(duree: $duree)
                         .padding(.horizontal, 6)
@@ -111,7 +112,6 @@ struct PageJournee: View {
                 .padding(.vertical, 12)
                 .surfaceCarte()
                 PanneauSelectionJournee(journee: journee, instant: selection, effacer: { selection = nil })
-                FiltresJourneeVue(actifs: filtres, basculer: basculer)
                 JournalJourneeVue(journee: journee, filtres: filtres, selection: $selection)
             }
             .padding(.horizontal)
