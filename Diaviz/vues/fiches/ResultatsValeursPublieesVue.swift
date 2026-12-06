@@ -96,21 +96,17 @@ struct ResultatsValeursPublieesVue: View {
 
             if !sansChiffre.isEmpty {
                 Section {
-                    ForEach(sansChiffre, id: \.self) { nom in
-                        HStack {
-                            Image(systemName: "circle.dashed")
-                                .foregroundStyle(.secondary)
-                            Text(nom)
-                            Spacer()
-                            Text("Introuvable")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                    ForEach(sansChiffre) { element in
+                        ligneIntrouvable(element, incomplete: valeurs.rechercheIncomplete)
                     }
                 } header: {
-                    Text("Introuvables")
+                    Text(valeurs.rechercheIncomplete ? "Sans valeur" : "Introuvables")
                 } footer: {
-                    Text("Aucune valeur publiée vérifiable : pas de chiffre proposé.")
+                    if valeurs.rechercheIncomplete {
+                        Text("La limite de recherche a été atteinte avant la fin : une valeur publiée peut exister. Pas de chiffre proposé.")
+                    } else {
+                        Text("Aucune valeur publiée vérifiable : pas de chiffre proposé.")
+                    }
                 }
             }
 
@@ -151,6 +147,29 @@ struct ResultatsValeursPublieesVue: View {
                     }
                 }
             }
+        }
+    }
+
+    private func ligneIntrouvable(_ element: ElementIntrouvable, incomplete: Bool) -> some View {
+        let rejete = element.raison == ValidationValeursPubliees.raisonSourceNonConsultee
+        return HStack(alignment: .firstTextBaseline) {
+            Image(systemName: "circle.dashed")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ValidationValeursPubliees.tronquer(element.nom, a: ValidationValeursPubliees.longueurMaxNom))
+                    .lineLimit(2)
+                if let raison = element.raison {
+                    Text(ValidationValeursPubliees.tronquer(raison, a: ValidationValeursPubliees.longueurMaxRaison))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer()
+            Text(incomplete && !rejete ? "Recherche incomplète" : "Introuvable")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)
         }
     }
 

@@ -63,12 +63,15 @@ nonisolated enum RechercheValeursPubliees {
     (site officiel, fiche ou PDF nutritionnel officiel), pour le pays indiqué.
     - Chaque valeur retenue doit venir d'une page que tu as réellement consultée avec tes outils ; \
     donne son URL exacte et un extrait court, cité mot pour mot, qui contient le chiffre.
-    - Si tu ne trouves pas de valeur publiée pour un élément, mets-le dans "introuvables". \
+    - Privilégie l'ouverture du PDF ou de la page nutrition officielle de l'enseigne \
+    (fiche produit, page nutrition ou allergènes) plutôt que des recherches supplémentaires.
+    - Si tu ne trouves pas de valeur publiée pour un élément, mets-le dans "introuvables" : \
+    "nom" est le nom court de l'élément (quelques mots), "raison" une raison de 80 caractères au plus. \
     N'estime jamais, ne déduis jamais, n'utilise jamais une base générique ou une recette type.
     - Ne donne aucun conseil, aucune dose, aucun commentaire.
 
     Réponds uniquement par un objet JSON, sans texte autour :
-    {"items":[{"nom":"…","glucides_g":0,"portion":"…","source_url":"https://…","extrait":"…"}],"introuvables":["…"]}
+    {"items":[{"nom":"…","glucides_g":0,"portion":"…","source_url":"https://…","extrait":"…"}],"introuvables":[{"nom":"…","raison":"…"}]}
     """
 
     // MARK: - Recherche
@@ -121,10 +124,10 @@ nonisolated enum RechercheValeursPubliees {
             throw Erreur.reponseIllisible
         }
         let urls = ValidationValeursPubliees.urlsConsultees(blocs: blocs)
-        return Resultat(
-            valeurs: ValidationValeursPubliees.valider(brute, urlsConsultees: urls),
-            dateConsultation: Date()
-        )
+        var valeurs = ValidationValeursPubliees.valider(brute, urlsConsultees: urls)
+        valeurs.rechercheIncomplete = ValidationValeursPubliees.limiteOutilsAtteinte(blocs: blocs)
+            || ValidationValeursPubliees.limiteMentionnee(valeurs.introuvables)
+        return Resultat(valeurs: valeurs, dateConsultation: Date())
     }
 
     private static func envoyer(messages: [Any], cle: String, session: URLSession) async throws -> [String: Any] {
@@ -137,10 +140,10 @@ nonisolated enum RechercheValeursPubliees {
                 [
                     "type": "web_search_20260318",
                     "name": "web_search",
-                    "max_uses": 3,
+                    "max_uses": 5,
                     "user_location": ["type": "approximate", "country": "FR"],
                 ],
-                ["type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 3],
+                ["type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 8],
             ],
             // Si le modèle décline, le serveur bascule sur un modèle de repli
             // adapté plutôt que d'échouer.

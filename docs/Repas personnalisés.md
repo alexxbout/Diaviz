@@ -36,10 +36,11 @@ Titre, emoji, enseigne, photos (photothèque et appareil photo), « Glucides que
 N'apparaît que si une clé d'API Anthropic est enregistrée (Profil → Repas → « Valeurs publiées des fiches »). La clé vit dans le **Trousseau** de l'iPhone (`WhenUnlockedThisDeviceOnly`) : jamais dans le code, un fichier, `UserDefaults` ou iCloud, jamais réaffichée.
 
 - **Envoyé** : titre, enseigne, pays (France). **Jamais** : glycémie, dose, photo.
-- Appel REST direct à l'API Messages (`claude-opus-5-5`), outils serveur recherche web et lecture web (3 utilisations chacun au plus), reprise automatique sur `pause_turn`, refus traité comme un échec explicite.
+- Appel REST direct à l'API Messages (`claude-opus-5-5`), outils serveur recherche web (5 utilisations au plus) et lecture web (8 au plus), consigne d'ouvrir la page ou le PDF nutrition officiel plutôt que de multiplier les recherches, reprise automatique sur `pause_turn`, refus traité comme un échec explicite.
 - Consigne : seulement les valeurs publiées par l'enseigne elle-même, chacune avec URL et extrait cité ; sinon « introuvable ». Jamais d'estimation.
 - **Contrôle dans le code** (`ValidationValeursPubliees`) : une valeur n'est gardée que si son URL figure parmi les pages réellement renvoyées par les outils dans la même réponse (schéma, `www.`, fragment et `/` final ignorés). Sinon elle passe en introuvable, **sans son chiffre**. Le modèle peut inventer une URL ; ce contrôle ne dépend pas de lui.
-- Écran résultat : éléments avec portion, extrait et lien ; introuvables sans chiffre ; total sourcé, estimation de l'utilisateur, écart (affiché, jamais arbitré). « Utiliser ces valeurs » enregistre le total, les URL, les extraits et la date ; « Garder mon estimation » ne change rien.
+- Introuvables au format `{nom, raison}` (raison de 80 caractères au plus ; l'ancien format chaîne reste accepté ; textes trop longs coupés à l'affichage). Écartés par le contrôle : raison « Source non consultée ». Limite des outils atteinte (`max_uses_exceeded`, ou mentionnée par le modèle) : « Recherche incomplète » au lieu de « Introuvable ».
+- Écran résultat : éléments avec portion, extrait et lien ; introuvables sans chiffre, nom puis raison en petit ; total sourcé, estimation de l'utilisateur, écart (affiché, jamais arbitré). « Utiliser ces valeurs » enregistre le total, les URL, les extraits et la date ; « Garder mon estimation » ne change rien.
 
 ## Page fiche
 

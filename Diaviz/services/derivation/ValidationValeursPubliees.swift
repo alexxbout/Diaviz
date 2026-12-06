@@ -16,15 +16,31 @@ nonisolated struct ValeurPubliee: Identifiable, Sendable, Equatable {
     let extrait: String?
 }
 
+/// Élément sans valeur publiée retenue : listé sans chiffre, avec une raison
+/// courte quand elle est connue.
+nonisolated struct ElementIntrouvable: Identifiable, Sendable, Equatable {
+    var id: String { nom + "|" + (raison ?? "") }
+    let nom: String
+    let raison: String?
+
+    init(nom: String, raison: String? = nil) {
+        self.nom = nom
+        self.raison = raison
+    }
+}
+
 /// Résultat contrôlé d'une recherche des valeurs publiées.
 nonisolated struct ResultatValeursPubliees: Sendable, Equatable {
     let valeurs: [ValeurPubliee]
     /// Éléments sans valeur publiée trouvée : listés sans chiffre.
-    let introuvables: [String]
+    let introuvables: [ElementIntrouvable]
     /// Éléments écartés par le contrôle : chiffre annoncé, mais source jamais
     /// consultée pendant la recherche (ou sans chiffre exploitable). Affichés
     /// comme introuvables, jamais avec le chiffre annoncé.
-    let rejetes: [String]
+    let rejetes: [ElementIntrouvable]
+    /// La limite d'utilisation des outils web a été atteinte : un élément
+    /// introuvable n'a peut-être simplement pas été cherché jusqu'au bout.
+    var rechercheIncomplete: Bool = false
 
     var totalGlucides: Double { valeurs.reduce(0) { $0 + $1.glucides } }
     var estVide: Bool { valeurs.isEmpty }
@@ -67,15 +83,35 @@ nonisolated enum ValidationValeursPubliees {
             }
         }
 
+        /// `{"nom": "…", "raison": "…"}`, ou l'ancien format : une simple
+        /// chaîne, prise pour le nom.
+        struct Introuvable: Decodable, Sendable {
+            let nom: String
+            let raison: String?
+
+            enum CodingKeys: String, CodingKey { case nom, raison }
+
+            init(from decoder: Decoder) throws {
+                if let texte = try? decoder.singleValueContainer().decode(String.self) {
+                    nom = texte
+                    raison = nil
+                    return
+                }
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                nom = (try? c.decode(String.self, forKey: .nom)) ?? ""
+                raison = try? c.decodeIfPresent(String.self, forKey: .raison)
+            }
+        }
+
         let items: [Item]
-        let introuvables: [String]
+        let introuvables: [Introuvable]
 
         enum CodingKeys: String, CodingKey { case items, introuvables }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             items = (try? c.decode([Item].self, forKey: .items)) ?? []
-            introuvables = (try? c.decode([String].self, forKey: .introuvables)) ?? []
+            introuvables = (try? c.decode([Introuvable].self, forKey: .introuvables)) ?? []
         }
     }
 
@@ -105,6 +141,30 @@ nonisolated enum ValidationValeursPubliees {
         return urls
     }
 
+    // MARK: - Limite des outils
+
+    /// Vrai si un résultat d'outil web signale `max_uses_exceeded`, à
+    /// n'importe quelle profondeur.
+    static func limiteOutilsAtteinte(blocs: [Any]) -> Bool {
+        func parcourir(_ valeur: Any) -> Bool {
+            if let dict = valeur as? [String: Any] {
+                if dict["error_code"] as? String == "max_uses_exceeded" { return true }
+                return dict.values.contains(where: parcourir)
+            }
+            if let liste = valeur as? [Any] { return liste.contains(where: parcourir) }
+            return false
+        }
+        return parcourir(blocs)
+    }
+
+    /// Vrai si le modèle dit lui-même avoir atteint la limite de recherche.
+    static func limiteMentionnee(_ introuvables: [ElementIntrouvable]) -> Bool {
+        introuvables.contains { element in
+            let texte = ((element.raison ?? "") + " " + element.nom).lowercased()
+            return texte.contains("limite")
+        }
+    }
+
     // MARK: - Extraction du JSON
 
     /// Premier objet JSON `{ … }` trouvé dans le texte final du modèle
@@ -121,14 +181,14 @@ nonisolated enum ValidationValeursPubliees {
 
     static func valider(_ reponse: ReponseBrute, urlsConsultees: Set<String>) -> ResultatValeursPubliees {
         var valeurs: [ValeurPubliee] = []
-        var rejetes: [String] = []
+        var rejetes: [ElementIntrouvable] = []
         for item in reponse.items {
             let nom = item.nom.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !nom.isEmpty else { continue }
             guard let glucides = item.glucides, glucides >= 0, glucides.isFinite,
                   let url = item.sourceURL, let normalisee = normaliser(url),
                   urlsConsultees.contains(normalisee) else {
-                rejetes.append(nom)
+                rejetes.append(ElementIntrouvable(nom: nom, raison: Self.raisonSourceNonConsultee))
                 continue
             }
             valeurs.append(ValeurPubliee(
@@ -139,10 +199,26 @@ nonisolated enum ValidationValeursPubliees {
                 extrait: item.extrait?.nonVide
             ))
         }
-        let introuvables = reponse.introuvables
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        let introuvables = reponse.introuvables.compactMap { element -> ElementIntrouvable? in
+            let nom = element.nom.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !nom.isEmpty else { return nil }
+            return ElementIntrouvable(nom: nom, raison: element.raison?.nonVide)
+        }
         return ResultatValeursPubliees(valeurs: valeurs, introuvables: introuvables, rejetes: rejetes)
+    }
+
+    /// Raison affichée pour un élément écarté par le contrôle des sources.
+    static let raisonSourceNonConsultee = "Source non consultée"
+
+    /// Longueurs au-delà desquelles un texte du modèle est coupé à
+    /// l'affichage (le modèle peut ignorer la consigne).
+    static let longueurMaxNom = 60
+    static let longueurMaxRaison = 80
+
+    /// Texte coupé à `longueur` caractères, terminé par « … ».
+    static func tronquer(_ texte: String, a longueur: Int) -> String {
+        guard texte.count > longueur else { return texte }
+        return String(texte.prefix(longueur - 1)).trimmingCharacters(in: .whitespaces) + "…"
     }
 
     /// Forme comparable d'une URL : schéma et `www.` ignorés, hôte en

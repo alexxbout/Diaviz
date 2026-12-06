@@ -61,7 +61,7 @@ struct ValidationValeursPublieesTests {
           {"nom":"Frites moyennes","glucides_g":"42,5","portion":"moyenne","source_url":"https://www.mcdonalds.fr/nutrition.pdf","extrait":"42,5 g"},
           {"nom":"Sauce","glucides_g":12,"source_url":"https://inventee.fr/page","extrait":"12 g"},
           {"nom":"Boisson","glucides_g":null,"source_url":"https://www.mcdonalds.fr/nutrition.pdf"}
-        ],"introuvables":["Dessert"]}
+        ],"introuvables":[{"nom":"Dessert","raison":"Pas de valeur sur la page nutrition"}]}
         ```
         """
         let brute = ValidationValeursPubliees.extraireReponse(texte: texte)
@@ -72,8 +72,9 @@ struct ValidationValeursPublieesTests {
         #expect(resultat.valeurs.map(\.nom) == ["Big Tasty", "Frites moyennes"])
         #expect(resultat.valeurs.map(\.glucides) == [46, 42.5])
         #expect(resultat.totalGlucides == 88.5)
-        #expect(resultat.rejetes == ["Sauce", "Boisson"])
-        #expect(resultat.introuvables == ["Dessert"])
+        #expect(resultat.rejetes.map(\.nom) == ["Sauce", "Boisson"])
+        #expect(resultat.rejetes.allSatisfy { $0.raison == ValidationValeursPubliees.raisonSourceNonConsultee })
+        #expect(resultat.introuvables == [ElementIntrouvable(nom: "Dessert", raison: "Pas de valeur sur la page nutrition")])
     }
 
     @Test("Sans URL ou sans aucune page consultée : tout est rejeté")
@@ -83,7 +84,41 @@ struct ValidationValeursPublieesTests {
         )!
         let resultat = ValidationValeursPubliees.valider(brute, urlsConsultees: [])
         #expect(resultat.estVide)
-        #expect(resultat.rejetes == ["Burger", "Frites"])
+        #expect(resultat.rejetes.map(\.nom) == ["Burger", "Frites"])
+    }
+
+    @Test("Introuvables : ancien format (chaîne simple) accepté, nom sans raison")
+    func introuvablesAncienFormat() {
+        let brute = ValidationValeursPubliees.extraireReponse(
+            texte: #"{"items":[],"introuvables":["Ciabatta",{"nom":"Cookie","raison":"Limite de recherche atteinte"},{"nom":"  "}]}"#
+        )!
+        let resultat = ValidationValeursPubliees.valider(brute, urlsConsultees: [])
+        #expect(resultat.introuvables == [
+            ElementIntrouvable(nom: "Ciabatta"),
+            ElementIntrouvable(nom: "Cookie", raison: "Limite de recherche atteinte"),
+        ])
+        #expect(ValidationValeursPubliees.limiteMentionnee(resultat.introuvables))
+        #expect(!ValidationValeursPubliees.limiteMentionnee([ElementIntrouvable(nom: "Ciabatta", raison: "Pas publié")]))
+    }
+
+    @Test("Limite des outils : max_uses_exceeded détecté, même imbriqué")
+    func limiteOutils() {
+        let avecLimite: [Any] = [
+            ["type": "web_fetch_tool_result", "content": [
+                "type": "web_fetch_tool_result_error", "error_code": "max_uses_exceeded",
+            ]],
+        ]
+        #expect(ValidationValeursPubliees.limiteOutilsAtteinte(blocs: avecLimite))
+        #expect(!ValidationValeursPubliees.limiteOutilsAtteinte(blocs: blocs))
+    }
+
+    @Test("Texte trop long coupé à l'affichage")
+    func troncature() {
+        let long = String(repeating: "a", count: 200)
+        let coupe = ValidationValeursPubliees.tronquer(long, a: 80)
+        #expect(coupe.count == 80)
+        #expect(coupe.hasSuffix("…"))
+        #expect(ValidationValeursPubliees.tronquer("Ciabatta", a: 80) == "Ciabatta")
     }
 
     @Test("Réponse sans JSON → illisible")
