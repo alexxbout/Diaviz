@@ -320,44 +320,14 @@ struct DetailScoreVue: View {
         )
     }
 
-    // MARK: Carte 3 — À propos du score (disclosure)
+    // MARK: Pied — notice
 
-    /// Carte 3 — DisclosureGroup descriptif sur le GRI. Pas de padding
-    /// interne via `CartePage` ici : on laisse le DisclosureGroup gérer
-    /// son propre padding pour que la zone de tap couvre toute la carte.
+    /// Notice « Comment lire ce score » — format commun `BoutonNotice`
+    /// (remplace l'ancien `DisclosureGroup` « À propos du score »).
     private var carteAPropos: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DisclosureGroup {
-                Text(texteAPropos)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4)
-                    .padding(.bottom, 4)
-            } label: {
-                Text("À propos du score")
-                    .font(.body)
-                    .foregroundStyle(.primary)
-            }
-            .tint(.secondary)
+        BoutonNotice("Comment lire ce score") {
+            SheetNoticeScore()
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCarte()
-    }
-
-    /// Bloc d'explication factuel — décrit ce que le score représente
-    /// sans rien recommander, conformément au principe « pas d'avis
-    /// médical ». Reformulation maison du résumé Klonoff.
-    private var texteAPropos: String {
-        """
-        Ce score est basé sur le Glycemia Risk Index (GRI), une mesure clinique standardisée publiée par Klonoff et al. (2022). Il reflète la répartition du temps passé dans les différentes zones glycémiques sur 24 heures.
-
-        Un score élevé signifie que la majorité du temps a été passé dans la zone cible (70–180 mg/dL) avec peu d'épisodes hors cible. Un score bas indique davantage de temps en hypoglycémie ou hyperglycémie.
-
-        Ce score est une mesure descriptive. Il ne constitue pas un avis médical et ne formule aucune recommandation thérapeutique. Pour toute décision concernant votre traitement, consultez votre médecin.
-        """
     }
 }
 
