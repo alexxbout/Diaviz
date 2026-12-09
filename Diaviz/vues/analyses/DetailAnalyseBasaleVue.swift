@@ -54,7 +54,6 @@ struct DetailAnalyseBasaleVue: View {
     @State private var indexSelectionne: Int = 0
 
     /// Guide de lecture B1, ouvert depuis le bouton en pied de page.
-    @State private var afficherGuide = false
 
     /// Service de lecture des stades de sommeil HealthKit — instance propre à
     /// cette page (l'autorisation elle-même est demandée une fois au boot de
@@ -252,25 +251,12 @@ struct DetailAnalyseBasaleVue: View {
         }
     }
 
-    /// Pied de page B1 — ouvre le guide de lecture. Placé ici plutôt qu'en
-    /// barre de navigation : la page porte deux analyses, un bouton de barre
-    /// serait ambigu, et on le découvre naturellement en finissant de lire.
+    /// Pied de page B1 — ouvre la notice (format commun `BoutonNotice`).
+    /// Placé ici plutôt qu'en barre de navigation : la page porte deux
+    /// analyses, un bouton de barre serait ambigu, et on le découvre
+    /// naturellement en finissant de lire.
     private var boutonGuide: some View {
-        Button {
-            afficherGuide = true
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "questionmark.circle")
-                Text("Comment lire cette analyse")
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $afficherGuide) {
+        BoutonNotice {
             SheetGuideTendanceBasale()
         }
     }
@@ -357,10 +343,6 @@ private struct CarteResumeIA: View {
     NavigationStack {
         DetailAnalyseBasaleVue(analyse: .mockAdaptee, endormissement: .mock, corrections: .mock)
     }
-}
-
-#Preview("Sheet explicative") {
-    SheetExplicativeBasale()
 }
 #endif
 

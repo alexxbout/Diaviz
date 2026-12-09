@@ -8,7 +8,7 @@ import SwiftUI
 /// Corps d'une fiche : sections courtes, points chiffrés quand la source en
 /// donne, puis les références.
 ///
-/// Même registre éditorial que `SheetExplicativeBasale` — descriptif, au
+/// Même registre éditorial que `SheetGuideTendanceBasale` — descriptif, au
 /// constat. Aucune donnée de l'utilisateur n'entre dans cet écran.
 struct DetailFicheEncyclopedie: View {
 
