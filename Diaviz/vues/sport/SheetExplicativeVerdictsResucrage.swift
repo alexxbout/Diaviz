@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// Explique comment un resucrage est jugé sur le détail d'une activité —
-/// même rôle et même forme que `SheetExplicativeBasale` pour B1.
+/// même rôle et même forme que `SheetGuideTendanceBasale` pour B1 (à migrer vers `FeuilleNotice`).
 ///
 /// Rend l'algorithme lisible plutôt que magique : d'où vient chaque fenêtre
 /// d'observation, ce que chaque verdict signifie, et quand rien n'est jugé.

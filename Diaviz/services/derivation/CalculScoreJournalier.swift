@@ -27,10 +27,10 @@ nonisolated enum CalculScoreJournalier {
     // MARK: - Constantes GRI / couverture
 
     /// Coefficients GRI par zone hors-cible (Klonoff 2022).
-    private static let coeffTBR2: Double = 3.0   // < 54 mg/dL
-    private static let coeffTBR1: Double = 2.4   // 54–69 mg/dL
-    private static let coeffTAR2: Double = 1.6   // > 250 mg/dL
-    private static let coeffTAR1: Double = 0.8   // 181–250 mg/dL
+    static let coeffTBR2: Double = 3.0   // < 54 mg/dL
+    static let coeffTBR1: Double = 2.4   // 54–69 mg/dL
+    static let coeffTAR2: Double = 1.6   // > 250 mg/dL
+    static let coeffTAR1: Double = 0.8   // 181–250 mg/dL
 
     /// Cadence nominale d'un CGM : un échantillon toutes les 5 minutes.
     static let intervalleEchantillonSec: TimeInterval = 5 * 60

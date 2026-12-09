@@ -96,6 +96,10 @@ struct DetailRepasVue: View {
                 sectionAliments
                 sectionInjection
                 sectionFiche
+                BoutonNotice("Comment ce repas est jugé") {
+                    SheetNoticeVerdictRepas()
+                }
+                .padding(.horizontal, 16)
             }
             .padding(.vertical, 16)
         }
