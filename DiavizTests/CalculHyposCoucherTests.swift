@@ -70,6 +70,18 @@ struct CalculHyposCoucherTests {
         #expect(resultat.soirs.last?.delaiHypoMinutes == 80)
     }
 
+    @Test("Sur-correction dont l'hypo précède la lente → pas une hypo au coucher")
+    func surCorrectionAvantLenteHorsCompteur() {
+        let b3 = CorrectionSoir(
+            id: UUID(), date: Fixtures.reference, glycemie: 220, tendance: .stable,
+            glucides: nil, dose: 3, iob: nil, sport: nil, charge: nil,
+            issue: .surCorrection, hypoApresLente: false
+        )
+        let resultat = analyse([], corrections: [b3])
+        #expect(resultat.totalSoirs == 1)
+        #expect(resultat.totalHypos == 0)
+    }
+
     @Test("Une correction « insuffisante » n'est pas une hypo")
     func correctionInsuffisanteHorsFocusHypo() {
         let b3 = CorrectionSoir(

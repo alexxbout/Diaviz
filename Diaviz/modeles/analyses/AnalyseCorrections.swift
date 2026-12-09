@@ -63,6 +63,18 @@ nonisolated struct CorrectionSoir: Identifiable, Sendable, Equatable {
     /// suivi d'une **nouvelle** hypo dans l'heure. Même définition que B1 et
     /// B2 (`DetectionRechute`).
     var rechute: Bool = false
+
+    /// `true` si l'hypo d'une sur-correction survient **après** la lente du
+    /// soir. Une correction prise avant la lente (zone 1) peut faire chuter
+    /// la glycémie avant même l'injection : l'issue reste `.surCorrection`
+    /// (c'est un fait sur la correction), mais ce soir n'alimente plus le
+    /// compteur d'hypos de la page « Hypos au coucher ». Sans objet (et
+    /// laissé à `true`) hors sur-correction.
+    var hypoApresLente: Bool = true
+
+    /// Sur-correction dont l'hypo tombe après la lente — la seule qui
+    /// compte comme hypo au coucher.
+    var estHypoApresLente: Bool { issue == .surCorrection && hypoApresLente }
 }
 
 // MARK: - Snapshot B3
