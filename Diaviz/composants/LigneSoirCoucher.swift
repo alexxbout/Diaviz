@@ -127,6 +127,11 @@ struct LigneSoirCoucher: View {
             }
             return Issue(constat: "hypo", precision: nil, couleur: .red)
         }
+        // Sur-correction dont l'hypo est tombée avant la lente : hors du
+        // compteur d'hypos au coucher, mais pas « stable » pour autant.
+        if soir.issueCorrection == .surCorrection {
+            return Issue(constat: "hypo avant la lente", precision: "hors compteur", couleur: .secondary)
+        }
         if soir.issueCorrection == .insuffisant {
             return Issue(constat: "resté haut", precision: "au-dessus de la cible", couleur: .orange)
         }

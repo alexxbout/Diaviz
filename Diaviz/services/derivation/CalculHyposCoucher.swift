@@ -180,7 +180,7 @@ nonisolated enum CalculHyposCoucher {
                 correction: corr.dose, glucides: corr.glucides, sport: corr.sport,
                 iob: corr.iob, charge: corr.charge,
                 categorieB1: categorieB1(corr.date),
-                enHypo: corr.issue == .surCorrection,
+                enHypo: corr.estHypoApresLente,
                 rechute: corr.rechute,
                 delaiHypoMinutes: nil,
                 issueCorrection: corr.issue
