@@ -126,6 +126,36 @@ struct CalculAnalyseCorrectionsTests {
         #expect(analyse.corrections.first?.issue == .surCorrection)
     }
 
+    @Test("Sur-correction avec hypo après la lente → comptée au coucher")
+    func surCorrectionApresLente() {
+        // Correction à 21h, lente à 22h : hypo à 22h45.
+        var valeurs = Array(repeating: 150, count: 6)     // 21h15 → 22h30
+        valeurs.append(65)                                // 22h45
+        let correction = analyser(entrees(lectures: lectures(valeurs))).corrections.first
+        #expect(correction?.issue == .surCorrection)
+        #expect(correction?.hypoApresLente == true)
+        #expect(correction?.estHypoApresLente == true)
+    }
+
+    @Test("Sur-correction avec hypo seulement avant la lente → hors compteur")
+    func surCorrectionAvantLente() {
+        // Correction à 21h, hypo à 21h30, remontée avant la lente (22h).
+        let valeurs = [120, 65, 90, 110, 120, 125, 130, 130]
+        let correction = analyser(entrees(lectures: lectures(valeurs))).corrections.first
+        #expect(correction?.issue == .surCorrection)
+        #expect(correction?.hypoApresLente == false)
+        #expect(correction?.estHypoApresLente == false)
+    }
+
+    @Test("Hypo en cours à la lente, sans nouvelle descente → hors compteur")
+    func surCorrectionHypoEnCoursALaLente() {
+        // 21h45 → 22h15 sous le seuil, puis remontée.
+        let valeurs = [120, 90, 66, 62, 64, 80, 100, 110]
+        let correction = analyser(entrees(lectures: lectures(valeurs))).corrections.first
+        #expect(correction?.issue == .surCorrection)
+        #expect(correction?.hypoApresLente == false)
+    }
+
     @Test("Reste au-dessus de la cible haute pendant 2h → insuffisante")
     func correctionInsuffisante() {
         let valeurs = Array(repeating: 220, count: 8)     // 15 min → 2h

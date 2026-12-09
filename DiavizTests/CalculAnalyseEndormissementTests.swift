@@ -161,6 +161,49 @@ struct CalculAnalyseEndormissementTests {
         #expect(analyser(entrees(lectures: lectures)).nuits.first?.issue == .stable)
     }
 
+    // MARK: - Hypo après la lente uniquement
+
+    @Test("Resucrage correctif avant la lente → pas une hypo au coucher")
+    func correctifAvantLente() {
+        let correctif = (heure: lente.addingTimeInterval(-3600), glucides: 15, intention: IntentionResucrage.correctifHypo)
+        let analyse = analyser(entrees(lectures: lecturesZone2([110, 105, 100]), resucrages: [correctif]))
+        #expect(analyse.nuits.first?.issue == .stable)
+        #expect(analyse.nombreHypos == 0)
+    }
+
+    @Test("Resucrage correctif après la lente → hypo")
+    func correctifApresLente() {
+        let correctif = (heure: lente.addingTimeInterval(1800), glucides: 15, intention: IntentionResucrage.correctifHypo)
+        let analyse = analyser(entrees(lectures: lecturesZone2([110, 105, 100]), resucrages: [correctif]))
+        #expect(analyse.nuits.first?.issue == .hypo(delaiMinutes: 30))
+    }
+
+    @Test("Correctif avant la lente + préventif → hypo évitée sur le seul préventif")
+    func correctifAvantLenteEtPreventif() {
+        let resucrages: [(heure: Date, glucides: Int, intention: IntentionResucrage)] = [
+            (heure: lente.addingTimeInterval(-3600), glucides: 15, intention: .correctifHypo),
+            (heure: lente.addingTimeInterval(-600), glucides: 10, intention: .preventifAntiChute),
+        ]
+        let analyse = analyser(entrees(lectures: lecturesZone2([110, 105, 100]), resucrages: resucrages))
+        #expect(analyse.nuits.first?.issue == .hypoEvitee(glucides: 10))
+    }
+
+    @Test("Déjà en hypo à la lente, sans nouvelle descente → pas une hypo au coucher")
+    func hypoEnCoursALaLente() {
+        let analyse = analyser(entrees(
+            nuits: [ancrage(glycemieCoucher: 65)], lectures: lecturesZone2([65, 68, 75, 90, 100])
+        ))
+        #expect(analyse.nuits.first?.issue == .stable)
+    }
+
+    @Test("Déjà en hypo à la lente, remontée puis nouvelle hypo → comptée")
+    func nouvelleHypoApresRemontee() {
+        let analyse = analyser(entrees(
+            nuits: [ancrage(glycemieCoucher: 65)], lectures: lecturesZone2([65, 80, 90, 72, 66])
+        ))
+        #expect(analyse.nuits.first?.issue == .hypo(delaiMinutes: 40))
+    }
+
     // MARK: - Contexte
 
     @Test("Glucides autour du coucher sommés, absents sinon")
