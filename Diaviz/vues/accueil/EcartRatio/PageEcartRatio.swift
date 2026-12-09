@@ -210,6 +210,10 @@ struct PageEcartRatio: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
+
+                BoutonNotice {
+                    SheetNoticeRatio()
+                }
                 }
             }
             .padding(.horizontal, 16)

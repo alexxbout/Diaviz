@@ -31,7 +31,7 @@ nonisolated enum AssembleurReponseRepas {
 
     /// Couverture minimale de la fenêtre post-repas [T0, T+4h] pour qu'une
     /// analyse soit jugée fiable (sinon `donneesManquantes` ou `enAttente`).
-    private static let couvertureMinimale = 0.8
+    static let couvertureMinimale = 0.8
 
     /// Délai de mise à disposition des données Dexcom UE (~3h). Sert à
     /// distinguer « la fenêtre n'est pas encore remplie » (`enAttente`) de
@@ -147,7 +147,11 @@ nonisolated enum AssembleurReponseRepas {
     // - moyen   : le reste.
     // Gère les départs en hyper : revenir en cible compte comme un bon résultat.
 
-    private static let retourRapideMax: TimeInterval = 2 * 3600
+    static let retourRapideMax: TimeInterval = 2 * 3600
+    /// Pic (mg/dL) à partir duquel le repas est « Pic élevé », même revenu en cible.
+    static let picTresHautMgDl: Double = 250
+    /// Pic (mg/dL) sous lequel un retour rapide en cible compte comme « En cible ».
+    static let picRetourRapideMgDl: Double = 220
 
     private static func verdict(
         postRepas: [PointCgm],
@@ -158,7 +162,7 @@ nonisolated enum AssembleurReponseRepas {
         guard let minPost = postRepas.map(\.valeur).min() else { return .indetermine }
 
         let hypo = minPost < seuils.hypoglycemie
-        let picTresHaut = pic >= 250
+        let picTresHaut = pic >= picTresHautMgDl
         // « Excursion jamais revenue » : le repas est sorti de cible par le
         // haut et n'y est jamais redescendu dans la fenêtre.
         let jamaisRevenu = pic > seuils.hyperglycemie && tempsRetourCible == nil
@@ -170,7 +174,7 @@ nonisolated enum AssembleurReponseRepas {
         if pic <= seuils.hyperglycemie {
             return .bon
         }
-        if let retour = tempsRetourCible, retour <= retourRapideMax, pic < 220 {
+        if let retour = tempsRetourCible, retour <= retourRapideMax, pic < picRetourRapideMgDl {
             return .bon
         }
         return .moyen
