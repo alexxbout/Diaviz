@@ -70,7 +70,10 @@ struct ValidationValeursPublieesTests {
             brute!, urlsConsultees: ValidationValeursPubliees.urlsConsultees(blocs: blocs)
         )
         #expect(resultat.valeurs.map(\.nom) == ["Big Tasty", "Frites moyennes"])
-        #expect(resultat.valeurs.map(\.glucides) == [46, 42.5])
+        // Ancien format : le chiffre unique est lu comme la valeur par portion.
+        #expect(resultat.valeurs.map(\.glucidesPortion) == [46, 42.5])
+        #expect(resultat.valeurs.allSatisfy { $0.glucides100g == nil })
+        #expect(resultat.valeurs.map(\.portionLibelle) == ["1 sandwich", "moyenne"])
         #expect(resultat.totalGlucides == 88.5)
         #expect(resultat.rejetes.map(\.nom) == ["Sauce", "Boisson"])
         #expect(resultat.rejetes.allSatisfy { $0.raison == ValidationValeursPubliees.raisonSourceNonConsultee })
@@ -255,6 +258,69 @@ struct ValidationValeursPublieesTests {
         #expect(recents[1]["max_content_tokens"] as? Int == 12_000)
         let base = RechercheValeursPubliees.outils(deBase: true)
         #expect(base.map { $0["type"] as? String } == ["web_search_20250305", "web_fetch_20250910"])
+    }
+
+    @Test("Nouveau format : pour 100 g et par portion gardés séparément, chacun vérifié dans les extraits")
+    func pour100gEtPortion() {
+        let brute = ValidationValeursPubliees.extraireReponse(texte: #"""
+        {"items":[
+          {"nom":"Ciabatta","glucides_100g":"31,2","glucides_portion":62,"portion_libelle":"1 sandwich","portion_g":200,
+           "source_url":"https://www.mcdonalds.fr/nutrition.pdf","extraits":["Glucides pour 100 g : 31,2 g","Par portion (200 g) : 62 g"]},
+          {"nom":"Cookie","glucides_100g":55,"glucides_portion":40,
+           "source_url":"https://www.mcdonalds.fr/nutrition.pdf","extrait":"Glucides 55 g / 100 g"}
+        ],"introuvables":[]}
+        """#)!
+        let resultat = ValidationValeursPubliees.valider(
+            brute, urlsConsultees: ValidationValeursPubliees.urlsConsultees(blocs: blocs)
+        )
+        #expect(resultat.valeurs.count == 2)
+        let ciabatta = resultat.valeurs[0]
+        #expect(ciabatta.glucides100g == 31.2)
+        #expect(ciabatta.glucidesPortion == 62)
+        #expect(ciabatta.portionGrammes == 200)
+        #expect(!ciabatta.portionCalculee)
+        #expect(ciabatta.extraits.count == 2)
+        // 40 g par portion absent de l'extrait : écarté seul, 55 g / 100 g gardé.
+        let cookie = resultat.valeurs[1]
+        #expect(cookie.glucides100g == 55)
+        #expect(cookie.glucidesPortion == nil)
+        // Le total ne compte que les portions.
+        #expect(resultat.totalGlucides == 62)
+        #expect(resultat.sansPortion.map(\.nom) == ["Cookie"])
+    }
+
+    @Test("Portion calculée : refaite dans le code depuis 100 g et poids publiés, jamais reprise du modèle")
+    func portionCalculee() {
+        let brute = ValidationValeursPubliees.extraireReponse(texte: #"""
+        {"items":[
+          {"nom":"Frites","glucides_100g":30,"glucides_portion":99,"portion_calculee":true,"portion_g":150,
+           "source_url":"https://www.mcdonalds.fr/nutrition.pdf","extraits":["Glucides 30 g pour 100 g","Portion moyenne 150 g"]},
+          {"nom":"Sauce","glucides_100g":20,"portion_calculee":true,"portion_g":25,
+           "source_url":"https://www.mcdonalds.fr/nutrition.pdf","extraits":["Glucides 20 g pour 100 g"]}
+        ],"introuvables":[]}
+        """#)!
+        let resultat = ValidationValeursPubliees.valider(
+            brute, urlsConsultees: ValidationValeursPubliees.urlsConsultees(blocs: blocs)
+        )
+        #expect(resultat.valeurs[0].glucidesPortion == 45)
+        #expect(resultat.valeurs[0].portionCalculee)
+        // Poids non cité : pas de calcul, seule la valeur pour 100 g reste.
+        #expect(resultat.valeurs[1].glucidesPortion == nil)
+        #expect(resultat.valeurs[1].portionGrammes == nil)
+        #expect(resultat.valeurs[1].glucides100g == 20)
+    }
+
+    @Test("Aucun nombre recopié : élément écarté, même avec une source consultée")
+    func aucunNombreRecopie() {
+        let brute = ValidationValeursPubliees.extraireReponse(texte: #"""
+        {"items":[{"nom":"Wrap","glucides_100g":28,"glucides_portion":51,
+          "source_url":"https://www.mcdonalds.fr/nutrition.pdf","extraits":["Glucides 82 g"]}],"introuvables":[]}
+        """#)!
+        let resultat = ValidationValeursPubliees.valider(
+            brute, urlsConsultees: ValidationValeursPubliees.urlsConsultees(blocs: blocs)
+        )
+        #expect(resultat.estVide)
+        #expect(resultat.rejetes == [ElementIntrouvable(nom: "Wrap", raison: ValidationValeursPubliees.raisonRecopieNonVerifiable)])
     }
 
     @Test("Réponse sans JSON → illisible")

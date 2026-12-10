@@ -188,7 +188,9 @@ struct EntreeFicheTests {
         #expect(entree.doseInsuline == nil)
         #expect(entree.idFiche == id)
 
-        let modifiee = entree.avecGlucides(95)
+        // Glucides changés pour cette fois (page d'aliment) : même entrée.
+        var modifiee = entree
+        modifiee.quantiteGrammes = 95 * 100 / entree.aliment.glucides
         #expect(modifiee.id == entree.id)
         #expect(modifiee.glucides == 95)
 

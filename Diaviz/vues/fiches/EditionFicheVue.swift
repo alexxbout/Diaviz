@@ -35,6 +35,8 @@ struct EditionFicheVue: View {
     @State private var enseigne: String
     @State private var note: String
     @State private var glucides: Int?
+    @State private var glucides100g: Double?
+    @State private var poidsPortion: Double?
     @State private var source: SourceGlucidesFiche
     @State private var sourceURL: String?
     @State private var sourceExtrait: String?
@@ -60,6 +62,8 @@ struct EditionFicheVue: View {
         _enseigne = State(initialValue: fiche?.enseigne ?? "")
         _note = State(initialValue: fiche?.note ?? "")
         _glucides = State(initialValue: fiche?.glucidesEstimes ?? brouillon?.glucides)
+        _glucides100g = State(initialValue: fiche?.glucidesPour100g)
+        _poidsPortion = State(initialValue: fiche?.poidsPortion)
         _source = State(initialValue: fiche?.sourceGlucides ?? brouillon?.source ?? .estimation)
         _sourceURL = State(initialValue: fiche?.sourceURL)
         _sourceExtrait = State(initialValue: fiche?.sourceExtrait)
@@ -209,7 +213,7 @@ struct EditionFicheVue: View {
     private var sectionGlucides: some View {
         Section {
             HStack {
-                Text("Glucides que je pense")
+                Text("Glucides par prise")
                 Spacer()
                 TextField("—", value: $glucides, format: .number)
                     .keyboardType(.numberPad)
@@ -228,6 +232,8 @@ struct EditionFicheVue: View {
                     }
                 Text("g").foregroundStyle(.secondary)
             }
+            ligneFacultative("Pour 100 g", valeur: $glucides100g, unite: "g de glucides")
+            ligneFacultative("Poids d'une prise", valeur: $poidsPortion, unite: "g")
             LabeledContent("Source", value: source.libelle)
             if source == .web, let sourceDate {
                 LabeledContent("Consultées le", value: FormatFiche.date(sourceDate))
@@ -245,8 +251,21 @@ struct EditionFicheVue: View {
             Text("Glucides")
         } footer: {
             if CleAPIAnthropic.estConfiguree {
-                Text("La recherche envoie seulement le titre et l'enseigne. Aucune glycémie, aucune dose, aucune photo.")
+                Text("Glucides pour 100 g et poids facultatifs : ils permettent de saisir une prise en grammes. La recherche envoie seulement le titre et l'enseigne. Aucune glycémie, aucune dose, aucune photo.")
             }
+        }
+    }
+
+    private func ligneFacultative(_ libelle: String, valeur: Binding<Double?>, unite: String) -> some View {
+        HStack {
+            Text(libelle)
+            Spacer()
+            TextField("facultatif", value: valeur, format: .number.precision(.fractionLength(0...1)))
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(maxWidth: 90)
+            Text(unite).foregroundStyle(.secondary)
         }
     }
 
@@ -278,15 +297,30 @@ struct EditionFicheVue: View {
     private func appliquer(_ resultat: RechercheValeursPubliees.Resultat) {
         let valeurs = resultat.valeurs.valeurs
         guard !valeurs.isEmpty else { return }
-        valeurAppliquee = true
-        glucides = Int(resultat.valeurs.totalGlucides.rounded())
+        // Le total ne compte que les valeurs par portion : sans aucune, la
+        // prise garde l'estimation et seule la valeur pour 100 g est reprise.
+        if resultat.valeurs.totalGlucides > 0 {
+            valeurAppliquee = true
+            glucides = Int(resultat.valeurs.totalGlucides.rounded())
+        }
+        // Pour 100 g et poids : seulement pour un plat d'un seul élément.
+        if valeurs.count == 1 {
+            if let pour100g = valeurs[0].glucides100g { glucides100g = pour100g }
+            if let poids = valeurs[0].portionGrammes { poidsPortion = poids }
+        }
         source = .web
         var urls: [String] = []
         for v in valeurs where !urls.contains(v.sourceURL) { urls.append(v.sourceURL) }
         sourceURL = urls.joined(separator: "\n")
         sourceExtrait = valeurs.map { v in
-            var ligne = "\(v.nom) : \(FormatFiche.glucides(v.glucides))"
-            if let portion = v.portion { ligne += " (\(portion))" }
+            var morceaux: [String] = []
+            if let portion = v.glucidesPortion {
+                var texte = "\(FormatFiche.libellePortion(v.portionLibelle, grammes: v.portionGrammes).lowercased()) : \(FormatFiche.glucides(portion))"
+                if v.portionCalculee { texte += " (calculé)" }
+                morceaux.append(texte)
+            }
+            if let pour100g = v.glucides100g { morceaux.append("pour 100 g : \(FormatFiche.glucides(pour100g))") }
+            var ligne = "\(v.nom) — \(morceaux.joined(separator: " · "))"
             if let extrait = v.extrait { ligne += " — « \(extrait) »" }
             return ligne
         }.joined(separator: "\n")
@@ -311,6 +345,8 @@ struct EditionFicheVue: View {
         cible.enseigne = enseigneNettoyee.isEmpty ? nil : enseigneNettoyee
         cible.note = noteNettoyee.isEmpty ? nil : noteNettoyee
         cible.glucidesEstimes = max(0, glucides)
+        cible.glucidesPour100g = glucides100g.flatMap { $0 > 0 && $0 <= 100 ? $0 : nil }
+        cible.poidsPortion = poidsPortion.flatMap { $0 > 0 ? $0 : nil }
         cible.sourceGlucides = source
         cible.sourceURL = source == .web ? sourceURL : nil
         cible.sourceExtrait = source == .web ? sourceExtrait : nil

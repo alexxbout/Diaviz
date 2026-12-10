@@ -64,10 +64,18 @@ nonisolated enum RechercheValeursPubliees {
 
     Règles strictes :
     - Décompose le repas en ses éléments (par exemple : burger, frites, boisson, sauce).
-    - Pour chaque élément, ne retiens QUE la quantité de glucides publiée par l'enseigne elle-même \
+    - Pour chaque élément, ne retiens QUE les glucides publiés par l'enseigne elle-même \
     (site officiel, fiche ou PDF nutritionnel officiel), pour le pays indiqué.
+    - Donne séparément, quand la source les publie : "glucides_100g" (glucides pour 100 g) et \
+    "glucides_portion" (glucides pour une portion, le produit tel que servi), avec "portion_libelle" \
+    (ex. « 1 sandwich », « moyenne ») et "portion_g" (poids de la portion en grammes) si la source le donne. \
+    Mets null pour toute valeur que la source ne publie pas.
+    - Ne calcule jamais une valeur à partir de l'autre. Seule exception : si la source publie les glucides \
+    pour 100 g ET le poids exact de la portion, mais pas les glucides par portion, mets "glucides_portion" à null \
+    et "portion_calculee" à true ; le calcul sera fait ensuite.
     - Chaque valeur retenue doit venir d'une page que tu as réellement consultée avec tes outils ; \
-    donne son URL exacte et un extrait court, cité mot pour mot, qui contient le chiffre.
+    donne son URL exacte et, dans "extraits", un ou plusieurs extraits courts cités mot pour mot : \
+    chaque nombre donné (glucides_100g, glucides_portion, portion_g) doit apparaître dans l'un d'eux.
     - Privilégie l'ouverture du PDF ou de la page nutrition officielle de l'enseigne \
     (fiche produit, page nutrition ou allergènes) plutôt que des recherches supplémentaires.
     - Si tu ne trouves pas de valeur publiée pour un élément, mets-le dans "introuvables" : \
@@ -79,7 +87,7 @@ nonisolated enum RechercheValeursPubliees {
     - Ne donne aucun conseil, aucune dose, aucun commentaire.
 
     Réponds uniquement par un objet JSON, sans texte autour :
-    {"items":[{"nom":"…","glucides_g":0,"portion":"…","source_url":"https://…","extrait":"…","images":["https://…"]}],"introuvables":[{"nom":"…","raison":"…"}]}
+    {"items":[{"nom":"…","glucides_100g":null,"glucides_portion":0,"portion_libelle":"…","portion_g":null,"portion_calculee":false,"source_url":"https://…","extraits":["…"],"images":["https://…"]}],"introuvables":[{"nom":"…","raison":"…"}]}
     """
 
     // MARK: - Recherche

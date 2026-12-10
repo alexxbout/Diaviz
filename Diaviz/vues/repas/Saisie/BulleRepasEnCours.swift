@@ -48,8 +48,12 @@ struct BulleRepasEnCours: View {
 
     /// Aliment courant de l'alternance, `nil` si la liste est vide.
     private var alimentCourant: ResultatRechercheAliment? {
+        entreeCourante?.aliment
+    }
+
+    private var entreeCourante: EntreeAliment? {
         guard !aliments.isEmpty else { return nil }
-        return aliments[min(emojiActuelIndex, aliments.count - 1)].aliment
+        return aliments[min(emojiActuelIndex, aliments.count - 1)]
     }
 
     var body: some View {
@@ -90,7 +94,9 @@ struct BulleRepasEnCours: View {
             // à recréer la vue lors du changement, déclenchant la transition
             // .scale + .opacity.
             Group {
-                if let aliment = alimentCourant {
+                if let entree = entreeCourante, let idFiche = entree.idFiche {
+                    VignetteAlimentFiche(ficheId: idFiche, emojiRepli: entree.emojiFige ?? "🍽", taille: 32, coinArrondi: 8)
+                } else if let aliment = alimentCourant {
                     VignetteAliment(aliment: aliment, taille: 32)
                 } else {
                     Text("🍽️")

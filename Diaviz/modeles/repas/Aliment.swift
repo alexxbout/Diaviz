@@ -39,7 +39,9 @@ nonisolated final class Aliment {
     var taillePortion: Double?
     /// Code-barres du produit Open Food Facts, `nil` pour un aliment CIQUAL ou
     /// les repas antérieurs à l'ajout du champ. Retrouve à la modification du
-    /// repas la portion et les corrections propres à ce produit.
+    /// repas la portion et les corrections propres à ce produit. Pour une
+    /// prise de fiche repas, vaut « repas-fiche-<id de la fiche> » : jamais
+    /// un code-barres, seulement le lien vers la fiche (voir `idFicheSource`).
     var codeProduitOFF: String?
 
     /// Inverses des trois relations `@Relationship(deleteRule: .cascade)`
@@ -123,6 +125,29 @@ nonisolated final class Aliment {
     /// attend une liste d'`Aliment`, pas un `Double` brut.
     static func collationGenerique(glucidesGrammes: Double) -> Aliment {
         Aliment(emoji: "🍬", nom: "Collation", quantite: 0, glucides: Int(glucidesGrammes.rounded()), insuline: 0)
+    }
+}
+
+extension Aliment {
+    /// Fiche repas dont cet aliment est une prise, d'après son code
+    /// (« repas-fiche-<id> »). `nil` pour un aliment ordinaire.
+    @MainActor
+    var idFicheSource: UUID? {
+        guard let code = codeProduitOFF, code.hasPrefix(EntreeAliment.prefixeCodeFiche) else { return nil }
+        return UUID(uuidString: String(code.dropFirst(EntreeAliment.prefixeCodeFiche.count)))
+    }
+}
+
+extension Repas {
+    /// Fiche dont vient un aliment de ce repas, pour sa vignette. Les prises
+    /// enregistrées avant que l'aliment garde son code se reconnaissent à
+    /// leur quantité nulle dans un repas rattaché à une fiche.
+    @MainActor
+    func idFiche(de aliment: Aliment) -> UUID? {
+        if let id = aliment.idFicheSource { return id }
+        guard let idFiche, aliment.quantite == 0, aliment.codeProduitOFF == nil,
+              aliment.idCiqualSource == nil else { return nil }
+        return idFiche
     }
 }
 

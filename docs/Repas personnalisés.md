@@ -12,7 +12,7 @@ Question de la page fiche : « Que s'est-il passé chaque fois que j'ai pris ce 
 
 | Élément | Rôle |
 |---|---|
-| `FicheRepas` (`@Model`) | titre, emoji, enseigne, note, glucides estimés, source des glucides (estimation, valeurs publiées, somme des aliments), URL + extrait + date de consultation si publiées, archivée |
+| `FicheRepas` (`@Model`) | titre, emoji, enseigne, note, glucides par prise, glucides pour 100 g et poids d'une prise (facultatifs, ajoutés le 10 déc. 2026), source des glucides (estimation, valeurs publiées, somme des aliments), URL + extrait + date de consultation si publiées, archivée |
 | `PhotoFiche` (`@Model`) | JPEG ≤ 1 600 px (stockage externe), ordre, relation inverse vers la fiche (suppression en cascade) |
 | `Repas.idFiche` | fiche dont le repas est une prise (`nil` pour un repas ordinaire). Pas de relation SwiftData : un simple identifiant, comme les autres liens du hub |
 
@@ -24,12 +24,14 @@ Export/import JSON (`ArchiveDonneesService`) : fiches et photos incluses, `idFic
 
 - Segment « Bruts | Produits | **Mes fiches** » (remplace « Mes aliments », jamais branché). La barre de recherche filtre les fiches par titre ou enseigne.
 - Ligne : vignette (photo, sinon emoji), titre, enseigne · nombre de prises, glucides. « Nouvelle fiche » en tête. Appui long ou balayage : « Voir la fiche ».
-- Toucher une fiche ouvre « Cette prise » : glucides modifiables pour cette fois, sans changer la fiche. Ajoute **une seule entrée** au repas en cours (titre + glucides, pas de poids, quantité enregistrée 0). Le repas reste un repas normal : dose, ajustements, événements se saisissent comme d'habitude.
+- Toucher une fiche ouvre **la même page qu'un aliment** (révision du 10 déc. 2026, remplace la demi-modale « Cette prise ») : photo de la fiche en tête (photos personnelles d'abord, sinon celle de l'enseigne), bandeau « Valeurs issues de [site de l'enseigne / votre estimation / somme des aliments] — à vérifier » avec le lien de la source, quantité, glucides, **dose par aliment**, note. Préremplie depuis la fiche, **sauf la dose : toujours vide** pour une nouvelle prise, jamais reprise de la fiche ni de l'historique.
+- Avec des glucides pour 100 g connus, la prise se saisit en grammes ou en portions du poids de la fiche (poids publié, sinon déduit des glucides par prise). Sans eux, en nombre de prises de « X g de glucides » ; les glucides se retouchent pour cette fois en touchant le chiffre. Ajoute **une seule entrée** au repas en cours ; une prise sans poids est enregistrée à 0 g.
+- L'aliment enregistré garde le lien vers sa fiche (code « repas-fiche-<id> », jamais un code-barres) : sa vignette dans le récapitulatif de saisie, le détail du repas et le journal est la première photo de la fiche, lue à l'affichage — rien n'est copié dans l'aliment. Rouvrir le repas rouvre la prise sur la même page. Les prises enregistrées avant cette révision se reconnaissent à leur quantité nulle dans un repas rattaché.
 - À l'enregistrement, le repas prend l'`idFiche` de l'entrée (la première s'il y en a plusieurs). Une prise de fiche ne s'ajoute pas aux aliments récents.
 
 ## Création et modification d'une fiche
 
-Titre, emoji, enseigne, photos (photothèque et appareil photo), « Glucides que je pense », note. Pas de champ dose. Rien n'est écrit avant « Enregistrer » (photos en attente comprises). Retoucher les glucides à la main après des valeurs publiées repasse la source en « Mon estimation ».
+Titre, emoji, enseigne, photos (photothèque et appareil photo), « Glucides par prise », glucides pour 100 g et poids d'une prise (facultatifs), note. Pas de champ dose. Rien n'est écrit avant « Enregistrer » (photos en attente comprises). Retoucher les glucides à la main après des valeurs publiées repasse la source en « Mon estimation ».
 
 ## Chercher les valeurs publiées (facultatif)
 
@@ -41,9 +43,10 @@ N'apparaît que si une clé d'API Anthropic est enregistrée (Profil → Repas �
 - Consigne : seulement les valeurs publiées par l'enseigne elle-même, chacune avec URL et extrait cité ; sinon « introuvable ». Jamais d'estimation.
 - **Contrôle dans le code** (`ValidationValeursPubliees`) : une valeur n'est gardée que si son URL figure parmi les pages réellement renvoyées par les outils dans la même réponse (schéma, `www.`, fragment et `/` final ignorés). Sinon elle passe en introuvable, **sans son chiffre**. Le modèle peut inventer une URL ; ce contrôle ne dépend pas de lui.
 - Introuvables au format `{nom, raison}` (raison de 80 caractères au plus ; l'ancien format chaîne reste accepté ; textes trop longs coupés à l'affichage). Écartés par le contrôle : raison « Source non consultée ». Limite des outils atteinte (`max_uses_exceeded`, ou mentionnée par le modèle) : « Recherche incomplète » au lieu de « Introuvable ».
-- **Contrôle de recopie** : un item n'est gardé que si son chiffre de glucides figure dans l'extrait cité (« 42,5 », « 42.5 », « 42 g », à 0,05 près). Sinon : « Recopie non vérifiable », sans chiffre.
+- **Pour 100 g et par portion, distincts** (révision du 10 déc. 2026) : chaque item donne `glucides_100g`, `glucides_portion`, `portion_libelle`, `portion_g`, quand la source les publie, et des `extraits` cités. Le modèle ne calcule jamais l'un depuis l'autre ; seule exception, source qui publie les glucides pour 100 g et le poids exact de la portion : il le signale (`portion_calculee`) et **le calcul est refait dans le code**, jamais repris du modèle, puis affiché « calculé ». L'ancien format (`glucides_g` + `portion`) se lit encore, comme une valeur par portion.
+- **Contrôle de recopie** : chaque nombre gardé (pour 100 g, par portion, poids) doit figurer dans un extrait cité (« 42,5 », « 42.5 », « 42 g », à 0,05 près). Un nombre absent est écarté seul ; un item sans aucun nombre vérifié : « Recopie non vérifiable », sans chiffre.
 - Coût réel (tokens, cache, recherches web à 10 $ / 1 000, tarifs du modèle) affiché en petit en bas des résultats, en build Debug seulement.
-- Écran résultat : éléments avec portion, extrait et lien ; introuvables sans chiffre, nom puis raison en petit ; total sourcé, estimation de l'utilisateur, écart (affiché, jamais arbitré). « Utiliser ces valeurs » enregistre le total, les URL, les extraits et la date ; « Garder mon estimation » ne change rien.
+- Écran résultat : éléments avec deux lignes libellées, « Par portion · libellé (poids) » et « Pour 100 g » (« non publié » si absent), extrait et lien ; le **total sourcé se base sur les portions** (un élément qui n'a que sa valeur pour 100 g n'y est pas compté, et c'est dit) ; introuvables sans chiffre, nom puis raison en petit ; total sourcé, estimation de l'utilisateur, écart (affiché, jamais arbitré). « Utiliser ces valeurs » enregistre le total, la valeur pour 100 g et le poids (plat d'un seul élément), les URL, les extraits et la date ; « Garder mon estimation » ne change rien.
 
 ### Photos du produit
 

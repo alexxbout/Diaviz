@@ -6,16 +6,31 @@
 import Foundation
 
 /// Une valeur publiée par l'enseigne, retenue parce que sa source a bien été
-/// consultée pendant la recherche.
+/// consultée pendant la recherche. Glucides **pour 100 g** et **par portion**
+/// sont deux faits distincts : chacun n'est présent que si la source le donne
+/// (et que l'extrait cité le contient).
 nonisolated struct ValeurPubliee: Identifiable, Sendable, Equatable {
     var id: String { nom + sourceURL }
     let nom: String
-    let glucides: Double
-    let portion: String?
+    /// Glucides pour 100 g, tels que publiés.
+    var glucides100g: Double?
+    /// Glucides pour une portion (le produit tel que servi).
+    var glucidesPortion: Double?
+    /// Vrai si `glucidesPortion` a été calculé dans le code à partir des
+    /// glucides pour 100 g et du poids de portion, tous deux publiés.
+    var portionCalculee = false
+    /// Libellé de la portion publié (« 1 sandwich », « moyenne »).
+    var portionLibelle: String?
+    /// Poids de la portion publié (g).
+    var portionGrammes: Double?
     let sourceURL: String
-    let extrait: String?
+    /// Extraits cités mot pour mot ; chaque nombre retenu figure dans l'un d'eux.
+    var extraits: [String] = []
     /// Photos du produit retenues (voir `imagesRetenues`).
     var images: [URL] = []
+
+    /// Extraits réunis, pour l'affichage et la fiche.
+    var extrait: String? { extraits.isEmpty ? nil : extraits.joined(separator: " … ") }
 }
 
 /// Élément sans valeur publiée retenue : listé sans chiffre, avec une raison
@@ -44,7 +59,11 @@ nonisolated struct ResultatValeursPubliees: Sendable, Equatable {
     /// introuvable n'a peut-être simplement pas été cherché jusqu'au bout.
     var rechercheIncomplete: Bool = false
 
-    var totalGlucides: Double { valeurs.reduce(0) { $0 + $1.glucides } }
+    /// Total des glucides **par portion** : seule base d'un total pour un repas.
+    var totalGlucides: Double { valeurs.reduce(0) { $0 + ($1.glucidesPortion ?? 0) } }
+    /// Éléments retenus sans valeur par portion (seulement pour 100 g) : non
+    /// comptés dans le total.
+    var sansPortion: [ValeurPubliee] { valeurs.filter { $0.glucidesPortion == nil } }
     var estVide: Bool { valeurs.isEmpty }
 }
 
@@ -58,32 +77,58 @@ nonisolated enum ValidationValeursPubliees {
     struct ReponseBrute: Decodable, Sendable {
         struct Item: Decodable, Sendable {
             let nom: String
-            let glucides: Double?
-            let portion: String?
+            let glucides100g: Double?
+            let glucidesPortion: Double?
+            let portionLibelle: String?
+            let portionGrammes: Double?
+            let portionCalculee: Bool
             let sourceURL: String?
-            let extrait: String?
+            let extraits: [String]
             let images: [String]
 
             enum CodingKeys: String, CodingKey {
-                case nom, portion, extrait, images
-                case glucides = "glucides_g"
+                case nom, extrait, extraits, images
+                case glucides100g = "glucides_100g"
+                case glucidesPortion = "glucides_portion"
+                case portionLibelle = "portion_libelle"
+                case portionGrammes = "portion_g"
+                case portionCalculee = "portion_calculee"
                 case sourceURL = "source_url"
+                // Ancien format : un seul chiffre, sans dire s'il valait pour
+                // 100 g ou pour la portion. Lu comme la valeur par portion
+                // (« les glucides de l'élément »), comme il était affiché.
+                case glucidesAncien = "glucides_g"
+                case portionAncienne = "portion"
             }
 
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 nom = (try? c.decode(String.self, forKey: .nom)) ?? ""
-                if let nombre = try? c.decode(Double.self, forKey: .glucides) {
-                    glucides = nombre
-                } else if let texte = try? c.decode(String.self, forKey: .glucides) {
-                    glucides = Double(texte.replacingOccurrences(of: ",", with: "."))
+                glucides100g = Self.nombre(c, .glucides100g)
+                portionGrammes = Self.nombre(c, .portionGrammes)
+                portionCalculee = (try? c.decode(Bool.self, forKey: .portionCalculee)) ?? false
+                let portion = Self.nombre(c, .glucidesPortion)
+                if portion == nil, glucides100g == nil {
+                    glucidesPortion = Self.nombre(c, .glucidesAncien)
                 } else {
-                    glucides = nil
+                    glucidesPortion = portion
                 }
-                portion = try? c.decodeIfPresent(String.self, forKey: .portion)
+                portionLibelle = (try? c.decodeIfPresent(String.self, forKey: .portionLibelle))
+                    ?? (try? c.decodeIfPresent(String.self, forKey: .portionAncienne))
                 sourceURL = try? c.decodeIfPresent(String.self, forKey: .sourceURL)
-                extrait = try? c.decodeIfPresent(String.self, forKey: .extrait)
+                var extraits = ValidationValeursPubliees.decoderImages(c, cle: .extraits)
+                if let seul = try? c.decodeIfPresent(String.self, forKey: .extrait) { extraits.append(seul) }
+                self.extraits = extraits
                 images = ValidationValeursPubliees.decoderImages(c, cle: .images)
+            }
+
+            /// Nombre JSON, ou chaîne (« 42,5 »).
+            private static func nombre(_ c: KeyedDecodingContainer<CodingKeys>, _ cle: CodingKeys) -> Double? {
+                if let nombre = try? c.decode(Double.self, forKey: cle) { return nombre }
+                if let texte = try? c.decode(String.self, forKey: cle) {
+                    return Double(texte.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
+                }
+                return nil
             }
         }
 
@@ -194,23 +239,45 @@ nonisolated enum ValidationValeursPubliees {
         for item in reponse.items {
             let nom = item.nom.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !nom.isEmpty else { continue }
-            guard let glucides = item.glucides, glucides >= 0, glucides.isFinite,
+            let annonceUnChiffre = item.glucides100g != nil || item.glucidesPortion != nil
+                || (item.portionCalculee && item.portionGrammes != nil)
+            guard annonceUnChiffre,
                   let url = item.sourceURL, let normalisee = normaliser(url),
                   urlsConsultees.contains(normalisee) else {
                 rejetes.append(ElementIntrouvable(nom: nom, raison: Self.raisonSourceNonConsultee))
                 continue
             }
-            // Contrôle de recopie : le chiffre doit figurer dans l'extrait cité.
-            guard let extrait = item.extrait, Self.extraitContient(glucides, extrait) else {
+            // Contrôle de recopie : chaque nombre gardé doit figurer dans un
+            // extrait cité. Un nombre absent des extraits est écarté seul.
+            let extraits = item.extraits.compactMap(\.nonVide)
+            func recopie(_ valeur: Double?) -> Double? {
+                guard let valeur, valeur >= 0, valeur.isFinite,
+                      extraits.contains(where: { Self.extraitContient(valeur, $0) }) else { return nil }
+                return valeur
+            }
+            let pour100g = recopie(item.glucides100g).flatMap { $0 <= 100 ? $0 : nil }
+            let poids = recopie(item.portionGrammes).flatMap { $0 > 0 ? $0 : nil }
+            // Une valeur par portion annoncée « calculée » n'est jamais reprise
+            // du modèle : le calcul est refait ici, depuis deux chiffres publiés.
+            var parPortion = item.portionCalculee ? nil : recopie(item.glucidesPortion)
+            var calculee = false
+            if parPortion == nil, let pour100g, let poids {
+                parPortion = (pour100g * poids / 100 * 10).rounded() / 10
+                calculee = true
+            }
+            guard pour100g != nil || parPortion != nil else {
                 rejetes.append(ElementIntrouvable(nom: nom, raison: Self.raisonRecopieNonVerifiable))
                 continue
             }
             valeurs.append(ValeurPubliee(
                 nom: nom,
-                glucides: glucides,
-                portion: item.portion?.nonVide,
+                glucides100g: pour100g,
+                glucidesPortion: parPortion,
+                portionCalculee: calculee,
+                portionLibelle: item.portionLibelle?.nonVide,
+                portionGrammes: poids,
                 sourceURL: url.trimmingCharacters(in: .whitespacesAndNewlines),
-                extrait: item.extrait?.nonVide,
+                extraits: extraits,
                 images: images(item.images, base: url)
             ))
         }

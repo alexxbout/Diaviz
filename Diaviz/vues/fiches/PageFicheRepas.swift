@@ -41,7 +41,7 @@ struct PageFicheRepas: View {
         let resume = CalculFicheRepas.resume(prises ?? [])
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                if !fiche.photos.isEmpty { sectionPhotos }
+                if fiche.premierePhoto != nil { sectionPhotos }
                 sectionGlucides(resume)
                 sectionPrises(lignes, resume: resume)
             }
@@ -102,35 +102,50 @@ struct PageFicheRepas: View {
 
     // MARK: - Photos
 
+    /// Photos personnelles d'abord, puis celle de l'enseigne. Une seule
+    /// photo s'affiche directement, sans carrousel.
+    private var photosLisibles: [(photo: PhotoFiche, image: UIImage)] {
+        fiche.photos.compactMap { photo in
+            photo.donnees.flatMap(UIImage.init(data:)).map { (photo, $0) }
+        }
+    }
+
+    @ViewBuilder
     private var sectionPhotos: some View {
-        TabView {
-            ForEach(fiche.photos) { photo in
-                if let donnees = photo.donnees, let image = UIImage(data: donnees) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 220)
-                        .clipped()
-                        .overlay(alignment: .bottomLeading) {
-                            if photo.deLEnseigne {
-                                Text("Photo de l'enseigne")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(.black.opacity(0.6), in: Capsule())
-                                    .padding(10)
-                            }
-                        }
+        let photos = photosLisibles
+        Group {
+            if photos.count == 1, let seule = photos.first {
+                imagePhoto(seule.image, deLEnseigne: seule.photo.deLEnseigne)
+            } else if !photos.isEmpty {
+                TabView {
+                    ForEach(photos, id: \.photo.id) { element in
+                        imagePhoto(element.image, deLEnseigne: element.photo.deLEnseigne)
+                    }
                 }
+                .tabViewStyle(.page(indexDisplayMode: .automatic))
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: fiche.photos.count > 1 ? .automatic : .never))
         .frame(height: 220)
         .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
         .padding(.horizontal, 16)
         .accessibilityLabel("Photos du plat")
+    }
+
+    /// Cadre fixe (220 pt de haut) : rognée pour un ratio courant, entière
+    /// sur fond neutre pour un ratio extrême (voir `PhotoFicheCadree`).
+    private func imagePhoto(_ image: UIImage, deLEnseigne: Bool) -> some View {
+        PhotoFicheCadree(image: image, hauteur: 220, coinArrondi: 0)
+            .overlay(alignment: .bottomLeading) {
+                if deLEnseigne {
+                    Text("Photo de l'enseigne")
+                        .font(.caption.bold())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .padding(10)
+                }
+            }
     }
 
     // MARK: - Glucides et doses
@@ -145,11 +160,20 @@ struct PageFicheRepas: View {
             }
             CarteRegroupee {
                 LigneMetrique(
-                    libelle: "Glucides déclarés",
+                    libelle: fiche.poidsPortion.map { "Glucides par prise (\(FormatFiche.poids($0)))" } ?? "Glucides par prise",
                     valeur: "\(fiche.glucidesEstimes) g",
                     sousValeur: fiche.sourceGlucides.libelle
                 )
                 .padding(.vertical, 12)
+                if let pour100g = fiche.glucidesPour100g {
+                    Divider().padding(.leading, 16)
+                    LigneMetrique(
+                        libelle: "Glucides pour 100 g",
+                        valeur: FormatFiche.glucides(pour100g),
+                        sousValeur: fiche.sourceGlucides.libelle
+                    )
+                    .padding(.vertical, 12)
+                }
                 if fiche.sourceGlucides == .web {
                     Divider().padding(.leading, 16)
                     sourceWeb

@@ -24,6 +24,15 @@ struct DetailAlimentSheet: View {
     /// L'appelant décide d'append ou de remplacer dans sa liste.
     let onValider: (EntreeAliment) -> Void
 
+    /// Prise d'une fiche repas : même page qu'un aliment (quantité, dose,
+    /// note), préremplie depuis la fiche, avec un bandeau « à vérifier ».
+    /// `nil` pour un aliment ordinaire.
+    let fiche: ContexteFicheAliment?
+
+    /// Prise de fiche dont on ne connaît que les glucides : pas de grammes,
+    /// seulement un nombre de prises (`quantiteGrammes` porte les glucides).
+    private let sansPoids: Bool
+
     // MARK: - Init custom (pour pré-remplir l'état en mode édition)
 
     init(
@@ -34,6 +43,8 @@ struct DetailAlimentSheet: View {
         self.aliment = aliment
         self.entreeExistante = entreeExistante
         self.onValider = onValider
+        self.fiche = nil
+        self.sansPoids = false
         // Pré-remplissage des @State quand on édite. En ajout, la quantité
         // reprend celle utilisée la dernière fois pour cet aliment (une
         // portion varie peu d'un repas à l'autre), et retombe sur 100g pour
@@ -56,6 +67,38 @@ struct DetailAlimentSheet: View {
         // pour que la reprise en mode Portions retombe sur un compte rond.
         if let taillePortion, taillePortion > 0 {
             _nombrePortions = State(initialValue: (quantiteInitiale / taillePortion * 2).rounded() / 2)
+        } else {
+            _nombrePortions = State(initialValue: 1)
+        }
+    }
+
+    /// Prise d'une fiche repas, nouvelle ou déjà dans le repas en cours.
+    /// Préremplie depuis la fiche, sauf la dose : toujours vide pour une
+    /// nouvelle prise, jamais reprise de la fiche ni de l'historique.
+    init(
+        fiche: ContexteFicheAliment,
+        entreeExistante: EntreeAliment? = nil,
+        onValider: @escaping (EntreeAliment) -> Void
+    ) {
+        let modele = entreeExistante ?? fiche.entreeNouvelle()
+        self.aliment = modele.aliment
+        self.entreeExistante = entreeExistante
+        self.onValider = onValider
+        self.fiche = fiche
+        self.sansPoids = modele.priseSansPoids
+        _quantiteGrammes = State(initialValue: modele.quantiteGrammes)
+        _quantiteApproximative = State(initialValue: entreeExistante?.quantiteApproximative ?? false)
+        _doseInsuline = State(initialValue: entreeExistante?.doseInsuline)
+        _note = State(initialValue: entreeExistante?.note ?? "")
+        // Une prise sans poids compte en prises de `glucidesPrise` ; avec
+        // poids, en portions du poids de la fiche.
+        let taille: Double? = modele.priseSansPoids
+            ? max(1, fiche.glucidesPrise)
+            : fiche.poidsParDefaut
+        _tailleDePortion = State(initialValue: taille)
+        _modeQuantite = State(initialValue: modele.priseSansPoids ? .portions : modele.modeQuantite)
+        if let taille, taille > 0 {
+            _nombrePortions = State(initialValue: max(0.5, (modele.quantiteGrammes / taille * 2).rounded() / 2))
         } else {
             _nombrePortions = State(initialValue: 1)
         }
@@ -119,6 +162,9 @@ struct DetailAlimentSheet: View {
     @State private var afficherChangementEmoji: Bool = false
     @State private var saisieEmojiTexte: String = ""
 
+    @State private var afficherSaisieGlucidesPrise: Bool = false
+    @State private var saisieGlucidesPriseTexte: String = ""
+
     @State private var afficherCorrectionGlucides: Bool = false
     @State private var saisieGlucides100gTexte: String = ""
     /// Force la réévaluation du corps après une correction : le service n'est
@@ -154,8 +200,14 @@ struct DetailAlimentSheet: View {
                         .listRowInsets(EdgeInsets())
                 }
 
-                sectionPortion
-                sectionNutrition
+                if let fiche {
+                    sectionBandeauFiche(fiche)
+                    sectionPortionFiche
+                    sectionNutritionFiche
+                } else {
+                    sectionPortion
+                    sectionNutrition
+                }
                 sectionInsuline
                 sectionNote
             }
@@ -231,6 +283,15 @@ struct DetailAlimentSheet: View {
         } message: {
             Text("Visible partout où cet aliment apparaît.")
         }
+        // Alerte — glucides de cette prise (fiche repas)
+        .alert("Glucides de cette prise", isPresented: $afficherSaisieGlucidesPrise) {
+            TextField("ex : 60", text: $saisieGlucidesPriseTexte)
+                .keyboardType(.decimalPad)
+            Button("OK") { appliquerSaisieGlucidesPrise() }
+            Button("Annuler", role: .cancel) { saisieGlucidesPriseTexte = "" }
+        } message: {
+            Text("Pour cette fois seulement : la fiche ne change pas.")
+        }
         // Alerte — correction des glucides pour 100 g
         .alert("Glucides pour 100 g", isPresented: $afficherCorrectionGlucides) {
             TextField("ex : 52", text: $saisieGlucides100gTexte)
@@ -256,6 +317,14 @@ struct DetailAlimentSheet: View {
             copie.doseInsuline = doseInsuline
             copie.note = note
             entree = copie
+        } else if let fiche {
+            var nouvelle = fiche.entreeNouvelle()
+            nouvelle.quantiteGrammes = quantiteGrammes
+            nouvelle.modeQuantite = modeQuantite
+            nouvelle.quantiteApproximative = quantiteApproximative
+            nouvelle.doseInsuline = doseInsuline
+            nouvelle.note = note
+            entree = nouvelle
         } else {
             entree = EntreeAliment(
                 aliment: aliment,
@@ -293,9 +362,26 @@ struct DetailAlimentSheet: View {
                 nombrePortions = 1
                 quantiteGrammes = taille
             }
-            AlimentsRecentsService.shared.definirTailleDePortion(aliment, grammes: taille)
+            // La portion d'une fiche est celle de la fiche : rien à mémoriser.
+            if fiche == nil {
+                AlimentsRecentsService.shared.definirTailleDePortion(aliment, grammes: taille)
+            }
         }
         saisieTaillePortionTexte = ""
+    }
+
+    /// Glucides tapés pour cette prise : convertis en quantité, seule source
+    /// de vérité (`glucides = aliment.glucides × quantité / 100`).
+    private func appliquerSaisieGlucidesPrise() {
+        defer { saisieGlucidesPriseTexte = "" }
+        let texte = saisieGlucidesPriseTexte.replacingOccurrences(of: ",", with: ".")
+        guard let valeur = Double(texte), valeur > 0, valeur <= 500, aliment.glucides > 0 else { return }
+        withAnimation(.spring(response: 0.3)) {
+            quantiteGrammes = valeur * 100 / aliment.glucides
+            if let taille = tailleDePortion, taille > 0 {
+                nombrePortions = max(0.5, (quantiteGrammes / taille * 2).rounded() / 2)
+            }
+        }
     }
 
     private func appliquerRenommage() {
@@ -334,7 +420,16 @@ struct DetailAlimentSheet: View {
     // MARK: - En-tête
 
     /// Emoji + nom de l'aliment, centré, affiché avant les sections.
+    @ViewBuilder
     private var entete: some View {
+        if let fiche {
+            enteteFiche(fiche)
+        } else {
+            enteteAliment
+        }
+    }
+
+    private var enteteAliment: some View {
         VStack(spacing: 8) {
             // Emoji, photo du produit (OFF) ou SF Symbol de fallback.
             // Personnalisable uniquement côté CIQUAL, même geste que le nom.
@@ -425,6 +520,151 @@ struct DetailAlimentSheet: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, 24)
+    }
+
+    // MARK: - Fiche repas
+
+    /// Photo de la fiche (sinon son emoji), titre, enseigne et bandeau
+    /// « Valeurs issues de … — à vérifier », avec le lien de la source.
+    private func enteteFiche(_ fiche: ContexteFicheAliment) -> some View {
+        VStack(spacing: 8) {
+            Group {
+                if let donnees = fiche.photo, let image = UIImage(data: donnees) {
+                    // Même cadrage que la photo d'un produit : proportions
+                    // d'origine, jamais recadrée ni étirée sur toute la largeur.
+                    // Cadre fixe et carré, même rayon que la photo d'un produit.
+                    PhotoFicheCadree(image: image, largeur: 220, hauteur: 220, coinArrondi: 16)
+                        .accessibilityLabel("Photo du plat")
+                } else {
+                    Text(fiche.emoji)
+                        .font(.system(size: 80))
+                }
+            }
+            .padding(.vertical, 20)
+
+            Text(fiche.titre)
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24)
+
+            if let enseigne = fiche.enseigne {
+                Text(enseigne)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 16)
+    }
+
+    /// Bandeau « à vérifier » : une ligne de liste native, texte sur
+    /// plusieurs lignes au besoin (jamais tronqué), lien de la source dessous.
+    private func sectionBandeauFiche(_ fiche: ContexteFicheAliment) -> some View {
+        Section {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(fiche.bandeau)
+                    .font(.subheadline)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 2)
+            ForEach(fiche.liens, id: \.self) { lien in
+                Link(destination: lien) {
+                    Label(lien.host() ?? lien.absoluteString, systemImage: "link")
+                        .font(.subheadline)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    /// Prise sans poids : un nombre de prises de la fiche. Avec poids : la
+    /// même section qu'un aliment (grammes ou portions du poids de la fiche).
+    @ViewBuilder
+    private var sectionPortionFiche: some View {
+        if sansPoids, let taille = tailleDePortion {
+            Section("Prise") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("1 prise =")
+                        Spacer()
+                        Text("\(formateGlucides(taille)) g de glucides")
+                            .font(.body.bold())
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Nombre de prises")
+                        StepperDose(
+                            valeur: bindingNombrePortions,
+                            plage: 0.5...10,
+                            pas: 0.5,
+                            titreSaisie: "Nombre de prises",
+                            unite: ""
+                        )
+                    }
+                }
+                .padding(.vertical, 4)
+                Toggle(isOn: $quantiteApproximative) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Quantité approximative")
+                        Text("Je ne suis pas sûr de la quantité exacte")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(.orange)
+            }
+        } else {
+            sectionPortion
+        }
+    }
+
+    /// Glucides de la prise (touchables pour les changer cette fois), puis
+    /// les valeurs de la fiche : par prise et pour 100 g. Pas de macros :
+    /// une fiche n'en porte pas.
+    private var sectionNutritionFiche: some View {
+        Section("Nutrition") {
+            VStack(spacing: 6) {
+                Text("Glucides")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button {
+                    saisieGlucidesPriseTexte = formateGlucides((glucides * 10).rounded() / 10)
+                    afficherSaisieGlucidesPrise = true
+                } label: {
+                    HStack(alignment: .lastTextBaseline, spacing: 2) {
+                        Text(String(format: "%.1f", glucides))
+                            .font(.system(size: 44, weight: .bold))
+                            .contentTransition(.numericText())
+                            .animation(.spring(response: 0.3), value: glucides)
+                        Text("g")
+                            .font(.title3.bold())
+                        Image(systemName: "pencil")
+                            .font(.caption)
+                    }
+                    .foregroundStyle(.green)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Modifier les glucides de cette prise")
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+
+            if let fiche {
+                LabeledContent(
+                    fiche.poidsPrise.map { "Fiche, par prise (\(Int($0)) g)" } ?? "Fiche, par prise",
+                    value: "\(formateGlucides(fiche.glucidesPrise)) g"
+                )
+                LabeledContent(
+                    "Fiche, pour 100 g",
+                    value: fiche.glucides100g.map { "\(formateGlucides($0)) g" } ?? "non renseigné"
+                )
+            }
+        }
     }
 
     // MARK: - Section Portion

@@ -575,7 +575,14 @@ extension Aliment {
         switch entree.aliment {
         case .ciqual(let a): idCiqualSource = a.id
         case .off(let p):
-            codeProduitOFF = p.code.hasPrefix(EntreeAliment.prefixeCodeFige) ? nil : p.code
+            // Une prise de fiche garde son code (« repas-fiche-<id> ») : seul
+            // lien de l'aliment vers sa fiche, pour sa vignette et pour la
+            // rouvrir comme une prise. Jamais pris pour un code-barres.
+            if p.code.hasPrefix(EntreeAliment.prefixeCodeFiche) {
+                codeProduitOFF = p.code
+            } else {
+                codeProduitOFF = p.code.hasPrefix(EntreeAliment.prefixeCodeFige) ? nil : p.code
+            }
         }
         let taillePortion = entree.modeQuantite == .portions
             ? AlimentsRecentsService.shared.tailleDePortion(entree.aliment)
@@ -584,9 +591,9 @@ extension Aliment {
         self.init(
             emoji: entree.emojiFige ?? entree.aliment.emoji ?? "🍽",
             nom: entree.nomFige ?? entree.aliment.nom,
-            // Une prise de fiche repas n'a pas de poids : seuls ses glucides
-            // ont un sens.
-            quantite: entree.idFiche != nil ? 0 : Int(entree.quantiteGrammes.rounded()),
+            // Une prise de fiche sans valeur pour 100 g n'a pas de poids :
+            // seuls ses glucides ont un sens.
+            quantite: entree.priseSansPoids ? 0 : Int(entree.quantiteGrammes.rounded()),
             glucides: Int(entree.glucides.rounded()),
             insuline: entree.doseInsuline ?? 0,
             // Miniature 200 px : suffisante pour les rows du journal.
@@ -610,18 +617,32 @@ extension EntreeAliment {
     /// code-barres.
     static let prefixeCodeFiche = prefixeCodeFige + "fiche-"
 
-    /// Entrée unique d'une prise de fiche : le titre de la fiche et ses
-    /// glucides. Une prise n'a pas de poids : la « quantité » interne porte
-    /// directement les glucides (100 g de glucides pour 100), et la quantité
-    /// enregistrée vaut 0. Aucune dose : l'app ne suggère jamais de dose.
+    /// Entrée unique d'une prise de fiche dont on ne connaît que les
+    /// glucides : le titre de la fiche et ses glucides. La « quantité »
+    /// interne porte directement les glucides (100 g de glucides pour 100), et
+    /// la quantité enregistrée vaut 0. Aucune dose : l'app ne suggère jamais
+    /// de dose.
     init(fiche id: UUID, titre: String, emoji: String, glucides: Int) {
         self.init(
-            aliment: .off(AlimentOFF(
-                code: Self.prefixeCodeFiche + id.uuidString, nom: titre, marque: nil, calories: nil,
-                glucides: 100, sucres: nil, proteines: nil, lipides: nil, fibres: nil,
-                imagePetiteURL: nil, imageURL: nil
-            )),
+            aliment: Self.alimentFiche(id: id, titre: titre, glucides100g: 100),
             quantiteGrammes: Double(max(0, glucides)),
+            modeQuantite: .portions,
+            quantiteApproximative: false,
+            doseInsuline: nil,
+            note: "",
+            nomFige: titre,
+            emojiFige: emoji,
+            priseSansPoids: true
+        )
+    }
+
+    /// Prise d'une fiche dont les glucides pour 100 g sont connus : saisie en
+    /// grammes comme un aliment. Aucune dose.
+    init(fiche id: UUID, titre: String, emoji: String, glucides100g: Double, grammes: Double) {
+        self.init(
+            aliment: Self.alimentFiche(id: id, titre: titre, glucides100g: glucides100g),
+            quantiteGrammes: max(0, grammes),
+            modeQuantite: .portions,
             quantiteApproximative: false,
             doseInsuline: nil,
             note: "",
@@ -630,12 +651,12 @@ extension EntreeAliment {
         )
     }
 
-    /// Même prise de fiche, avec d'autres glucides (même `id` : remplace
-    /// l'entrée dans le repas en cours).
-    func avecGlucides(_ glucides: Int) -> EntreeAliment {
-        var copie = self
-        copie.quantiteGrammes = Double(max(0, glucides)) * 100 / max(aliment.glucides, 1)
-        return copie
+    private static func alimentFiche(id: UUID, titre: String, glucides100g: Double) -> ResultatRechercheAliment {
+        .off(AlimentOFF(
+            code: prefixeCodeFiche + id.uuidString, nom: titre, marque: nil, calories: nil,
+            glucides: glucides100g, sucres: nil, proteines: nil, lipides: nil, fibres: nil,
+            imagePetiteURL: nil, imageURL: nil
+        ))
     }
 
     /// Id de la fiche repas dont vient cette entrée, `nil` pour un aliment.
@@ -649,6 +670,14 @@ extension EntreeAliment {
     /// enregistrés (à 1 g près), sinon on reconstruit une fiche à partir
     /// d'eux — rouvrir un repas ne doit pas changer ses glucides en silence.
     init(depuis aliment: Aliment) {
+        // Prise de fiche sans poids : rouverte comme une prise, liée à sa fiche.
+        if aliment.quantite == 0, let code = aliment.codeProduitOFF, code.hasPrefix(Self.prefixeCodeFiche),
+           let id = UUID(uuidString: String(code.dropFirst(Self.prefixeCodeFiche.count))) {
+            self.init(fiche: id, titre: aliment.nom, emoji: aliment.emoji, glucides: aliment.glucides)
+            doseInsuline = aliment.insuline > 0 ? aliment.insuline : nil
+            resucrage = aliment.resucrage
+            return
+        }
         let grammes = aliment.quantite > 0 ? Double(aliment.quantite) : 100
         let reference = Self.reference(de: aliment, grammes: grammes)
         let enPortions = aliment.taillePortion != nil

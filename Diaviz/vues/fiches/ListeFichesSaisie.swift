@@ -8,7 +8,8 @@ import SwiftData
 
 /// Onglet « Mes fiches » de la saisie d'un repas : les repas personnalisés
 /// (plats de restaurant, recettes récurrentes) avec leurs glucides et leur
-/// nombre de prises. Toucher une fiche l'ajoute au repas en cours.
+/// nombre de prises. Toucher une fiche ouvre sa page d'aliment (photo,
+/// quantité, dose, note) pour l'ajouter au repas en cours.
 struct ListeFichesSaisie: View {
 
     /// Texte de la barre de recherche de la saisie.
@@ -76,7 +77,8 @@ struct ListeFichesSaisie: View {
         .scrollDismissesKeyboard(.immediately)
         .safeAreaPadding(.bottom, margeBasse)
         .sheet(item: $ficheChoisie) { fiche in
-            SheetPriseFiche(fiche: fiche, onValider: onAjouter)
+            // Même page qu'un aliment, préremplie depuis la fiche (dose vide).
+            DetailAlimentSheet(fiche: ContexteFicheAliment(fiche: fiche), onValider: onAjouter)
         }
         .sheet(item: $ficheOuverte) { fiche in
             NavigationStack {
@@ -102,7 +104,7 @@ struct ListeFichesSaisie: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(fiche.titre)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Text([fiche.enseigne, FormatFiche.nombrePrises(prises)].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)

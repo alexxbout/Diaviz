@@ -161,6 +161,8 @@ struct RepasSheet: View {
 
     /// Entrée actuellement en cours d'édition (déclenche la sheet enfant).
     @State private var entreeEnEdition: EntreeAliment? = nil
+    /// Fiches repas, pour rouvrir une prise avec sa photo et ses valeurs.
+    @Query private var fiches: [FicheRepas]
 
     /// Routage unifié pour la sheet d'ajustement (ajout ou édition).
     @State private var sheetAjustement: SheetAjustement? = nil
@@ -403,9 +405,13 @@ struct RepasSheet: View {
         }
         // Sheet enfant — édition d'une entrée existante (tap sur une row).
         .sheet(item: $entreeEnEdition) { entree in
-            if entree.idFiche != nil {
-                // Prise d'une fiche repas : seuls ses glucides se modifient.
-                SheetPriseFiche(entree: entree) { entreeMaj in
+            if let idFiche = entree.idFiche {
+                // Prise d'une fiche repas : même page qu'un aliment.
+                DetailAlimentSheet(
+                    fiche: fiches.first { $0.id == idFiche }.map(ContexteFicheAliment.init(fiche:))
+                        ?? ContexteFicheAliment(entree: entree, ficheId: idFiche),
+                    entreeExistante: entree
+                ) { entreeMaj in
                     remplacerEntree(entreeMaj)
                 }
             } else {
