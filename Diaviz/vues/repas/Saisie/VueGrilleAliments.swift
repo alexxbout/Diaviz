@@ -30,11 +30,19 @@ struct VueGrilleAliments: View {
     /// `nil` : pas de swipe/masquage possible (produits OFF, aliments récents
     /// non-CIQUAL) — même règle que `ligneAvecMasquage` en vue liste.
     var onMasquer: ((AlimentCiqual) -> Void)? = nil
+    /// Contenu affiché au-dessus de la grille, dans le même défilement
+    /// (fiches repas de la recherche unifiée).
+    var entete: AnyView? = nil
 
     private let colonnes = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
         ScrollView {
+            if let entete {
+                entete
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+            }
             LazyVGrid(columns: colonnes, spacing: 12) {
                 ForEach(aliments) { aliment in
                     CarteAlimentGrille(aliment: aliment)
