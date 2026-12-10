@@ -6,11 +6,12 @@
 import SwiftUI
 import SwiftData
 
-/// Page « Toutes mes fiches » de la saisie d'un repas, ouverte depuis la
-/// section « Mes fiches » de la barre vide. La recherche courante passe par la
-/// barre unique de `AjouterRepasVue` ; cette page sert à parcourir toutes les
-/// fiches. Toucher une fiche ouvre sa page d'aliment (photo, quantité, dose,
-/// note) puis revient à la saisie une fois l'aliment ajouté.
+/// Page « Toutes mes fiches » de la saisie d'un repas, ouverte en sheet depuis
+/// la section « Mes fiches » de la barre vide (plus poussée dans la pile : la
+/// poussée figeait l'app). La recherche courante passe par la barre unique de
+/// `AjouterRepasVue` ; cette page sert à parcourir toutes les fiches. Toucher
+/// une fiche ouvre sa page d'aliment (photo, quantité, dose, note) puis ferme
+/// cette sheet et revient à la saisie une fois l'aliment ajouté.
 struct ListeFichesSaisie: View {
 
     let onAjouter: (EntreeAliment) -> Void
@@ -60,6 +61,9 @@ struct ListeFichesSaisie: View {
         .navigationTitle("Mes fiches")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Fermer") { dismiss() }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     creationPresentee = true

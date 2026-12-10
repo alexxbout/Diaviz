@@ -133,6 +133,9 @@ struct AjouterRepasVue: View {
     /// Fiche ouverte par appui long / swipe.
     @State private var ficheOuverte: FicheRepas?
     @State private var creationFichePresentee = false
+    /// « Toutes mes fiches », ouverte en sheet : la poussée dans la pile de
+    /// navigation figeait l'app.
+    @State private var toutesFichesPresentees = false
 
     /// Bascule liste/grille, persistée par appareil — voir `ModeAffichageRecherche`.
     @AppStorage("modeAffichageRecherche") private var modeAffichage: ModeAffichageRecherche = .liste
@@ -271,6 +274,13 @@ struct AjouterRepasVue: View {
         }
         .sheet(isPresented: $creationFichePresentee) {
             EditionFicheVue(fiche: nil)
+        }
+        .sheet(isPresented: $toutesFichesPresentees) {
+            NavigationStack {
+                ListeFichesSaisie { entree in
+                    alimentsRepas.append(entree)
+                }
+            }
         }
         .sheet(isPresented: $alimentsCachesPresentee) {
             AlimentsCachesSheet()
@@ -502,29 +512,12 @@ struct AjouterRepasVue: View {
     private var margeBulle: CGFloat { alimentsRepas.isEmpty ? 0 : 100 }
 
     /// Sous la barre : le bouton « Rechercher dans les produits » (seul appel
-    /// réseau de la saisie avec le scan), ou, une fois les produits affichés,
-    /// de quoi revenir aux aliments et fiches.
+    /// réseau de la saisie avec le scan). Une fois les produits affichés, rien
+    /// sous la barre : vider ou modifier le texte ramène aux aliments et fiches
+    /// (voir le `.onChange(of: recherche)`).
     @ViewBuilder
     private var barreProduits: some View {
-        if modeProduits {
-            HStack {
-                Label("Produits Open Food Facts", systemImage: "shippingbox")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    modeProduits = false
-                } label: {
-                    Label("Fermer", systemImage: "xmark.circle.fill")
-                        .labelStyle(.iconOnly)
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityLabel("Revenir aux aliments et fiches")
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 8)
-        } else if afficheBoutonProduits {
+        if !modeProduits && afficheBoutonProduits {
             Button(action: lancerRechercheProduits) {
                 Label {
                     Text("Rechercher « \(recherche.trimmingCharacters(in: .whitespacesAndNewlines)) » dans les produits")
@@ -533,11 +526,12 @@ struct AjouterRepasVue: View {
                 } icon: {
                     Image(systemName: "shippingbox")
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
+            .controlSize(.large)
             .padding(.horizontal)
             .padding(.bottom, 8)
         }
@@ -703,10 +697,8 @@ struct AjouterRepasVue: View {
     @ViewBuilder
     private func lienToutesLesFiches(affichees: Int) -> some View {
         if fiches.count > affichees {
-            NavigationLink {
-                ListeFichesSaisie { entree in
-                    alimentsRepas.append(entree)
-                }
+            Button {
+                toutesFichesPresentees = true
             } label: {
                 Label("Toutes mes fiches (\(fiches.count))", systemImage: "menucard")
             }
