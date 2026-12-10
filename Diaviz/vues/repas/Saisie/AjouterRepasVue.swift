@@ -520,9 +520,8 @@ struct AjouterRepasVue: View {
         if !modeProduits && afficheBoutonProduits {
             Button(action: lancerRechercheProduits) {
                 Label {
-                    Text("Rechercher « \(recherche.trimmingCharacters(in: .whitespacesAndNewlines)) » dans les produits")
+                    Text("Rechercher dans les produits")
                         .lineLimit(1)
-                        .truncationMode(.middle)
                 } icon: {
                     Image(systemName: "shippingbox")
                 }
