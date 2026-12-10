@@ -9,20 +9,20 @@ import SwiftUI
 import SwiftData
 import VisionKit
 
-/// Catégories de filtrage disponibles dans la barre de segmentation.
-/// `.bruts` → recherche CIQUAL locale (à la frappe), `.produits` → recherche
-/// Open Food Facts (déclenchement explicite), `.mesFiches` → repas
-/// personnalisés (`FicheRepas`), filtrés par la même barre de recherche.
-enum FiltreAliment: String, CaseIterable {
-    case bruts = "Bruts"
-    case produits = "Produits"
-    case mesFiches = "Mes fiches"
-}
-
 /// Vue principale de composition d'un repas.
 ///
-/// Permet de rechercher des aliments dans CIQUAL et de les ajouter
-/// progressivement à un repas en cours.
+/// Permet de rechercher des aliments et de les ajouter progressivement à un
+/// repas en cours.
+///
+/// ## Recherche unifiée
+/// Une seule barre, sans onglets :
+/// - barre vide → « Mes fiches » (les plus reprises, accès à toutes, création)
+///   puis les aliments récents ;
+/// - à la frappe → fiches qui correspondent puis aliments bruts CIQUAL, tout
+///   en local ;
+/// - Open Food Facts n'est interrogé **que** sur le bouton « Rechercher dans
+///   les produits » placé sous la barre (API sous quota, réseau) — jamais à la
+///   frappe ni à la touche « rechercher » du clavier.
 ///
 /// ## Présentation du repas
 /// - Tant qu'aucun aliment n'est ajouté, rien n'est affiché en plus de la
@@ -69,10 +69,17 @@ struct AjouterRepasVue: View {
 
     @State private var recherche: String = ""
     @State private var resultats: [AlimentCiqual] = []
-    @State private var filtre: FiltreAliment = .bruts
+    /// Résultats Open Food Facts affichés à la place des résultats locaux,
+    /// après un tap sur « Rechercher dans les produits ». Revient au local dès
+    /// que le texte change (voir `termeProduits`).
+    @State private var modeProduits = false
+
+    /// Terme envoyé à Open Food Facts : un texte différent dans la barre
+    /// ramène aux résultats locaux, sans nouvel appel.
+    @State private var termeProduits = ""
     @State private var scannerCodeBarres = false
 
-    /// État de la recherche Open Food Facts (onglet « Produits ») :
+    /// État de la recherche Open Food Facts (bouton « Produits ») :
     /// résultats, chargement, erreur et cache session.
     @State private var rechercheProduits = RechercheProduitsService()
 
@@ -117,6 +124,16 @@ struct AjouterRepasVue: View {
     /// "Ajouter un aliment" depuis la `RepasSheet`.
     @FocusState private var rechercheActive: Bool
 
+    /// Fiches repas actives, cherchées par la même barre que les aliments.
+    @Query(filter: #Predicate<FicheRepas> { !$0.archivee }, sort: \FicheRepas.titre)
+    private var fiches: [FicheRepas]
+
+    /// Fiche touchée dans les résultats → page d'aliment préremplie.
+    @State private var ficheChoisie: FicheRepas?
+    /// Fiche ouverte par appui long / swipe.
+    @State private var ficheOuverte: FicheRepas?
+    @State private var creationFichePresentee = false
+
     /// Bascule liste/grille, persistée par appareil — voir `ModeAffichageRecherche`.
     @AppStorage("modeAffichageRecherche") private var modeAffichage: ModeAffichageRecherche = .liste
 
@@ -127,7 +144,7 @@ struct AjouterRepasVue: View {
         let valeursRepas = valeursModification
         VStack(spacing: 0) {
             barreRecherche
-            filtreSegmente
+            barreProduits
             contenuPrincipal
                 .sensoryFeedback(.success, trigger: triggerMasquage)
                 .sensoryFeedback(.success, trigger: triggerScanTrouve)
@@ -135,6 +152,15 @@ struct AjouterRepasVue: View {
                 .sensoryFeedback(.error, trigger: triggerScanErreur)
         }
         .background(Color(.systemGroupedBackground), ignoresSafeAreaEdges: .all)
+        // Recherche locale à la frappe (CIQUAL, sans quota). Un texte qui ne
+        // correspond plus au terme envoyé à Open Food Facts ramène au local.
+        .onChange(of: recherche) { _, nouveau in
+            resultats = CiqualService.shared.rechercher(nouveau)
+            if modeProduits && nouveau != termeProduits {
+                modeProduits = false
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: afficheBoutonProduits)
         // Bulle en overlay : composant SwiftUI normal (pas dans une sheet),
         // d'où le hit-testing fiable et le centrage propre.
         .overlay(alignment: .bottom) {
@@ -233,6 +259,18 @@ struct AjouterRepasVue: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .presentationBackground(Color(.systemGroupedBackground))
+        }
+        .sheet(item: $ficheChoisie) { fiche in
+            // Même page qu'un aliment, préremplie depuis la fiche (dose vide).
+            DetailAlimentSheet(fiche: ContexteFicheAliment(fiche: fiche)) { entree in
+                alimentsRepas.append(entree)
+            }
+        }
+        .sheet(item: $ficheOuverte) { fiche in
+            PageFicheRepasSheet(fiche: fiche) { ficheOuverte = nil }
+        }
+        .sheet(isPresented: $creationFichePresentee) {
+            EditionFicheVue(fiche: nil)
         }
         .sheet(isPresented: $alimentsCachesPresentee) {
             AlimentsCachesSheet()
@@ -353,7 +391,7 @@ struct AjouterRepasVue: View {
                     }
                 } else {
                     triggerScanAttention += 1
-                    erreurScan = "Ce code-barres n'est pas dans la base Open Food Facts. Essaie la recherche par nom dans l'onglet « Produits »."
+                    erreurScan = "Ce code-barres n'est pas dans la base Open Food Facts. Tape le nom du produit puis « Rechercher dans les produits »."
                 }
             } catch let e as OFFError {
                 triggerScanErreur += 1
@@ -365,7 +403,7 @@ struct AjouterRepasVue: View {
         }
     }
 
-    /// Bascule vers l'onglet Produits avec une recherche par nom (+ marque si
+    /// Bascule vers les résultats produits avec une recherche par nom (+ marque si
     /// connue, pour affiner) : un produit scanné sans glucides renseignés
     /// (donnée vitale de l'app) n'est pas exploitable tel quel, mais le même
     /// produit apparaît souvent sous une autre fiche OFF (emballage
@@ -373,7 +411,10 @@ struct AjouterRepasVue: View {
     /// nutriments.
     private func lancerRechercheSecours(nom: String, marque: String?) {
         let terme = [nom, marque].compactMap { $0 }.joined(separator: " ")
-        filtre = .produits
+        // `termeProduits` avant `recherche` : le changement de texte ne doit
+        // pas ramener aux résultats locaux.
+        termeProduits = terme
+        modeProduits = true
         recherche = terme
         rechercheProduits.rechercher(terme)
         infoGlucidesManquants = "Le produit scanné n'a pas ses glucides renseignés sur Open Food Facts. Voici des résultats pour « \(terme) » — choisis la fiche la mieux renseignée."
@@ -394,14 +435,9 @@ struct AjouterRepasVue: View {
                     .font(.system(size: 17))
                     .submitLabel(.search)
                     .focused($rechercheActive)
-                    // Recherche OFF déclenchée explicitement (bouton
-                    // « rechercher » du clavier) — jamais à la frappe,
-                    // l'API externe est sous quota (10 req/min).
-                    .onSubmit {
-                        if filtre == .produits {
-                            rechercheProduits.rechercher(recherche)
-                        }
-                    }
+                    // Pas d'appel Open Food Facts ici : la touche du clavier
+                    // ferme seulement le clavier. OFF passe par le bouton
+                    // dédié sous la barre (API sous quota, 10 req/min).
 
                 if !recherche.isEmpty {
                     Button {
@@ -450,85 +486,134 @@ struct AjouterRepasVue: View {
                 .ignoresSafeArea()
         } else {
             ScannerIndisponibleVue(
-                raison: "Le scan de code-barres nécessite un iPhone récent avec caméra. Utilise la recherche par nom dans l'onglet « Produits »."
+                raison: "Le scan de code-barres nécessite un iPhone récent avec caméra. Tape le nom du produit puis « Rechercher dans les produits »."
             )
         }
     }
 
-    /// Filtre par catégorie d'aliment (non encore branché sur les résultats).
-    private var filtreSegmente: some View {
-        Picker("Filtre", selection: $filtre) {
-            ForEach(FiltreAliment.allCases, id: \.self) { f in
-                Text(f.rawValue).tag(f)
+    /// Le texte saisi peut être envoyé à Open Food Facts
+    /// (2 caractères minimum, comme `RechercheProduitsService.rechercher`).
+    private var afficheBoutonProduits: Bool {
+        recherche.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2
+    }
+
+    /// Marge basse des listes quand la bulle du repas en cours est affichée :
+    /// ~80 pt de bulle + 20 pt de marge, pour ne pas cacher la dernière ligne.
+    private var margeBulle: CGFloat { alimentsRepas.isEmpty ? 0 : 100 }
+
+    /// Sous la barre : le bouton « Rechercher dans les produits » (seul appel
+    /// réseau de la saisie avec le scan), ou, une fois les produits affichés,
+    /// de quoi revenir aux aliments et fiches.
+    @ViewBuilder
+    private var barreProduits: some View {
+        if modeProduits {
+            HStack {
+                Label("Produits Open Food Facts", systemImage: "shippingbox")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    modeProduits = false
+                } label: {
+                    Label("Fermer", systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("Revenir aux aliments et fiches")
             }
-        }
-        .controlSize(.large)
-        .pickerStyle(.segmented)
-        .sensoryFeedback(.selection, trigger: filtre)
-        .padding(.horizontal)
-        .padding(.bottom, 12)
-        // Bascule vers « Produits » avec un texte déjà saisi → recherche OFF.
-        // Le cache session du service évite tout appel réseau si le terme n'a
-        // pas changé entre deux bascules (Produits → Bruts → Produits).
-        .onChange(of: filtre) { _, nouveau in
-            if nouveau == .produits && !recherche.isEmpty {
-                rechercheProduits.rechercher(recherche)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 8)
+        } else if afficheBoutonProduits {
+            Button(action: lancerRechercheProduits) {
+                Label {
+                    Text("Rechercher « \(recherche.trimmingCharacters(in: .whitespacesAndNewlines)) » dans les produits")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                } icon: {
+                    Image(systemName: "shippingbox")
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .padding(.horizontal)
+            .padding(.bottom, 8)
         }
     }
 
-    /// Contenu principal : résultats de recherche, aliments récents,
-    /// ou état vide selon le contexte et l'onglet.
+    /// Tap sur « Rechercher dans les produits » : seul déclencheur d'une
+    /// recherche Open Food Facts par nom. Le cache session du service évite
+    /// un nouvel appel si le même terme a déjà été cherché.
+    private func lancerRechercheProduits() {
+        let terme = recherche.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard terme.count >= 2 else { return }
+        termeProduits = recherche
+        modeProduits = true
+        rechercheActive = false
+        rechercheProduits.rechercher(terme)
+    }
+
+    /// Contenu principal : produits OFF (si demandés), accueil (barre vide)
+    /// ou résultats locaux (fiches + aliments bruts).
     @ViewBuilder
     private var contenuPrincipal: some View {
-        if filtre == .mesFiches {
-            ListeFichesSaisie(
-                recherche: recherche,
-                margeBasse: alimentsRepas.isEmpty ? 0 : 100
-            ) { entree in
-                alimentsRepas.append(entree)
-            }
-        } else if recherche.isEmpty {
-            vueRecents
-        } else if filtre == .produits {
+        let prises = RechercheFiches.prisesParFiche(repasService.repas.map(\.idFiche))
+        if modeProduits {
             vueResultatsProduits
+        } else if recherche.isEmpty {
+            vueAccueil(prises: prises)
         } else {
-            vueResultatsRecherche
+            vueResultatsLocaux(prises: prises)
         }
     }
 
-    /// Affiche les aliments récemment utilisés, ou un état vide informatif.
+    /// Barre vide : « Mes fiches » (les plus reprises, toutes, création) puis
+    /// les aliments récents.
     ///
-    /// Plus de troncature à 10 : la liste est déjà triée du plus récent au
-    /// plus ancien et défilante, donc en montrer davantage ne dégrade pas la
-    /// lecture des premiers — c'est le stockage
+    /// Plus de troncature à 10 pour les récents : la liste est triée du plus
+    /// récent au plus ancien et défilante — c'est le stockage
     /// (`AlimentsRecentsService.limiteRecents`) qui borne la profondeur.
     @ViewBuilder
-    private var vueRecents: some View {
-        let recents = AlimentsRecentsService.shared.alimentsRecents
+    private func vueAccueil(prises: [UUID: Int]) -> some View {
+        let recents = Array(AlimentsRecentsService.shared.alimentsRecents)
+        let fichesEnTete = RechercheFiches.plusReprises(fiches, prises: prises)
 
-        if recents.isEmpty {
-            ContentUnavailableView(
-                "Aucun aliment récent",
-                systemImage: "clock",
-                description: Text("Vos aliments récents apparaîtront ici")
+        if modeAffichage == .grille {
+            VueGrilleAliments(
+                aliments: recents,
+                onSelection: { alimentSelectionne = $0 },
+                onMasquer: masquer,
+                entete: AnyView(blocFiches(fichesEnTete, prises: prises, accueil: true, titreSuite: recents.isEmpty ? nil : "Récents"))
             )
-        } else if modeAffichage == .grille {
-            VueGrilleAliments(aliments: Array(recents)) { aliment in
-                alimentSelectionne = aliment
-            } onMasquer: { alimentCiqual in
-                AlimentsCachesService.shared.cacher(alimentCiqual.id)
-                triggerMasquage += 1
-            }
-            .safeAreaPadding(.bottom, alimentsRepas.isEmpty ? 0 : 100)
+            .safeAreaPadding(.bottom, margeBulle)
         } else {
-            List(Array(recents)) { aliment in
-                ligneAvecMasquage(aliment) { alimentSelectionne = aliment }
+            List {
+                Section("Mes fiches") {
+                    ForEach(fichesEnTete) { fiche in
+                        ligneFiche(fiche, prises: prises)
+                    }
+                    lienToutesLesFiches(affichees: fichesEnTete.count)
+                    boutonNouvelleFiche
+                }
+                if recents.isEmpty {
+                    ContentUnavailableView(
+                        "Aucun aliment récent",
+                        systemImage: "clock",
+                        description: Text("Vos aliments récents apparaîtront ici")
+                    )
+                    .listRowBackground(Color.clear)
+                } else {
+                    Section("Récents") {
+                        ForEach(recents) { aliment in
+                            ligneAvecMasquage(aliment) { alimentSelectionne = aliment }
+                        }
+                    }
+                }
             }
             .scrollDismissesKeyboard(.immediately)
-            // Padding en bas pour ne pas que la bulle cache le dernier
-            // aliment de la liste. 100pt = ~80pt de bulle + 20pt de marge.
-            .safeAreaPadding(.bottom, alimentsRepas.isEmpty ? 0 : 100)
+            .safeAreaPadding(.bottom, margeBulle)
             // Désactive l'animation du padding pour éviter un flash de fond
             // système gris pendant la transition d'apparition de la bulle.
             .transaction(value: alimentsRepas.isEmpty) { transaction in
@@ -537,46 +622,153 @@ struct AjouterRepasVue: View {
         }
     }
 
-    /// Liste des résultats de recherche CIQUAL, filtrés en temps réel
-    /// (recherche locale — pas de contrainte de quota).
+    /// Texte saisi : fiches qui correspondent (souvent 0 à 2, en tête pour ne
+    /// pas être noyées sous les aliments), puis aliments bruts CIQUAL filtrés
+    /// en temps réel. Tout est local — aucun appel réseau.
     @ViewBuilder
-    private var vueResultatsRecherche: some View {
-        if modeAffichage == .grille {
-            VueGrilleAliments(aliments: resultats.map { .ciqual($0) }) { aliment in
-                alimentSelectionne = aliment
-            } onMasquer: { alimentCiqual in
-                AlimentsCachesService.shared.cacher(alimentCiqual.id)
-                triggerMasquage += 1
-                resultats.removeAll { $0.id == alimentCiqual.id }
+    private func vueResultatsLocaux(prises: [UUID: Int]) -> some View {
+        let fichesTrouvees = RechercheFiches.filtrer(fiches, terme: recherche, prises: prises)
+
+        if fichesTrouvees.isEmpty && resultats.isEmpty {
+            ContentUnavailableView {
+                Label("Aucun résultat pour « \(recherche) »", systemImage: "magnifyingglass")
+            } description: {
+                Text("Aucun aliment brut ni fiche. Essayez « Rechercher dans les produits ».")
             }
-            .safeAreaPadding(.bottom, alimentsRepas.isEmpty ? 0 : 100)
-            .onChange(of: recherche) { _, nouveau in
-                resultats = CiqualService.shared.rechercher(nouveau)
-            }
+        } else if modeAffichage == .grille {
+            VueGrilleAliments(
+                aliments: resultats.map { .ciqual($0) },
+                onSelection: { alimentSelectionne = $0 },
+                onMasquer: masquer,
+                entete: fichesTrouvees.isEmpty ? nil : AnyView(
+                    blocFiches(fichesTrouvees, prises: prises, accueil: false, titreSuite: resultats.isEmpty ? nil : "Aliments bruts")
+                )
+            )
+            .safeAreaPadding(.bottom, margeBulle)
         } else {
-            List(resultats) { aliment in
-                ligneAvecMasquage(.ciqual(aliment)) {
-                    alimentSelectionne = .ciqual(aliment)
-                } onMasque: {
-                    resultats.removeAll { $0.id == aliment.id }
+            List {
+                if fichesTrouvees.isEmpty {
+                    lignesCiqual
+                } else {
+                    Section("Mes fiches") {
+                        ForEach(fichesTrouvees) { fiche in
+                            ligneFiche(fiche, prises: prises)
+                        }
+                    }
+                    if !resultats.isEmpty {
+                        Section("Aliments bruts") {
+                            lignesCiqual
+                        }
+                    }
                 }
             }
             .scrollDismissesKeyboard(.immediately)
-            .safeAreaPadding(.bottom, alimentsRepas.isEmpty ? 0 : 100)
+            .safeAreaPadding(.bottom, margeBulle)
             .transaction(value: alimentsRepas.isEmpty) { transaction in
                 transaction.animation = nil
-            }
-            .onChange(of: recherche) { _, nouveau in
-                resultats = CiqualService.shared.rechercher(nouveau)
             }
         }
     }
 
-    /// Résultats de l'onglet « Produits » (Open Food Facts) : chargement,
-    /// erreur, invite à lancer la recherche, ou liste de produits.
+    /// Lignes des aliments bruts CIQUAL trouvés (swipe pour masquer).
+    private var lignesCiqual: some View {
+        ForEach(resultats) { aliment in
+            ligneAvecMasquage(.ciqual(aliment)) {
+                alimentSelectionne = .ciqual(aliment)
+            } onMasque: {
+                resultats.removeAll { $0.id == aliment.id }
+            }
+        }
+    }
+
+    /// Masquage d'un aliment CIQUAL depuis la grille (appui long).
+    private func masquer(_ aliment: AlimentCiqual) {
+        AlimentsCachesService.shared.cacher(aliment.id)
+        triggerMasquage += 1
+        resultats.removeAll { $0.id == aliment.id }
+    }
+
+    // MARK: - Fiches
+
+    private func ligneFiche(_ fiche: FicheRepas, prises: [UUID: Int]) -> some View {
+        LigneFicheSaisie(
+            fiche: fiche,
+            prises: prises[fiche.id] ?? 0,
+            onChoisir: { ficheChoisie = fiche },
+            onOuvrir: { ficheOuverte = fiche }
+        )
+    }
+
+    /// « Toutes mes fiches » quand la section n'en montre qu'une partie.
+    @ViewBuilder
+    private func lienToutesLesFiches(affichees: Int) -> some View {
+        if fiches.count > affichees {
+            NavigationLink {
+                ListeFichesSaisie { entree in
+                    alimentsRepas.append(entree)
+                }
+            } label: {
+                Label("Toutes mes fiches (\(fiches.count))", systemImage: "menucard")
+            }
+        }
+    }
+
+    private var boutonNouvelleFiche: some View {
+        Button {
+            creationFichePresentee = true
+        } label: {
+            Label("Nouvelle fiche", systemImage: "plus.circle")
+        }
+    }
+
+    /// Équivalent de la section « Mes fiches » au-dessus de la grille (pas de
+    /// `List` dans un `ScrollView`) : même contenu, en carte.
+    private func blocFiches(_ liste: [FicheRepas], prises: [UUID: Int], accueil: Bool, titreSuite: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Mes fiches")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+            VStack(spacing: 0) {
+                ForEach(Array(liste.enumerated()), id: \.element.id) { index, fiche in
+                    if index > 0 { Divider() }
+                    ligneFiche(fiche, prises: prises)
+                        .padding(.vertical, 8)
+                }
+                if accueil {
+                    if fiches.count > liste.count {
+                        if !liste.isEmpty { Divider() }
+                        lienToutesLesFiches(affichees: liste.count)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 12)
+                    }
+                    if !liste.isEmpty || fiches.count > liste.count { Divider() }
+                    boutonNouvelleFiche
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 12)
+                }
+            }
+            .padding(.horizontal, 16)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            if let titreSuite {
+                Text(titreSuite)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 4)
+                    .padding(.top, 8)
+            }
+        }
+    }
+
+    /// Résultats Open Food Facts (après le bouton « Rechercher dans les
+    /// produits ») : chargement, erreur, ou liste de produits.
     @ViewBuilder
     private var vueResultatsProduits: some View {
-        if rechercheProduits.enChargement {
+        // Le service passe en chargement depuis sa tâche : tant que le terme
+        // affiché n'est pas celui demandé, on montre le chargement plutôt que
+        // les produits de la recherche précédente.
+        let termeDemande = termeProduits.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if rechercheProduits.enChargement || rechercheProduits.termeAffiche != termeDemande {
             ProgressView("Recherche des produits…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let erreur = rechercheProduits.erreur {
@@ -584,12 +776,6 @@ struct AjouterRepasVue: View {
                 "Recherche impossible",
                 systemImage: "wifi.exclamationmark",
                 description: Text(erreur.messageUtilisateur)
-            )
-        } else if rechercheProduits.termeAffiche.isEmpty {
-            ContentUnavailableView(
-                "Rechercher un produit",
-                systemImage: "magnifyingglass",
-                description: Text("Appuyez sur « rechercher » sur le clavier pour interroger Open Food Facts")
             )
         } else if rechercheProduits.resultats.isEmpty {
             ContentUnavailableView.search(text: rechercheProduits.termeAffiche)
@@ -715,6 +901,12 @@ struct AjouterRepasVue: View {
                         Label("Effacer les suggestions", systemImage: "clock.arrow.circlepath")
                     }
                 }
+                Button {
+                    creationFichePresentee = true
+                } label: {
+                    Label("Nouvelle fiche", systemImage: "plus.circle")
+                }
+                Divider()
                 Button {
                     alimentsCachesPresentee = true
                 } label: {
