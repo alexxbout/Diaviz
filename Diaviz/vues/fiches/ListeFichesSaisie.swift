@@ -104,7 +104,7 @@ struct ListeFichesSaisie: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(fiche.titre)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Text([fiche.enseigne, FormatFiche.nombrePrises(prises)].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)

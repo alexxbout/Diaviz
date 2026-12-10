@@ -200,7 +200,8 @@ struct DetailAlimentSheet: View {
                         .listRowInsets(EdgeInsets())
                 }
 
-                if fiche != nil {
+                if let fiche {
+                    sectionBandeauFiche(fiche)
                     sectionPortionFiche
                     sectionNutritionFiche
                 } else {
@@ -529,13 +530,10 @@ struct DetailAlimentSheet: View {
         VStack(spacing: 8) {
             Group {
                 if let donnees = fiche.photo, let image = UIImage(data: donnees) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 200)
-                        .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
-                        .padding(.horizontal, 16)
+                    // Même cadrage que la photo d'un produit : proportions
+                    // d'origine, jamais recadrée ni étirée sur toute la largeur.
+                    // Cadre fixe et carré, même rayon que la photo d'un produit.
+                    PhotoFicheCadree(image: image, largeur: 220, hauteur: 220, coinArrondi: 16)
                         .accessibilityLabel("Photo du plat")
                 } else {
                     Text(fiche.emoji)
@@ -547,6 +545,7 @@ struct DetailAlimentSheet: View {
             Text(fiche.titre)
                 .font(.title2.bold())
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
 
             if let enseigne = fiche.enseigne {
@@ -554,31 +553,34 @@ struct DetailAlimentSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-
-            bandeauFiche(fiche)
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, 16)
     }
 
-    private func bandeauFiche(_ fiche: ContexteFicheAliment) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(fiche.bandeau, systemImage: "exclamationmark.triangle")
-                .font(.footnote)
-                .foregroundStyle(.orange)
+    /// Bandeau « à vérifier » : une ligne de liste native, texte sur
+    /// plusieurs lignes au besoin (jamais tronqué), lien de la source dessous.
+    private func sectionBandeauFiche(_ fiche: ContexteFicheAliment) -> some View {
+        Section {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(fiche.bandeau)
+                    .font(.subheadline)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 2)
             ForEach(fiche.liens, id: \.self) { lien in
                 Link(destination: lien) {
                     Label(lien.host() ?? lien.absoluteString, systemImage: "link")
-                        .font(.caption)
+                        .font(.subheadline)
                         .lineLimit(1)
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
     }
 
     /// Prise sans poids : un nombre de prises de la fiche. Avec poids : la

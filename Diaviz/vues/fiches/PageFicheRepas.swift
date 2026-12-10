@@ -131,13 +131,10 @@ struct PageFicheRepas: View {
         .accessibilityLabel("Photos du plat")
     }
 
+    /// Cadre fixe (220 pt de haut) : rognée pour un ratio courant, entière
+    /// sur fond neutre pour un ratio extrême (voir `PhotoFicheCadree`).
     private func imagePhoto(_ image: UIImage, deLEnseigne: Bool) -> some View {
-        Image(uiImage: image)
-            .resizable()
-            .scaledToFill()
-            .frame(maxWidth: .infinity)
-            .frame(height: 220)
-            .clipped()
+        PhotoFicheCadree(image: image, hauteur: 220, coinArrondi: 0)
             .overlay(alignment: .bottomLeading) {
                 if deLEnseigne {
                     Text("Photo de l'enseigne")

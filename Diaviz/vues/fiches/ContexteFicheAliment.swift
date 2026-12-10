@@ -70,23 +70,23 @@ struct ContexteFicheAliment {
         return (glucidesPrise * 100 / glucides100g).rounded()
     }
 
-    /// « Valeurs issues de votre estimation — à vérifier ».
+    /// « Votre estimation, à vérifier », « Site de Columbus Café, à vérifier ».
     var bandeau: String {
         let origine: String
         switch source {
         case .web:
             if let enseigne, !enseigne.isEmpty {
-                origine = "du site de \(enseigne)"
+                origine = "Site de \(enseigne)"
             } else if let hote = liens.first?.host() {
-                origine = "de \(hote)"
+                origine = "Valeurs de \(hote)"
             } else {
-                origine = "d'une source en ligne"
+                origine = "Valeurs en ligne"
             }
-        case .estimation: origine = "de votre estimation"
-        case .aliments: origine = "de la somme des aliments saisis"
-        case nil: origine = "de la fiche"
+        case .estimation: origine = "Votre estimation"
+        case .aliments: origine = "Somme des aliments saisis"
+        case nil: origine = "Valeurs de la fiche"
         }
-        return "Valeurs issues \(origine) — à vérifier"
+        return "\(origine), à vérifier"
     }
 
     /// Entrée d'une nouvelle prise, aux valeurs de la fiche. Dose vide.
