@@ -320,7 +320,8 @@ struct DetailRepasVue: View {
                         quantite: aliment.quantite,
                         glucides: aliment.glucides,
                         insuline: aliment.insuline,
-                        imageURL: aliment.imageURL
+                        imageURL: aliment.imageURL,
+                        idFiche: repas.idFiche(de: aliment)
                     )
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)

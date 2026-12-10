@@ -51,6 +51,13 @@ nonisolated final class FicheRepas {
     /// Glucides retenus pour une prise (g). Préremplissent le repas, toujours
     /// modifiables au moment de la saisie.
     var glucidesEstimes: Int = 0
+    /// Glucides pour 100 g, quand on les connaît (valeur publiée ou saisie).
+    /// Permettent de saisir une prise en grammes. `nil` : seule la prise
+    /// entière a des glucides connus.
+    var glucidesPour100g: Double?
+    /// Poids d'une prise (g), quand on le connaît. Champ ajouté après le
+    /// premier déploiement : à déployer sur CloudKit Production.
+    var poidsPortion: Double?
     /// `SourceGlucidesFiche.rawValue`.
     var sourceGlucidesBrute: String = SourceGlucidesFiche.estimation.rawValue
     /// Renseignés seulement pour une source `web`.
@@ -96,6 +103,12 @@ nonisolated final class FicheRepas {
         self.glucidesEstimes = glucidesEstimes
         self.sourceGlucidesBrute = sourceGlucides.rawValue
         self.dateCreation = dateCreation
+    }
+
+    /// Première photo à montrer : photos personnelles d'abord, sinon celle
+    /// de l'enseigne.
+    var premierePhoto: PhotoFiche? {
+        photos.first { $0.donnees != nil }
     }
 
     /// Emoji à afficher quand la fiche n'a pas de photo.

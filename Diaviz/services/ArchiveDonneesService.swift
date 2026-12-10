@@ -724,6 +724,8 @@ private struct FicheArchive: Codable {
     var enseigne: String?
     var note: String?
     var glucidesEstimes: Int
+    var glucidesPour100g: Double? = nil
+    var poidsPortion: Double? = nil
     var sourceGlucides: SourceGlucidesFiche
     var sourceURL: String?
     var sourceExtrait: String?
@@ -739,6 +741,8 @@ private struct FicheArchive: Codable {
         enseigne = modele.enseigne
         note = modele.note
         glucidesEstimes = modele.glucidesEstimes
+        glucidesPour100g = modele.glucidesPour100g
+        poidsPortion = modele.poidsPortion
         sourceGlucides = modele.sourceGlucides
         sourceURL = modele.sourceURL
         sourceExtrait = modele.sourceExtrait
@@ -755,6 +759,8 @@ private struct FicheArchive: Codable {
             id: id, titre: titre, emoji: emoji, enseigne: enseigne, note: note,
             glucidesEstimes: glucidesEstimes, sourceGlucides: sourceGlucides, dateCreation: dateCreation
         )
+        fiche.glucidesPour100g = glucidesPour100g
+        fiche.poidsPortion = poidsPortion
         fiche.sourceURL = sourceURL
         fiche.sourceExtrait = sourceExtrait
         fiche.sourceDateConsultation = sourceDateConsultation

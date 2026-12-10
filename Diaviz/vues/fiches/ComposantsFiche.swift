@@ -13,7 +13,7 @@ struct VignetteFiche: View {
 
     var body: some View {
         Group {
-            if let donnees = fiche.photos.first?.donnees, let image = UIImage(data: donnees) {
+            if let donnees = fiche.premierePhoto?.donnees, let image = UIImage(data: donnees) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -90,6 +90,19 @@ enum FormatFiche {
 
     static func nombrePrises(_ n: Int) -> String {
         n == 0 ? "Aucune prise" : (n == 1 ? "1 prise" : "\(n) prises")
+    }
+
+    /// « Par portion · 1 sandwich (150 g) », « Par portion (150 g) »,
+    /// « Par portion ».
+    static func libellePortion(_ libelle: String?, grammes: Double?) -> String {
+        var texte = "Par portion"
+        if let libelle, !libelle.isEmpty { texte += " · \(libelle)" }
+        if let grammes { texte += " (\(poids(grammes)))" }
+        return texte
+    }
+
+    static func poids(_ grammes: Double) -> String {
+        grammes.rounded() == grammes ? "\(Int(grammes)) g" : String(format: "%.1f g", grammes).replacingOccurrences(of: ".", with: ",")
     }
 
     static func glucides(_ valeur: Double) -> String {

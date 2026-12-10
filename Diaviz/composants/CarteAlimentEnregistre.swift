@@ -26,13 +26,18 @@ struct CarteAlimentEnregistre: View {
     let insuline: Double
     /// Photo du produit (OFF) — prioritaire sur l'emoji quand présente.
     var imageURL: URL? = nil
+    /// Fiche repas dont vient l'aliment : sa première photo sert de vignette,
+    /// lue à l'affichage (rien n'est copié dans l'aliment).
+    var idFiche: UUID? = nil
 
     var body: some View {
         HStack(spacing: 10) {
             // Vignette réduite (28pt) : l'aliment est un détail sous l'en-tête
             // du repas, pas un pair. En `largeTitle` l'emoji pesait autant que
             // le titre du repas et écrasait la hiérarchie de la section.
-            if let imageURL {
+            if let idFiche {
+                VignetteAlimentFiche(ficheId: idFiche, emojiRepli: emoji)
+            } else if let imageURL {
                 ImageProduit(url: imageURL, coinArrondi: 6)
                     .frame(width: 28, height: 28)
             } else {

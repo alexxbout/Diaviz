@@ -163,18 +163,14 @@ struct ResultatsValeursPublieesVue: View {
                 }
             } else {
                 Section {
-                    LabeledContent("Total sourcé", value: FormatFiche.glucides(valeurs.totalGlucides))
+                    LabeledContent("Total sourcé, par portion", value: valeurs.totalGlucides > 0 ? FormatFiche.glucides(valeurs.totalGlucides) : "—")
                     LabeledContent("Votre estimation", value: estimation.map { "\($0) g" } ?? "—")
-                    if let estimation {
+                    if let estimation, valeurs.totalGlucides > 0 {
                         let ecart = Int(valeurs.totalGlucides.rounded()) - estimation
                         LabeledContent("Écart", value: ecart == 0 ? "aucun" : (ecart > 0 ? "+\(ecart) g" : "\(ecart) g"))
                     }
                 } footer: {
-                    if !sansChiffre.isEmpty {
-                        Text("Le total sourcé ne compte pas les éléments introuvables.")
-                    } else {
-                        Text("Consultées le \(FormatFiche.date(resultat.dateConsultation)).")
-                    }
+                    Text(piedTotal(valeurs, sansChiffre: !sansChiffre.isEmpty, date: resultat.dateConsultation))
                 }
 
                 Section {
@@ -205,6 +201,19 @@ struct ResultatsValeursPublieesVue: View {
             }
             #endif
         }
+    }
+
+    private func piedTotal(_ valeurs: ResultatValeursPubliees, sansChiffre: Bool, date: Date) -> String {
+        var phrases: [String] = []
+        let n = valeurs.sansPortion.count
+        if n > 0 {
+            phrases.append(n == 1
+                ? "1 élément n'a de valeur que pour 100 g : il n'est pas compté dans le total."
+                : "\(n) éléments n'ont de valeur que pour 100 g : ils ne sont pas comptés dans le total.")
+        }
+        if sansChiffre { phrases.append("Le total sourcé ne compte pas les éléments introuvables.") }
+        if phrases.isEmpty { phrases.append("Consultées le \(FormatFiche.date(date)).") }
+        return phrases.joined(separator: " ")
     }
 
     private func ligneIntrouvable(_ element: ElementIntrouvable, incomplete: Bool) -> some View {
@@ -277,18 +286,15 @@ struct ResultatsValeursPublieesVue: View {
 
     private func detail(_ valeur: ValeurPubliee) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(valeur.nom)
-                Spacer()
-                Text(FormatFiche.glucides(valeur.glucides))
-                    .bold()
-                    .monospacedDigit()
-            }
-            if let portion = valeur.portion {
-                Text(portion)
-                    .font(.caption)
+            Text(valeur.nom)
+            LigneValeurPubliee(libelle: FormatFiche.libellePortion(valeur.portionLibelle, grammes: valeur.portionGrammes),
+                               valeur: valeur.glucidesPortion)
+            if valeur.portionCalculee {
+                Text("Calculé à partir du poids de la portion publié")
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+            LigneValeurPubliee(libelle: "Pour 100 g", valeur: valeur.glucides100g)
             if let extrait = valeur.extrait {
                 Text("« \(extrait) »")
                     .font(.caption)
@@ -307,6 +313,30 @@ struct ResultatsValeursPublieesVue: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// « Par portion (150 g) ……… 46 g » ou « Pour 100 g ……… non publié ».
+private struct LigneValeurPubliee: View {
+    let libelle: String
+    let valeur: Double?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(libelle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer()
+            if let valeur {
+                Text(FormatFiche.glucides(valeur))
+                    .font(.subheadline.bold())
+                    .monospacedDigit()
+            } else {
+                Text("non publié")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+        }
     }
 }
 

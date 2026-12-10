@@ -57,4 +57,51 @@ struct EntreeAlimentDepuisRepasTests {
     func sansDose() {
         #expect(EntreeAliment(depuis: aliment(quantite: 100, glucides: 40)).doseInsuline == nil)
     }
+
+    // MARK: - Prises de fiche repas
+
+    @Test("Prise de fiche sans poids : enregistrée à 0 g, liée à sa fiche, rouverte comme une prise")
+    func priseSansPoids() {
+        let id = UUID()
+        let entree = EntreeAliment(fiche: id, titre: "Menu burger", emoji: "🍔", glucides: 95)
+        #expect(entree.priseSansPoids)
+        #expect(entree.doseInsuline == nil)
+        let enregistre = Aliment(depuis: entree)
+        #expect(enregistre.quantite == 0)
+        #expect(enregistre.glucides == 95)
+        #expect(enregistre.idFicheSource == id)
+        let rouverte = EntreeAliment(depuis: enregistre)
+        #expect(rouverte.idFiche == id)
+        #expect(rouverte.priseSansPoids)
+        #expect(abs(rouverte.glucides - 95) < 0.001)
+    }
+
+    @Test("Prise de fiche avec glucides pour 100 g : saisie en grammes, poids enregistré")
+    func priseAvecPoids() {
+        let id = UUID()
+        var entree = EntreeAliment(fiche: id, titre: "Ciabatta", emoji: "🥪", glucides100g: 31, grammes: 200)
+        #expect(!entree.priseSansPoids)
+        #expect(abs(entree.glucides - 62) < 0.001)
+        entree.quantiteGrammes = 100
+        entree.doseInsuline = 3
+        let enregistre = Aliment(depuis: entree)
+        #expect(enregistre.quantite == 100)
+        #expect(enregistre.glucides == 31)
+        #expect(enregistre.insuline == 3)
+        #expect(enregistre.idFicheSource == id)
+        let rouverte = EntreeAliment(depuis: enregistre)
+        #expect(rouverte.idFiche == id)
+        #expect(abs(rouverte.glucides - 31) < 0.001)
+    }
+
+    @Test("Vignette : prise ancienne sans code reconnue à sa quantité nulle dans un repas de fiche")
+    func priseAncienne() {
+        let id = UUID()
+        let prise = Aliment(emoji: "🍔", nom: "Menu burger", quantite: 0, glucides: 95, insuline: 0)
+        let pain = Aliment(emoji: "🍞", nom: "Pain", quantite: 50, glucides: 25, insuline: 0)
+        let repas = Repas(heure: Date(), aliments: [prise, pain])
+        repas.idFiche = id
+        #expect(repas.idFiche(de: prise) == id)
+        #expect(repas.idFiche(de: pain) == nil)
+    }
 }

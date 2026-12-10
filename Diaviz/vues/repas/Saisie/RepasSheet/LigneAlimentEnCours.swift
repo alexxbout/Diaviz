@@ -41,7 +41,11 @@ struct LigneAlimentEnCours: View {
     var body: some View {
         HStack(spacing: 16) {
             // Emoji, photo produit (OFF) ou icône de fallback.
-            VignetteAliment(aliment: entree.aliment, taille: 40)
+            if let idFiche = entree.idFiche {
+                VignetteAlimentFiche(ficheId: idFiche, emojiRepli: entree.emojiFige ?? "🍽", taille: 40, coinArrondi: 8)
+            } else {
+                VignetteAliment(aliment: entree.aliment, taille: 40)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(entree.aliment.nom)
@@ -94,8 +98,8 @@ struct LigneAlimentEnCours: View {
 
     /// Quantité sans la dose, utilisée quand on affiche "sans insuline" en rouge.
     private var qteSeule: String {
-        // Une prise de fiche repas n'a pas de poids.
-        if entree.idFiche != nil { return "Fiche repas" }
+        // Une prise de fiche sans valeur pour 100 g n'a pas de poids.
+        if entree.priseSansPoids { return "Fiche repas" }
         let grammes = entree.quantiteApproximative
             ? "≈ \(Int(entree.quantiteGrammes))g"
             : "\(Int(entree.quantiteGrammes))g"

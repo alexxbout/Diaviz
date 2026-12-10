@@ -50,6 +50,11 @@ struct EntreeAliment: Identifiable {
     var nomFige: String? = nil
     var emojiFige: String? = nil
 
+    /// Prise d'une fiche repas dont on ne connaît que les glucides (pas de
+    /// valeur pour 100 g) : la « quantité » interne porte alors directement
+    /// les glucides, et la quantité enregistrée vaut 0.
+    var priseSansPoids: Bool = false
+
     /// Glucides calculés proportionnellement à la quantité consommée.
     var glucides: Double {
         aliment.glucides * quantiteGrammes / 100
