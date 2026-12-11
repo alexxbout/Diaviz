@@ -43,21 +43,17 @@ struct SectionPronosticRepas: View {
             }
             .padding(.vertical, 4)
 
-            if pronostic != nil {
-                HStack(spacing: 12) {
+            if let choisi = pronostic {
+                VStack(alignment: .leading, spacing: 10) {
                     Text("Confiance")
-                    Spacer(minLength: 0)
-                    // Segmenté : un seul tap. Aucun segment sélectionné tant
-                    // que la confiance n'est pas donnée (elle reste facultative).
-                    Picker("Confiance", selection: confiance) {
+                        .font(.subheadline.weight(.semibold))
+                    HStack(spacing: 8) {
                         ForEach(ConfiancePronostic.allCases, id: \.self) { niveau in
-                            Text(niveau.libelle).tag(ConfiancePronostic?.some(niveau))
+                            boutonConfiance(niveau, couleur: choisi.direction.couleur)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
                 }
+                .padding(.vertical, 4)
             }
         } header: {
             HStack {
@@ -109,14 +105,34 @@ struct SectionPronosticRepas: View {
         .accessibilityAddTraits(choisi ? .isSelected : [])
     }
 
-    private var confiance: Binding<ConfiancePronostic?> {
-        Binding(
-            get: { pronostic?.confiance },
-            set: { nouvelle in
-                guard let direction = pronostic?.direction else { return }
-                pronostic = PronosticSaisi(direction: direction, confiance: nouvelle)
-            }
-        )
+    /// Même gabarit que les boutons de direction, en moins haut : un tap,
+    /// un second tap sur le niveau choisi le retire (la confiance reste
+    /// facultative).
+    private func boutonConfiance(_ niveau: ConfiancePronostic, couleur: Color) -> some View {
+        let choisi = pronostic?.confiance == niveau
+        return Button {
+            guard let direction = pronostic?.direction else { return }
+            pronostic = PronosticSaisi(direction: direction, confiance: choisi ? nil : niveau)
+        } label: {
+            Text(niveau.libelle)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(choisi ? couleur : Color.secondary)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(choisi ? couleur.opacity(0.14) : Color(.tertiarySystemFill))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(choisi ? couleur : .clear, lineWidth: 2)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Confiance : \(niveau.libelle)")
+        .accessibilityAddTraits(choisi ? .isSelected : [])
     }
 
     // MARK: - Lecture seule
