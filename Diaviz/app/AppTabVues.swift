@@ -74,6 +74,10 @@ struct AppTabVues: View {
     /// d'insights de l'accueil (carte « Nouvel épisode de charge »).
     @State private var correlationChargeService = CorrelationChargeTIRService()
 
+    /// Première lecture locale prête — l'accueil montre ses squelettes
+    /// jusque-là, puis bascule une seule fois vers la page réelle.
+    @State private var chargementAccueil = ChargementAccueil()
+
     /// File des confirmations éphémères (repas, insuline, sport, resucrage) —
     /// singleton, les services du hub y écrivent sans passer par une vue.
     @State private var toastsService = ToastsService.shared
@@ -185,6 +189,7 @@ struct AppTabVues: View {
         .environment(analyseRatioService)
         .environment(glucidesHebdoService)
         .environment(correlationChargeService)
+        .environment(chargementAccueil)
         .fullScreenCover(isPresented: Binding(
             get: { etatDemarrage == .onboarding || etatDemarrage == .choixRestauration },
             set: { presente in
@@ -249,6 +254,9 @@ struct AppTabVues: View {
             }
         }
         .task {
+            // Délai de sécurité de l'accueil : quoi qu'il arrive ensuite,
+            // les squelettes cèdent la place à la page au bout de 1,5 s.
+            chargementAccueil.lancerDelaiSecurite()
             #if DEMO
             DemarrageDemo.preparer(contexte: modelContext)
             #endif
@@ -265,6 +273,9 @@ struct AppTabVues: View {
             repasService.demarrer(contexte: modelContext)
             analyseRatioService.recalculer(depuis: repasService.repas, contexte: modelContext)
             glucidesHebdoService.recalculer(depuis: repasService.repas)
+            // Repas, ratio et glucides sont lus : l'accueil peut basculer
+            // (avec le premier score du jour, qu'il attend de son côté).
+            chargementAccueil.signalerLectureLocale()
             // B1 doit être démarré (et son `analyse` à jour) avant B2/B3, qui
             // lisent `analyseBasaleService.analyse` — d'où l'attente séquentielle.
             await analyseBasaleService.demarrer(contexte: modelContext)
