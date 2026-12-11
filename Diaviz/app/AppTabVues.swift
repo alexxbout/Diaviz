@@ -74,6 +74,10 @@ struct AppTabVues: View {
     /// d'insights de l'accueil (carte « Nouvel épisode de charge »).
     @State private var correlationChargeService = CorrelationChargeTIRService()
 
+    /// Première lecture locale prête — l'accueil montre ses squelettes
+    /// jusque-là, puis bascule une seule fois vers la page réelle.
+    @State private var chargementAccueil = ChargementAccueil()
+
     /// File des confirmations éphémères (repas, insuline, sport, resucrage) —
     /// singleton, les services du hub y écrivent sans passer par une vue.
     @State private var toastsService = ToastsService.shared
@@ -145,28 +149,29 @@ struct AppTabVues: View {
         TabView(selection: $ongletActif) {
             Tab("Accueil", systemImage: "house", value: "accueil") {
                 AccueilVue(jourDetailScore: $jourDetailScore)
+                    .pileToasts()
             }
 
             Tab("Journal", systemImage: "long.text.page.and.pencil", value: "journal") {
                 JournalVue()
+                    .pileToasts()
             }
             .badge(importService.nombreEnAttente)
 
             Tab("Analyses", systemImage: "chart.bar.fill", value: "analyses") {
                 AnalysesVue()
+                    .pileToasts()
             }
             // `nil`, pas `""` : une chaîne vide non-nil affichait quand même
             // une pastille (vide) en permanence, quel que soit
             // `estNouvelleTendance`.
             .badge(analyseBasaleService.estNouvelleTendance ? Text("•") : nil)
         }
-        // Confirmations d'enregistrement — couche de chrome au-dessus des
-        // onglets, donc en overlay de la `TabView` et non dans une page :
-        // une pilule doit survivre au changement d'onglet et à la fermeture
-        // de la sheet qui l'a déclenchée.
-        .overlay(alignment: .top) {
-            PileToasts()
-        }
+        // Confirmations d'enregistrement : la pile est posée sur le contenu
+        // de chaque onglet (`.pileToasts()`), seul endroit dont la safe area
+        // basse suit la barre d'onglets. Les toasts vivent dans le service
+        // injecté ici : une pilule survit au changement d'onglet et à la
+        // fermeture de la sheet qui l'a déclenchée.
         .environment(toastsService)
         .tabBarMinimizeBehavior(.onScrollDown)
         // Léger retour haptique au changement d'onglet — cohérent avec les
@@ -185,6 +190,7 @@ struct AppTabVues: View {
         .environment(analyseRatioService)
         .environment(glucidesHebdoService)
         .environment(correlationChargeService)
+        .environment(chargementAccueil)
         .fullScreenCover(isPresented: Binding(
             get: { etatDemarrage == .onboarding || etatDemarrage == .choixRestauration },
             set: { presente in
@@ -249,6 +255,9 @@ struct AppTabVues: View {
             }
         }
         .task {
+            // Délai de sécurité de l'accueil : quoi qu'il arrive ensuite,
+            // les squelettes cèdent la place à la page au bout de 1,5 s.
+            chargementAccueil.lancerDelaiSecurite()
             #if DEMO
             DemarrageDemo.preparer(contexte: modelContext)
             #endif
@@ -265,6 +274,9 @@ struct AppTabVues: View {
             repasService.demarrer(contexte: modelContext)
             analyseRatioService.recalculer(depuis: repasService.repas, contexte: modelContext)
             glucidesHebdoService.recalculer(depuis: repasService.repas)
+            // Repas, ratio et glucides sont lus : l'accueil peut basculer
+            // (avec le premier score du jour, qu'il attend de son côté).
+            chargementAccueil.signalerLectureLocale()
             // B1 doit être démarré (et son `analyse` à jour) avant B2/B3, qui
             // lisent `analyseBasaleService.analyse` — d'où l'attente séquentielle.
             await analyseBasaleService.demarrer(contexte: modelContext)

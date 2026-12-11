@@ -227,7 +227,7 @@ struct GenerateurDemoTests {
             for: GlucoseReading.self, Injection.self, Repas.self, Aliment.self,
                  ActiviteSportive.self, EtatDeclare.self, Medicament.self, PeriodePause.self,
                  EpisodeDeclare.self, Resucrage.self, ProfilUtilisateur.self, ChangementParametre.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(UUID().uuidString, isStoredInMemoryOnly: true)
         )
         let contexte = container.mainContext
         jeu.inserer(dans: contexte)
