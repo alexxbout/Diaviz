@@ -125,8 +125,11 @@ struct AjouterRepasVue: View {
     @FocusState private var rechercheActive: Bool
 
     /// Fiches repas actives, cherchées par la même barre que les aliments.
-    @Query(filter: #Predicate<FicheRepas> { !$0.archivee }, sort: \FicheRepas.titre)
-    private var fiches: [FicheRepas]
+    /// Lues à la main (`chargerFiches`), pas par `@Query` : une `@Query` sur
+    /// cet écran se relançait à chaque lecture du hub faite par la
+    /// `RepasSheet` ouverte par-dessus, qui se redessinait à son tour, sans
+    /// fin (app figée à « Modifier » un repas).
+    @State private var fiches: [FicheRepas] = []
 
     /// Fiche touchée dans les résultats → page d'aliment préremplie.
     @State private var ficheChoisie: FicheRepas?
@@ -136,6 +139,11 @@ struct AjouterRepasVue: View {
     /// « Toutes mes fiches », ouverte en sheet : la poussée dans la pile de
     /// navigation figeait l'app.
     @State private var toutesFichesPresentees = false
+    /// Nombre de repas pris depuis chaque fiche, compté hors de `body`. Lu
+    /// dans `body`, `idFiche` de chaque repas du hub était observé : la
+    /// moindre lecture du hub par la `RepasSheet` redessinait cet écran, qui
+    /// redessinait la sheet, sans fin (app figée à « Modifier » un repas).
+    @State private var prisesFiches: [UUID: Int] = [:]
 
     /// Bascule liste/grille, persistée par appareil — voir `ModeAffichageRecherche`.
     @AppStorage("modeAffichageRecherche") private var modeAffichage: ModeAffichageRecherche = .liste
@@ -227,6 +235,10 @@ struct AjouterRepasVue: View {
         }
         // RepasSheet — plein écran (`.large` only). L'utilisateur peut
         // dismiss par swipe-down et revenir à la bulle en overlay.
+        .task(id: repasService.repas.count) {
+            prisesFiches = RechercheFiches.prisesParFiche(repasService.repas.map(\.idFiche))
+            chargerFiches()
+        }
         .task {
             guard let repasAModifier, valeursModification == nil else { return }
             valeursModification = ValeursRepasEnCours(
@@ -270,13 +282,13 @@ struct AjouterRepasVue: View {
                 alimentsRepas.append(entree)
             }
         }
-        .sheet(item: $ficheOuverte) { fiche in
+        .sheet(item: $ficheOuverte, onDismiss: chargerFiches) { fiche in
             PageFicheRepasSheet(fiche: fiche) { ficheOuverte = nil }
         }
-        .sheet(isPresented: $creationFichePresentee) {
+        .sheet(isPresented: $creationFichePresentee, onDismiss: chargerFiches) {
             EditionFicheVue(fiche: nil)
         }
-        .sheet(isPresented: $toutesFichesPresentees) {
+        .sheet(isPresented: $toutesFichesPresentees, onDismiss: chargerFiches) {
             NavigationStack {
                 ListeFichesSaisie { entree in
                     alimentsRepas.append(entree)
@@ -556,7 +568,7 @@ struct AjouterRepasVue: View {
     /// ou résultats locaux (fiches + aliments bruts).
     @ViewBuilder
     private var contenuPrincipal: some View {
-        let prises = RechercheFiches.prisesParFiche(repasService.repas.map(\.idFiche))
+        let prises = prisesFiches
         if modeProduits {
             vueResultatsProduits
         } else if recherche.isEmpty {
@@ -686,6 +698,16 @@ struct AjouterRepasVue: View {
     }
 
     // MARK: - Fiches
+
+    /// Relit les fiches actives du hub (ouverture, retour d'une sheet qui a
+    /// pu en créer, modifier ou archiver une).
+    private func chargerFiches() {
+        let descripteur = FetchDescriptor<FicheRepas>(
+            predicate: #Predicate { !$0.archivee },
+            sortBy: [SortDescriptor(\.titre)]
+        )
+        fiches = (try? modelContext.fetch(descripteur)) ?? []
+    }
 
     private func ligneFiche(_ fiche: FicheRepas, prises: [UUID: Int]) -> some View {
         LigneFicheSaisie(

@@ -206,9 +206,10 @@ struct RepasSheet: View {
 
     /// Zone de la dernière injection rapide enregistrée, lue depuis le hub
     /// (bolus repas ou correction). `nil` si aucune — pas d'avertissement.
-    private var derniereZoneRapide: ZoneInjection? {
-        repasService.derniereZoneRapide()
-    }
+    /// Lue une fois à l'ouverture, jamais dans `body` : la lecture va chercher
+    /// toutes les injections du hub, et refaite à chaque rendu elle relançait
+    /// le rendu sans fin (app figée à « Modifier » un repas).
+    @State private var derniereZoneRapide: ZoneInjection?
 
     // MARK: - Calculs
 
@@ -414,6 +415,9 @@ struct RepasSheet: View {
         // sur un repas vide avec juste un bouton désactivé.
         .onChange(of: aliments.isEmpty) { _, videMaintenant in
             if videMaintenant { dismiss() }
+        }
+        .task {
+            derniereZoneRapide = repasService.derniereZoneRapide()
         }
         // Événements de vie — même sheet qu'après enregistrement (voir
         // `DetailRepasVue`). Ici la sélection n'est pas persistée à la
