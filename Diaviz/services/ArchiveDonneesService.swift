@@ -448,6 +448,10 @@ private struct RepasArchive: Codable {
     var dateModification: Date? = nil
     var momentChoisi: String? = nil
     var idFiche: UUID? = nil
+    var pronostic: DirectionPronostic? = nil
+    var confiancePronostic: ConfiancePronostic? = nil
+    var datePronostic: Date? = nil
+    var issuePronosticPersistee: IssueGlycemique? = nil
 
     init(_ modele: Repas) {
         id = modele.id
@@ -467,6 +471,10 @@ private struct RepasArchive: Codable {
         dateModification = modele.dateModification
         momentChoisi = modele.momentChoisi
         idFiche = modele.idFiche
+        pronostic = modele.pronostic
+        confiancePronostic = modele.confiancePronostic
+        datePronostic = modele.datePronostic
+        issuePronosticPersistee = modele.issuePronosticPersistee
     }
 
     func versModele() -> Repas {
@@ -489,6 +497,10 @@ private struct RepasArchive: Codable {
         repas.dateModification = dateModification
         repas.momentChoisi = momentChoisi
         repas.idFiche = idFiche
+        repas.pronostic = pronostic
+        repas.confiancePronostic = confiancePronostic
+        repas.datePronostic = datePronostic
+        repas.issuePronosticPersistee = issuePronosticPersistee
         return repas
     }
 }

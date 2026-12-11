@@ -216,7 +216,7 @@ struct AjouterRepasVue: View {
                 libelleValidation: repasAModifier == nil ? nil : "Enregistrer les modifications",
                 onFermeture: repasAModifier == nil ? nil : { valeursModification = $0 },
                 onAjouterUnAliment: tapperAjouterAliment,
-                onValiderRepas: { dose, site, heure, doseGlobale, doseCorrection, ajustements, evenements, exclureDesAnalyses, momentChoisi in
+                onValiderRepas: { dose, site, heure, doseGlobale, doseCorrection, ajustements, evenements, exclureDesAnalyses, momentChoisi, pronostic in
                     validerRepas(
                         doseInjectee: dose,
                         site: site,
@@ -226,7 +226,8 @@ struct AjouterRepasVue: View {
                         ajustements: ajustements,
                         evenements: evenements,
                         exclureDesAnalyses: exclureDesAnalyses,
-                        momentChoisi: momentChoisi
+                        momentChoisi: momentChoisi,
+                        pronostic: pronostic
                     )
                 }
             )
@@ -268,7 +269,8 @@ struct AjouterRepasVue: View {
         ajustements: [Ajustement] = [],
         evenements: [EvenementRepas] = [],
         exclureDesAnalyses: Bool = false,
-        momentChoisi: SectionRepas? = nil
+        momentChoisi: SectionRepas? = nil,
+        pronostic: PronosticSaisi? = nil
     ) {
         if let repasAModifier {
             repasService.modifier(
@@ -282,7 +284,8 @@ struct AjouterRepasVue: View {
                 ajustements: ajustements,
                 evenements: evenements,
                 exclureDesAnalyses: exclureDesAnalyses,
-                momentChoisi: momentChoisi
+                momentChoisi: momentChoisi,
+                pronostic: pronostic
             )
             analyseRatioService.recalculer(depuis: repasService.repas, contexte: modelContext)
             glucidesHebdoService.recalculer(depuis: repasService.repas)
@@ -303,7 +306,8 @@ struct AjouterRepasVue: View {
             momentChoisi: momentChoisi,
             // Repas pris depuis une fiche : rattaché à elle (première
             // fiche du repas s'il y en a plusieurs).
-            idFiche: alimentsRepas.lazy.compactMap(\.idFiche).first
+            idFiche: alimentsRepas.lazy.compactMap(\.idFiche).first,
+            pronostic: pronostic
         )
         // Le verdict de ce repas n'est pas encore connu (CGM pas encore
         // rempli), mais un repas plus ancien a pu changer de statut entre

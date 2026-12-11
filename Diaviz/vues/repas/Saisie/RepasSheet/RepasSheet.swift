@@ -28,6 +28,7 @@ struct ValeursRepasEnCours {
     var doseGlobale: Double?
     var heureRepas: Date
     var momentChoisi: SectionRepas?
+    var pronostic: PronosticSaisi?
 
     init(depuis repas: Repas, site: SiteInjection) {
         ajustements = repas.ajustements
@@ -40,12 +41,13 @@ struct ValeursRepasEnCours {
         doseGlobale = repas.doseGlobale
         heureRepas = repas.heure
         momentChoisi = repas.momentChoisi.flatMap(SectionRepas.init(rawValue:))
+        pronostic = repas.pronostic.map { PronosticSaisi(direction: $0, confiance: repas.confiancePronostic) }
     }
 
     init(
         ajustements: [Ajustement], correctionHyper: Double, evenements: [EvenementRepas],
         exclusionManuelle: Bool?, siteInjection: SiteInjection, doseGlobale: Double?, heureRepas: Date,
-        momentChoisi: SectionRepas?
+        momentChoisi: SectionRepas?, pronostic: PronosticSaisi? = nil
     ) {
         self.ajustements = ajustements
         self.correctionHyper = correctionHyper
@@ -55,6 +57,7 @@ struct ValeursRepasEnCours {
         self.doseGlobale = doseGlobale
         self.heureRepas = heureRepas
         self.momentChoisi = momentChoisi
+        self.pronostic = pronostic
     }
 }
 
@@ -84,7 +87,8 @@ struct RepasSheet: View {
         _ ajustements: [Ajustement],
         _ evenements: [EvenementRepas],
         _ exclureDesAnalyses: Bool,
-        _ momentChoisi: SectionRepas?
+        _ momentChoisi: SectionRepas?,
+        _ pronostic: PronosticSaisi?
     ) -> Void
 
     /// Appelé à la fermeture avec les réglages courants — seulement en
@@ -108,7 +112,7 @@ struct RepasSheet: View {
         onValiderRepas: @escaping (
             _ doseInjectee: Double, _ site: SiteInjection, _ heure: Date, _ doseGlobale: Double?,
             _ doseCorrection: Double, _ ajustements: [Ajustement], _ evenements: [EvenementRepas],
-            _ exclureDesAnalyses: Bool, _ momentChoisi: SectionRepas?
+            _ exclureDesAnalyses: Bool, _ momentChoisi: SectionRepas?, _ pronostic: PronosticSaisi?
         ) -> Void
     ) {
         _aliments = aliments
@@ -126,6 +130,7 @@ struct RepasSheet: View {
             _doseGlobale = State(initialValue: valeursInitiales.doseGlobale)
             _heureRepas = State(initialValue: valeursInitiales.heureRepas)
             _momentChoisi = State(initialValue: valeursInitiales.momentChoisi)
+            _pronostic = State(initialValue: valeursInitiales.pronostic)
         }
     }
 
@@ -158,6 +163,16 @@ struct RepasSheet: View {
 
     /// Moment choisi à la main, `nil` = classement automatique selon l'heure.
     @State private var momentChoisi: SectionRepas? = nil
+
+    /// Pronostic de l'utilisateur sur les 4 h à venir — facultatif.
+    @State private var pronostic: PronosticSaisi? = nil
+
+    /// Passé 30 min après l'heure du repas, le pronostic se lit sans se
+    /// modifier : la courbe est déjà en partie connue. Un repas saisi après
+    /// coup n'en propose donc pas.
+    private var pronosticVerrouille: Bool {
+        !CalculPronostics.estModifiable(heureRepas: heureRepas, maintenant: Date())
+    }
 
     /// Entrée actuellement en cours d'édition (déclenche la sheet enfant).
     @State private var entreeEnEdition: EntreeAliment? = nil
@@ -355,6 +370,9 @@ struct RepasSheet: View {
 
                 InsightsSection(contexte: insights, iobAvantRepas: idRepasModifie != nil)
 
+                // Après la dose : le pronostic porte sur la décision prise.
+                SectionPronosticRepas(pronostic: $pronostic, verrouille: pronosticVerrouille)
+
                 // Site d'injection : visible seulement si une dose effective
                 // est prévue. Sans injection, la zone n'a pas de sens.
                 if totalInjecte > 0 {
@@ -375,7 +393,8 @@ struct RepasSheet: View {
                 onValider: {
                     onValiderRepas(
                         totalInjecte, siteInjection, heureRepas, doseGlobale, correctionHyper,
-                        ajustements, evenements, exclureDesAnalyses, momentChoisi
+                        ajustements, evenements, exclureDesAnalyses, momentChoisi,
+                        pronosticVerrouille && idRepasModifie == nil ? nil : pronostic
                     )
                 }
             )
@@ -384,7 +403,8 @@ struct RepasSheet: View {
             onFermeture?(ValeursRepasEnCours(
                 ajustements: ajustements, correctionHyper: correctionHyper, evenements: evenements,
                 exclusionManuelle: exclusionManuelle, siteInjection: siteInjection,
-                doseGlobale: doseGlobale, heureRepas: heureRepas, momentChoisi: momentChoisi
+                doseGlobale: doseGlobale, heureRepas: heureRepas, momentChoisi: momentChoisi,
+                pronostic: pronostic
             ))
         }
         // Dernier aliment supprimé (swipe dans ListeAlimentsSection) → plus
@@ -538,7 +558,7 @@ private let _previewAlimentsRepas: [EntreeAliment] = [
     RepasSheet(
         aliments: $aliments,
         onAjouterUnAliment: {},
-        onValiderRepas: { _, _, _, _, _, _, _, _, _ in }
+        onValiderRepas: { _, _, _, _, _, _, _, _, _, _ in }
     )
     .environment(RepasService.apercu())
     .environment(AnalyseRatioService())
@@ -550,7 +570,7 @@ private let _previewAlimentsRepas: [EntreeAliment] = [
     RepasSheet(
         aliments: $aliments,
         onAjouterUnAliment: {},
-        onValiderRepas: { _, _, _, _, _, _, _, _, _ in }
+        onValiderRepas: { _, _, _, _, _, _, _, _, _, _ in }
     )
     .environment(RepasService.apercu())
     .environment(AnalyseRatioService())

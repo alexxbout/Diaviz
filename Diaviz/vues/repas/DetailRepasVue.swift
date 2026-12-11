@@ -93,6 +93,7 @@ struct DetailRepasVue: View {
                 // doit être lue avant les métriques détaillées.
                 sectionInsulineActive
                 sectionMetriques
+                sectionPronostic
                 sectionAliments
                 sectionInjection
                 sectionFiche
@@ -330,6 +331,32 @@ struct DetailRepasVue: View {
                 }
             }
             .padding(.horizontal, 16)
+        }
+    }
+
+    // MARK: - Section 3bis — Pronostic de l'utilisateur
+    //
+    // Ce qu'il avait annoncé à la saisie, face au réel. C'est le retour qui
+    // donne envie de continuer à noter : absent sans pronostic.
+
+    @ViewBuilder
+    private var sectionPronostic: some View {
+        if let direction = repas.pronostic {
+            CartePronosticRepas(
+                direction: direction,
+                confiance: repas.confiancePronostic,
+                datePronostic: repas.datePronostic,
+                issue: repas.issuePronosticPersistee,
+                indisponible: pronosticIndisponible
+            )
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var pronosticIndisponible: Bool {
+        switch etatAnalyseEffectif {
+        case .donneesManquantes, .sansInjection: true
+        case .disponible, .enAttente: false
         }
     }
 

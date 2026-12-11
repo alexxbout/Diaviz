@@ -237,6 +237,19 @@ nonisolated final class Repas {
     /// archiver une fiche ne touche jamais au repas.
     var idFiche: UUID?
 
+    /// Pronostic de l'utilisateur sur les 4 h suivant le repas, noté à la
+    /// saisie (`nil` = pas de pronostic). Sa propre prédiction, jamais celle
+    /// de l'app. Modifiable jusqu'à 30 min après l'heure du repas
+    /// (`CalculPronostics.delaiVerrouillage`).
+    var pronostic: DirectionPronostic?
+    /// Assurance déclarée avec le pronostic, facultative.
+    var confiancePronostic: ConfiancePronostic?
+    /// Moment où le pronostic a été posé — prouve qu'il précède la courbe.
+    var datePronostic: Date?
+    /// Ce qui s'est réellement passé, posé une fois la fenêtre de 4 h connue.
+    /// Calculé seulement pour les repas qui portent un pronostic.
+    var issuePronosticPersistee: IssueGlycemique?
+
     /// Moment du repas : le choix manuel prime. **Seule lecture à utiliser**
     /// pour ranger un repas ou lui associer un ratio.
     nonisolated func section(horaires: HorairesRepas) -> SectionRepas {

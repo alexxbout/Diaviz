@@ -201,7 +201,8 @@ final class RepasService {
         evenements: [EvenementRepas] = [],
         exclureDesAnalyses: Bool = false,
         momentChoisi: SectionRepas? = nil,
-        idFiche: UUID? = nil
+        idFiche: UUID? = nil,
+        pronostic: PronosticSaisi? = nil
     ) -> Repas? {
         let alimentsHub = entrees.map(Aliment.init(depuis:))
         guard !alimentsHub.isEmpty else { return nil }
@@ -221,6 +222,11 @@ final class RepasService {
         )
         nouveau.momentChoisi = momentChoisi?.rawValue
         nouveau.idFiche = idFiche
+        if let pronostic {
+            nouveau.pronostic = pronostic.direction
+            nouveau.confiancePronostic = pronostic.confiance
+            nouveau.datePronostic = Date()
+        }
         // IOB actif juste avant le repas — snapshot figé du contexte insuline
         // (dérivé du hub à la saisie, donc avant le bolus de ce repas). `nil` si
         // négligeable, pour ne pas afficher un badge « 0u ».
@@ -276,10 +282,21 @@ final class RepasService {
         ajustements: [Ajustement],
         evenements: [EvenementRepas],
         exclureDesAnalyses: Bool,
-        momentChoisi: SectionRepas?
+        momentChoisi: SectionRepas?,
+        pronostic: PronosticSaisi? = nil
     ) {
         guard let contexte, !entrees.isEmpty else { return }
         let heureChangee = unRepas.heure != heure
+
+        // Pronostic : modifiable seulement jusqu'à 30 min après l'heure
+        // d'origine du repas. Après, la courbe est en partie connue.
+        if CalculPronostics.estModifiable(heureRepas: unRepas.heure, maintenant: Date()),
+           unRepas.pronostic != pronostic?.direction || unRepas.confiancePronostic != pronostic?.confiance {
+            unRepas.pronostic = pronostic?.direction
+            unRepas.confiancePronostic = pronostic?.confiance
+            unRepas.datePronostic = pronostic == nil ? nil : Date()
+            unRepas.issuePronosticPersistee = nil
+        }
 
         // Un `Aliment` retiré de la relation n'est pas emporté par la cascade.
         let anciens = unRepas.aliments
@@ -517,6 +534,23 @@ final class RepasService {
         // même chose ici que dans les graphes et les analyses du coucher.
         let seuils = ProfilService.shared.profil.seuilsGlycemiques
 
+        // Resucrages et corrections, lus seulement si un repas récent porte
+        // un pronostic : ils entrent dans son issue réelle.
+        var datesResucrages: [Date] = []
+        var datesCorrections: [Date] = []
+        if recents.contains(where: { $0.pronostic != nil }) {
+            let resucrages = FetchDescriptor<Resucrage>(
+                predicate: #Predicate { $0.date >= borneBasse && $0.date <= borneHaute }
+            )
+            datesResucrages = ((try? contexte.fetch(resucrages)) ?? []).map(\.date)
+            let injections = FetchDescriptor<Injection>(
+                predicate: #Predicate { $0.heure >= borneBasse && $0.heure <= borneHaute }
+            )
+            datesCorrections = ((try? contexte.fetch(injections)) ?? [])
+                .filter { $0.type == .rapideCorrection }
+                .map(\.heure)
+        }
+
         var doseASauvegarder = false
         for unRepas in recents {
             let etat = AssembleurReponseRepas.analyser(
@@ -534,6 +568,22 @@ final class RepasService {
             // le mining R1 (CalculRatioObserve) sur tout l'historique, pas
             // seulement la fenêtre récente gardée en mémoire ici.
             guard case .disponible(let reponse) = etat else { continue }
+
+            if unRepas.pronostic != nil {
+                let t0 = unRepas.heure
+                let fin = t0.addingTimeInterval(AssembleurReponseRepas.finFenetre)
+                let debutCorrections = t0.addingTimeInterval(CalculPronostics.delaiCorrectionIgnoree)
+                let issue = CalculPronostics.issue(
+                    reponse: reponse,
+                    seuils: seuils,
+                    resucrageDansFenetre: datesResucrages.contains { $0 >= t0 && $0 <= fin },
+                    correctionDansFenetre: datesCorrections.contains { $0 > debutCorrections && $0 <= fin }
+                )
+                if unRepas.issuePronosticPersistee != issue {
+                    unRepas.issuePronosticPersistee = issue
+                    doseASauvegarder = true
+                }
+            }
             let doseCouvrante = unRepas.totalInsuline - (unRepas.doseCorrection ?? 0)
             let ratio = unRepas.totalGlucides > 0 && doseCouvrante > 0
                 ? Double(unRepas.totalGlucides) / doseCouvrante : nil
