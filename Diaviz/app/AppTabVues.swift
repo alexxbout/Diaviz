@@ -149,28 +149,29 @@ struct AppTabVues: View {
         TabView(selection: $ongletActif) {
             Tab("Accueil", systemImage: "house", value: "accueil") {
                 AccueilVue(jourDetailScore: $jourDetailScore)
+                    .pileToasts()
             }
 
             Tab("Journal", systemImage: "long.text.page.and.pencil", value: "journal") {
                 JournalVue()
+                    .pileToasts()
             }
             .badge(importService.nombreEnAttente)
 
             Tab("Analyses", systemImage: "chart.bar.fill", value: "analyses") {
                 AnalysesVue()
+                    .pileToasts()
             }
             // `nil`, pas `""` : une chaîne vide non-nil affichait quand même
             // une pastille (vide) en permanence, quel que soit
             // `estNouvelleTendance`.
             .badge(analyseBasaleService.estNouvelleTendance ? Text("•") : nil)
         }
-        // Confirmations d'enregistrement — couche de chrome au-dessus des
-        // onglets, donc en overlay de la `TabView` et non dans une page :
-        // une pilule doit survivre au changement d'onglet et à la fermeture
-        // de la sheet qui l'a déclenchée.
-        .overlay(alignment: .top) {
-            PileToasts()
-        }
+        // Confirmations d'enregistrement : la pile est posée sur le contenu
+        // de chaque onglet (`.pileToasts()`), seul endroit dont la safe area
+        // basse suit la barre d'onglets. Les toasts vivent dans le service
+        // injecté ici : une pilule survit au changement d'onglet et à la
+        // fermeture de la sheet qui l'a déclenchée.
         .environment(toastsService)
         .tabBarMinimizeBehavior(.onScrollDown)
         // Léger retour haptique au changement d'onglet — cohérent avec les

@@ -5,15 +5,20 @@
 
 import SwiftUI
 
-/// Pile de pilules Liquid Glass posée en haut de l'écran, qui confirme les
-/// enregistrements (repas, insuline, sport, resucrage) puis s'efface seule.
+/// Pile de pilules Liquid Glass posée en bas de l'écran, juste au-dessus de
+/// la barre d'onglets, qui confirme les enregistrements (repas, insuline,
+/// sport, resucrage) puis s'efface seule. Se ferme d'un toucher ou en la
+/// glissant vers le bas.
 ///
-/// **Sous la Dynamic Island, jamais dedans** : cette zone appartient au
-/// système, une app n'y accède que par une Live Activity (ActivityKit) — un
-/// objet persistant, à démarrer et arrêter explicitement, qui apparaît aussi
-/// sur l'écran verrouillé. Pour un accusé de réception de deux secondes, ce
-/// serait le mauvais outil. La pile se pose donc juste sous la zone système,
-/// dans la safe area.
+/// **En bas, près du pouce** : la confirmation apparaît là où l'on vient
+/// d'agir, et « Annuler » reste à portée de main. Le haut de l'écran
+/// appartient au système (Dynamic Island, notifications).
+///
+/// **Posée par `.pileToasts()` sur le contenu de chaque onglet**, pas sur la
+/// `TabView` : seul le contenu d'un onglet a une safe area basse qui s'arrête
+/// au-dessus de la barre d'onglets — et la suit quand elle se réduit au
+/// défilement, quand un accessoire (`tabViewBottomAccessory`) s'y ajoute ou
+/// quand le clavier monte. Aucune hauteur codée en dur.
 ///
 /// Glass et non `surfaceCarte` : c'est une couche de chrome qui flotte
 /// au-dessus du contenu, exactement l'usage pour lequel le matériau existe.
@@ -27,12 +32,18 @@ struct PileToasts: View {
     /// Réduction appliquée à chaque rang derrière le premier.
     private static let reductionParRang: CGFloat = 0.06
     /// Décalage vertical entre deux rangs — la pile reste visible en
-    /// « épaisseur » sans qu'aucune pilule ne se lise en entier.
+    /// « épaisseur » sans qu'aucune pilule ne se lise en entier. Les rangs
+    /// arrière dépassent vers le haut, la pile étant posée en bas.
     private static let decalageParRang: CGFloat = 11
+    /// Distance de glissement vers le bas qui ferme la pilule de tête.
+    private static let seuilFermeture: CGFloat = 40
+
+    /// Glissement en cours de la pilule de tête (vers le bas seulement).
+    @State private var glissement: CGFloat = 0
 
     var body: some View {
         GlassEffectContainer(spacing: 12) {
-            ZStack(alignment: .top) {
+            ZStack(alignment: .bottom) {
                 ForEach(Array(service.toasts.enumerated()), id: \.element.id) { rang, toast in
                     // Seule la pilule de tête porte son texte : les suivantes
                     // ne gardent que leur capsule. Deux libellés visibles en
@@ -40,8 +51,8 @@ struct PileToasts: View {
                     // rendaient le plus récent — celui qui compte —
                     // illisible. La pile garde son épaisseur, pas son bruit.
                     PilluleToast(toast: toast, contenuMasque: rang > 0)
-                        .scaleEffect(1 - Self.reductionParRang * CGFloat(rang), anchor: .top)
-                        .offset(y: Self.decalageParRang * CGFloat(rang))
+                        .scaleEffect(1 - Self.reductionParRang * CGFloat(rang), anchor: .bottom)
+                        .offset(y: -Self.decalageParRang * CGFloat(rang) + (rang == 0 ? glissement : 0))
                         .opacity(rang == 0 ? 1 : 0.55)
                         // Le plus récent devant : il porte l'information
                         // qu'on vient de produire.
@@ -50,11 +61,15 @@ struct PileToasts: View {
                         // au tap : le geste viserait « Annuler » et détruirait
                         // au passage la seule occasion de l'utiliser.
                         .onTapGesture { if toast.action == nil { service.retirer(toast.id) } }
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        // Glisser vers le bas ferme, y compris une pilule à
+                        // action : c'est un geste délibéré, qu'on ne fait pas
+                        // en visant « Annuler ».
+                        .gesture(rang == 0 ? fermetureParGlissement(toast) : nil)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
-        .padding(.top, 8)
+        .padding(.bottom, 8)
         .animation(
             reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.82),
             value: service.toasts
@@ -62,6 +77,28 @@ struct PileToasts: View {
         // Laisse passer les gestes vers le contenu : seule la pilule elle-même
         // est tappable (`onTapGesture`), pas la bande transparente autour.
         .allowsHitTesting(!service.toasts.isEmpty)
+    }
+
+    private func fermetureParGlissement(_ toast: ToastEvenement) -> some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { glissement = max(0, $0.translation.height) }
+            .onEnded { valeur in
+                if valeur.translation.height > Self.seuilFermeture
+                    || valeur.predictedEndTranslation.height > Self.seuilFermeture * 2 {
+                    service.retirer(toast.id)
+                }
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { glissement = 0 }
+            }
+    }
+}
+
+extension View {
+    /// Pose la pile de toasts en bas du contenu d'un onglet, au-dessus de la
+    /// barre d'onglets, de son accessoire et du clavier (safe area réelle).
+    /// À appliquer au contenu de chaque `Tab`, sous la `TabView` qui injecte
+    /// `ToastsService`.
+    func pileToasts() -> some View {
+        overlay(alignment: .bottom) { PileToasts() }
     }
 }
 
@@ -178,7 +215,7 @@ private func _toastSuppression() -> ToastEvenement {
 }
 
 #Preview("Pile de trois") {
-    ZStack(alignment: .top) {
+    ZStack(alignment: .bottom) {
         LinearGradient(colors: [.indigo, .pink], startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea()
         PileToasts()
@@ -187,7 +224,7 @@ private func _toastSuppression() -> ToastEvenement {
 }
 
 #Preview("Suppression annulable") {
-    ZStack(alignment: .top) {
+    ZStack(alignment: .bottom) {
         Color(.systemGroupedBackground).ignoresSafeArea()
         PileToasts()
     }
@@ -195,7 +232,7 @@ private func _toastSuppression() -> ToastEvenement {
 }
 
 #Preview("Une seule") {
-    ZStack(alignment: .top) {
+    ZStack(alignment: .bottom) {
         Color(.systemGroupedBackground).ignoresSafeArea()
         PileToasts()
     }
@@ -203,7 +240,7 @@ private func _toastSuppression() -> ToastEvenement {
 }
 
 #Preview("Texte agrandi") {
-    ZStack(alignment: .top) {
+    ZStack(alignment: .bottom) {
         Color(.systemGroupedBackground).ignoresSafeArea()
         PileToasts()
     }
