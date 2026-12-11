@@ -11,8 +11,11 @@ import Testing
 @MainActor
 struct EstEncoreDansLeHubTests {
 
+    /// Un nom unique par conteneur : les tests tournent en parallèle, et des
+    /// stores en mémoire de même nom se gênaient (plantage « No eligible
+    /// connection available » par intermittence).
     private func conteneur() throws -> ModelContainer {
-        try ModelContainer(for: GlucoseReading.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        try ModelContainer(for: GlucoseReading.self, configurations: ModelConfiguration(UUID().uuidString, isStoredInMemoryOnly: true))
     }
 
     @Test func vraiTantQueLObjetExiste() throws {
