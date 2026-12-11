@@ -33,6 +33,10 @@ struct AnalysesVue: View {
     /// partagée avec l'accueil (carte « Nouvel épisode de charge »).
     @Environment(CorrelationChargeTIRService.self) private var correlationService
 
+    /// Repas du hub — alimente la carte « Vos pronostics » (calcul léger,
+    /// fait à l'affichage).
+    @Environment(RepasService.self) private var repasService
+
     /// Override pour previews : quand fourni, court-circuite le service réel
     /// (et le `.task` de démarrage) pour exercer les états visuels mockés.
     private let coucherOverride: ResumeAnalyseCoucher?
@@ -101,6 +105,10 @@ struct AnalysesVue: View {
                         chargeActive: ChargeActiveService.shared.synthese,
                         suivi: correlationService.suivi,
                         chargement: correlationService.enCalcul
+                    )
+
+                    CarteAnalysePronostics(
+                        synthese: CalculPronostics.synthese(CalculPronostics.entrees(depuis: repasService.repas))
                     )
                 }
                 // Même correction que l'accueil — marge système au lieu
@@ -266,6 +274,7 @@ private struct CarteAnalyseChargeGlycemie: View {
         .environment(ProfilService.mockComplet())
         .environment(AnalyseBasaleService())
         .environment(CorrelationChargeTIRService())
+        .environment(RepasService.apercu())
 }
 
 #Preview("Analyses - Coucher mature") {
@@ -273,6 +282,7 @@ private struct CarteAnalyseChargeGlycemie: View {
         .environment(ProfilService.mockComplet())
         .environment(AnalyseBasaleService())
         .environment(CorrelationChargeTIRService())
+        .environment(RepasService.apercu())
 }
 
 #Preview("Analyses - Coucher débutant") {
@@ -280,5 +290,6 @@ private struct CarteAnalyseChargeGlycemie: View {
         .environment(ProfilService.mockComplet())
         .environment(AnalyseBasaleService())
         .environment(CorrelationChargeTIRService())
+        .environment(RepasService.apercu())
 }
 #endif
