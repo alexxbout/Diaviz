@@ -133,7 +133,7 @@ struct AccueilVue: View {
         ].compactMap { $0 }
         return CalculInsightsEvenements.ordonner(
             alerte: scoreService.insightTempsSousSeuil,
-            evenements: insightsEvenements(maintenant: Date()),
+            evenements: insightsEvenements(maintenant: instantCourant),
             etats: etats
         ).filter { !idsInsightsSupprimes.contains($0.id) }
     }
@@ -308,20 +308,94 @@ struct AccueilVue: View {
     @State private var fraicheurDonnees: MarqueurFraicheur?
     @State private var servicesDemarres = false
 
+    /// Lecture du score en cours (hors du thread principal) : aucune autre
+    /// n'est lancée tant qu'elle n'a pas fini.
+    @State private var lectureScoreEnCours = false
+
     /// Relit le hub si quelque chose a changé depuis le dernier passage (un
-    /// repas ou une injection ajoutés depuis un autre onglet apparaissent
-    /// ainsi au retour). Sinon la page garde ce qu'elle affiche déjà.
+    /// repas ou une injection ajoutés depuis un autre onglet, de nouvelles
+    /// glycémies Apple Santé…), ou si le dernier passage date de plus de
+    /// 15 min. Sinon la page garde ce qu'elle affiche déjà.
     private func rafraichirDonneesSiNecessaire() {
+        guard !lectureScoreEnCours else { return }
         let marqueur = FraicheurHub.shared.marqueur()
         guard fraicheurDonnees?.resteValable(par: marqueur) != true else { return }
         fraicheurDonnees = marqueur
         contexteLente = construireContexteLente()
         chargerFaitsPourCourbes()
         resucragesService.demarrer(contexte: modelContext)
+        lectureScoreEnCours = true
         Task {
             await scoreService.demarrerEnFond(contexte: modelContext)
+            lectureScoreEnCours = false
             chargement.signalerScore()
         }
+    }
+
+    // MARK: - Rafraîchissement automatique
+
+    /// Instant de référence de la page, avancé à chaque minute pendant que
+    /// l'accueil est à l'écran : fenêtres de rappel (lente, resucrage) et
+    /// durée de vie des cartes de tendance se réévaluent sans changer d'écran.
+    @State private var instantCourant = Date()
+
+    /// Accueil à l'écran (onglet actif, rien de poussé par-dessus).
+    @State private var ecranVisible = false
+
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Révision du hub au dernier rechargement des métriques et des analyses
+    /// de repas : rien n'est relu tant qu'elle n'a pas bougé.
+    @State private var revisionMetriques: Int?
+    @State private var revisionAnalysesRepas: Int?
+
+    /// Rythme du rafraîchissement automatique.
+    private static let periodeRafraichissement: Duration = .seconds(60)
+
+    /// Vrai quand la page est visible et l'app au premier plan : seul cas où
+    /// le rafraîchissement automatique tourne.
+    private var rafraichissementActif: Bool {
+        ecranVisible && scenePhase == .active
+    }
+
+    /// Un passage du rafraîchissement automatique.
+    ///
+    /// - Chaque minute : instant de référence et insuline active (lecture
+    ///   des seules injections de la durée d'action, légère).
+    /// - Seulement si le hub a changé : métriques du jour (hypos, dernière
+    ///   injection, dernier repas), puis score, rappel lente, resucrage et
+    ///   courbes via `rafraichirDonneesSiNecessaire` (qui relit aussi au plus
+    ///   tard toutes les 15 min).
+    private func rafraichirAutomatiquement() {
+        instantCourant = Date()
+        iobService.rafraichir()
+        let revision = FraicheurHub.shared.revision
+        if revisionMetriques != revision {
+            revisionMetriques = revision
+            metriquesService.recharger()
+        }
+        rafraichirDonneesSiNecessaire()
+    }
+
+    /// Au retour à l'écran ou au premier plan, si le hub a changé (nouvelles
+    /// glycémies synchronisées en arrière-plan) : recalcule les réponses
+    /// glycémiques des repas, le ratio et les glucides — d'où les tendances
+    /// et « Repas à revoir ». Plus lourd : jamais à chaque minute.
+    private func rafraichirAnalysesRepasSiNecessaire() {
+        let revision = FraicheurHub.shared.revision
+        guard revisionAnalysesRepas != revision else { return }
+        // Premier passage : le démarrage de l'app (`AppTabVues`) fait déjà
+        // ce calcul.
+        guard revisionAnalysesRepas != nil else {
+            revisionAnalysesRepas = revision
+            return
+        }
+        repasService.rafraichirAnalyses()
+        analyseRatioService.recalculer(depuis: repasService.repas, contexte: modelContext)
+        glucidesHebdoService.recalculer(depuis: repasService.repas)
+        // Le recalcul enregistre lui-même des verdicts : la révision
+        // retenue est celle d'après, pour ne pas le relancer pour rien.
+        revisionAnalysesRepas = FraicheurHub.shared.revision
     }
 
     /// Progression affichée sous le placeholder « Glucides » — jours avec
@@ -512,7 +586,8 @@ struct AccueilVue: View {
                                         if CarteResucrageRecent.estDansLaFenetre(
                                             dernier: resucragesService.dernierResucrage,
                                             fenetreHeures: ProfilService.shared.profil.preferencesAvancees.fenetreAffichageResucrageAccueilHeures
-                                                ?? CarteResucrageRecent.fenetreAccueilParDefautHeures
+                                                ?? CarteResucrageRecent.fenetreAccueilParDefautHeures,
+                                            now: instantCourant
                                         ) {
                                             CarteResucrageRecent(
                                                 dernier: resucragesService.dernierResucrage,
@@ -781,9 +856,26 @@ struct AccueilVue: View {
                 activitesService.demarrer(contexte: modelContext)
                 rafraichirInsightsSeances()
             }
+            // Rafraîchissement automatique : tourne tant que l'accueil est à
+            // l'écran et l'app au premier plan, s'arrête sinon. Chaque
+            // reprise (retour sur l'onglet, retour au premier plan) commence
+            // par un passage immédiat.
+            .task(id: rafraichissementActif) {
+                guard rafraichissementActif else { return }
+                rafraichirAnalysesRepasSiNecessaire()
+                rafraichirAutomatiquement()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.periodeRafraichissement)
+                    guard !Task.isCancelled else { return }
+                    rafraichirAutomatiquement()
+                }
+            }
+            .onDisappear { ecranVisible = false }
             .onAppear {
+                ecranVisible = true
                 iobService.rafraichir()
                 metriquesService.recharger()
+                revisionMetriques = FraicheurHub.shared.revision
                 rafraichirDonneesSiNecessaire()
                 // Active l'animation de la carte lente au tick SUIVANT : le
                 // changement nil→valeur d'`etatLente` de ce cycle (boot) reste
@@ -799,7 +891,7 @@ struct AccueilVue: View {
     /// État courant du rappel lente — `nil` quand la carte doit être
     /// masquée (trop tôt, ou lente déjà prise aujourd'hui).
     private var etatLente: EtatRappelLente? {
-        contexteLente.flatMap { EtatRappelLente.calculer(contexte: $0) }
+        contexteLente.flatMap { EtatRappelLente.calculer(now: instantCourant, contexte: $0) }
     }
 
     /// Construit le contexte du rappel de lente depuis le hub (dernière injection
