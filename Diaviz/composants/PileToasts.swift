@@ -28,7 +28,7 @@ struct PileToasts: View {
     private static let reductionParRang: CGFloat = 0.06
     /// Décalage vertical entre deux rangs — la pile reste visible en
     /// « épaisseur » sans qu'aucune pilule ne se lise en entier.
-    private static let decalageParRang: CGFloat = 9
+    private static let decalageParRang: CGFloat = 11
 
     var body: some View {
         GlassEffectContainer(spacing: 12) {
@@ -78,21 +78,26 @@ private struct PilluleToast: View {
     /// ne se déforme pas quand la pilule de tête disparaît.
     var contenuMasque: Bool = false
 
+    /// Gabarit fixe : toutes les pilules ont la même largeur, quelle que soit
+    /// la longueur du texte. La pile reste alignée et le toast se lit comme
+    /// une bannière, pas comme une étiquette qui change de taille.
+    private static let largeur: CGFloat = 330
+
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: toast.categorie.icone)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(teinte)
-                .frame(width: 26, height: 26)
+                .frame(width: 38, height: 38)
                 .background(teinte.opacity(0.18), in: Circle())
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(toast.titre)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
                 if let detail = toast.detail {
                     Text(detail)
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
@@ -100,20 +105,29 @@ private struct PilluleToast: View {
             .lineLimit(1)
 
             if let action = toast.action {
-                Button(action.libelle) {
+                Spacer(minLength: 8)
+                Button {
                     action.executer()
                     service.retirer(toast.id)
+                } label: {
+                    Text(action.libelle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(teinte)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(teinte.opacity(0.14), in: Capsule())
+                        // Cible tactile de 44 pt sans grandir la pilule : la
+                        // zone touchable déborde de 4 pt autour de la capsule.
+                        .contentShape(Rectangle().inset(by: -4))
                 }
-                .font(.subheadline.weight(.semibold))
                 .buttonStyle(.plain)
-                .foregroundStyle(teinte)
-                .padding(.leading, 4)
             }
         }
         .opacity(contenuMasque ? 0 : 1)
-        .padding(.leading, 10)
-        .padding(.trailing, 16)
-        .padding(.vertical, 9)
+        .padding(.leading, 11)
+        .padding(.trailing, 12)
+        .padding(.vertical, 11)
+        .frame(width: Self.largeur, alignment: .leading)
         // Teinte seulement pour un ajout ou une suppression, verre nu sinon.
         .glassEffect(.regular.tint(estNeutre ? nil : teinte.opacity(0.12)), in: .capsule)
         .accessibilityElement(children: .combine)
