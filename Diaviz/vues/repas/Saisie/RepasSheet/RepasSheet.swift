@@ -187,11 +187,19 @@ struct RepasSheet: View {
     /// reste ouverte sur un repas vide, ce qui n'a pas de sens.
     @Environment(\.dismiss) private var dismiss
 
-    /// Zone de la dernière injection rapide enregistrée, lue depuis le hub
-    /// (bolus repas ou correction). `nil` si aucune — pas d'avertissement.
-    private var derniereZoneRapide: ZoneInjection? {
-        repasService.derniereZoneRapide()
+    /// Injections des 8 derniers jours, pour les compteurs par case du
+    /// sélecteur de site (fenêtre de 7 jours + marge).
+    private var historiqueSites: [Injection] {
+        let debut = Date().addingTimeInterval(-8 * 86_400)
+        let descripteur = FetchDescriptor<Injection>(predicate: #Predicate { $0.heure >= debut })
+        let injections = (try? modelContext.fetch(descripteur)) ?? []
+        // Le bolus du repas en cours d'édition ne doit pas se compter lui-même.
+        guard let idRepasModifie else { return injections }
+        return injections.filter { $0.repasAssocieId != idRepasModifie }
     }
+
+    /// La case pré-remplie n'est posée qu'une fois, à la première apparition.
+    @State private var sitePreRempli = false
 
     // MARK: - Calculs
 
@@ -360,7 +368,6 @@ struct RepasSheet: View {
                 if totalInjecte > 0 {
                     DetailsSection(
                         siteInjection: $siteInjection,
-                        derniereZoneRapide: derniereZoneRapide,
                         onOuvrirSitePicker: { afficherSitePicker = true }
                     )
                 }
@@ -450,7 +457,20 @@ struct RepasSheet: View {
         .sheet(isPresented: $afficherSitePicker) {
             SiteInjectionPicker(
                 site: $siteInjection,
-                derniereZoneRapide: derniereZoneRapide
+                historique: historiqueSites
+            )
+        }
+        .onAppear {
+            // Nouveau repas : site pré-rempli avec la case du ventre la moins
+            // chargée sur 7 jours. Jamais en édition, ni si un site a déjà
+            // été choisi (saisie reprise).
+            guard !sitePreRempli else { return }
+            sitePreRempli = true
+            guard idRepasModifie == nil, siteInjection == .parDefaut else { return }
+            siteInjection = CalculSitesRapide.sitePropose(
+                usages: CalculSitesRapide.usages(depuis: historiqueSites),
+                evitees: SitesLenteService.shared.evitees,
+                maintenant: Date()
             )
         }
     }

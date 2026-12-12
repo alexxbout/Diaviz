@@ -477,10 +477,7 @@ struct SeanceEnCoursVue: View {
         switch sheet {
         case .correction:
             SheetCorrection(
-                derniereZoneRapide: injectionsService.injections
-                    .filter { $0.type != .lente }
-                    .max { $0.heure < $1.heure }?
-                    .zoneInjection,
+                historique: injectionsService.injections,
                 onValider: { injectionsService.enregistrer($0) }
             )
         case .resucrage:

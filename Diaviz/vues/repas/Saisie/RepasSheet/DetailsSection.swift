@@ -14,8 +14,6 @@ import SwiftUI
 struct DetailsSection: View {
 
     @Binding var siteInjection: SiteInjection
-    /// Zone de la dernière injection rapide (mockée), utilisée pour le warning.
-    let derniereZoneRapide: ZoneInjection?
     /// Demande au parent (RepasSheet) de présenter la sheet de sélection de
     /// site. La sheet vit à la racine du body parent — sinon SwiftUI démonte
     /// sa présentation au premier rebuild du Form (auto-dismiss au 1er tap).
@@ -31,11 +29,6 @@ struct DetailsSection: View {
                         .font(.body)
                         .foregroundStyle(.primary)
                     Spacer()
-                    if memeZoneQueDerniere {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .font(.caption)
-                    }
                     Text(siteInjection.libelle)
                         .font(.body)
                         .foregroundStyle(.tint)
@@ -51,10 +44,6 @@ struct DetailsSection: View {
         }
     }
 
-    private var memeZoneQueDerniere: Bool {
-        guard let derniereZoneRapide else { return false }
-        return derniereZoneRapide == siteInjection.zone
-    }
 }
 
 // MARK: - Aperçu
@@ -65,7 +54,6 @@ struct DetailsSection: View {
     Form {
         DetailsSection(
             siteInjection: $site,
-            derniereZoneRapide: .cuisse,
             onOuvrirSitePicker: {}
         )
     }
@@ -77,7 +65,6 @@ struct DetailsSection: View {
     Form {
         DetailsSection(
             siteInjection: $site,
-            derniereZoneRapide: .ventre,
             onOuvrirSitePicker: {}
         )
     }

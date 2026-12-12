@@ -249,7 +249,7 @@ struct SheetInsulineLente: View {
     // MARK: - Calculs
 
     private var siteLenteCourant: SiteLente? {
-        SiteLente(zone: site.zone, cote: site.cote)
+        SiteLente.lente(zone: site.zone, cote: site.cote)
     }
 
     /// Case effectivement enregistrée : seulement si le site est un site de

@@ -12,10 +12,12 @@ import SwiftData
 
 // MARK: - Sites de la lente
 
-/// Les 4 sites de la rotation lente. L'ordre de déclaration sert de
-/// départage quand plusieurs sites sont à égalité (jamais utilisés).
+/// Sites découpés en cases repères. Le nom vient de la lente, premier usage :
+/// la rotation lente n'utilise que `rotationLente` (cuisses et fesses, dans
+/// cet ordre, qui sert de départage). Le ventre (gauche, droite) sert à la
+/// rapide (`CalculSitesRapide`) et aux cases à éviter du ventre.
 ///
-/// Ventre et bras sont volontairement absents : le ventre est réservé à la
+/// Ventre et bras sont exclus de la lente : le ventre est réservé à la
 /// rapide (zone déjà très sollicitée), et le bras n'est plus recommandé en
 /// auto-injection.
 nonisolated enum SiteLente: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -23,6 +25,18 @@ nonisolated enum SiteLente: String, CaseIterable, Identifiable, Codable, Sendabl
     case cuisseGauche
     case fesseDroite
     case fesseGauche
+    case ventreGauche
+    case ventreDroite
+
+    /// Les 4 sites de la rotation lente, dans l'ordre de départage.
+    static let rotationLente: [SiteLente] = [.cuisseDroite, .cuisseGauche, .fesseDroite, .fesseGauche]
+
+    /// Site de la rotation lente correspondant au couple stocké, `nil` hors
+    /// rotation (ventre, bras, côté « centre »).
+    static func lente(zone: ZoneInjection, cote: CoteInjection) -> SiteLente? {
+        guard let site = SiteLente(zone: zone, cote: cote), rotationLente.contains(site) else { return nil }
+        return site
+    }
 
     var id: String { rawValue }
 
@@ -30,24 +44,27 @@ nonisolated enum SiteLente: String, CaseIterable, Identifiable, Codable, Sendabl
         switch self {
         case .cuisseDroite, .cuisseGauche: .cuisse
         case .fesseDroite, .fesseGauche: .fesse
+        case .ventreGauche, .ventreDroite: .ventre
         }
     }
 
     var cote: CoteInjection {
         switch self {
-        case .cuisseDroite, .fesseDroite: .droite
-        case .cuisseGauche, .fesseGauche: .gauche
+        case .cuisseDroite, .fesseDroite, .ventreDroite: .droite
+        case .cuisseGauche, .fesseGauche, .ventreGauche: .gauche
         }
     }
 
     /// Correspondance depuis le couple stocké sur `Injection`. `nil` pour
-    /// tout site hors rotation lente (ventre, bras, côté « centre »).
+    /// les sites sans cases (bras, côté « centre »).
     init?(zone: ZoneInjection, cote: CoteInjection) {
         switch (zone, cote) {
         case (.cuisse, .droite): self = .cuisseDroite
         case (.cuisse, .gauche): self = .cuisseGauche
         case (.fesse, .droite): self = .fesseDroite
         case (.fesse, .gauche): self = .fesseGauche
+        case (.ventre, .gauche): self = .ventreGauche
+        case (.ventre, .droite): self = .ventreDroite
         default: return nil
         }
     }
@@ -74,8 +91,12 @@ nonisolated enum SiteLente: String, CaseIterable, Identifiable, Codable, Sendabl
         switch zone {
         case .cuisse:
             rangees = [[.hautAvant, .hautExterne], [.milieuAvant, .milieuExterne], [.basAvant, .basExterne]]
-        default:
+        case .fesse:
             rangees = [[.sillon, .hanche]]
+        case .ventre:
+            rangees = [[.nombril], [.milieuVentre], [.flanc]]
+        default:
+            rangees = []
         }
         return cote == .gauche ? rangees.map { $0.reversed() } : rangees
     }
@@ -103,6 +124,11 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
     case basExterne
     case sillon
     case hanche
+    /// Ventre (rapide) : du nombril vers le flanc. « Près du nombril »
+    /// commence à 5 cm minimum du nombril.
+    case nombril
+    case milieuVentre
+    case flanc
     case hautInterne
     case basInterne
 
@@ -112,6 +138,7 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
         switch zone {
         case .cuisse: [.hautAvant, .hautExterne, .milieuAvant, .milieuExterne, .basAvant, .basExterne]
         case .fesse: [.sillon, .hanche]
+        case .ventre: [.nombril, .milieuVentre, .flanc]
         default: []
         }
     }
@@ -122,6 +149,7 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
         case .milieuAvant, .milieuExterne: "Milieu"
         case .basAvant, .basExterne, .basInterne: "Bas"
         case .sillon, .hanche: "Côté"
+        case .nombril, .milieuVentre, .flanc: ""
         }
     }
 
@@ -132,6 +160,9 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
         case .hautInterne, .basInterne: "interne"
         case .sillon: "sillon"
         case .hanche: "hanche"
+        case .nombril: "près du nombril"
+        case .milieuVentre: "milieu"
+        case .flanc: "flanc"
         }
     }
 
@@ -139,6 +170,7 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
     var libelle: String {
         switch self {
         case .sillon, .hanche: "côté \(face)"
+        case .nombril, .milieuVentre, .flanc: face
         default: "\(rangee.lowercased())-\(face)"
         }
     }
@@ -147,6 +179,7 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
     var libelleCase: String {
         switch self {
         case .sillon, .hanche: "Côté \(face)"
+        case .nombril, .milieuVentre, .flanc: face.prefix(1).uppercased() + face.dropFirst()
         default: "\(rangee) · \(face)"
         }
     }

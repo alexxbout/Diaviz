@@ -37,7 +37,7 @@ struct SectionSiteLente: View {
     @State private var modeEvitement = false
 
     private var siteLente: SiteLente? {
-        SiteLente(zone: site.zone, cote: site.cote)
+        SiteLente.lente(zone: site.zone, cote: site.cote)
     }
 
     var body: some View {
@@ -111,7 +111,7 @@ struct SectionSiteLente: View {
 
     private var chipsSites: some View {
         HStack(spacing: 6) {
-            ForEach(SiteLente.allCases) { s in
+            ForEach(SiteLente.rotationLente) { s in
                 let selectionne = siteLente == s
                 Button {
                     choisir(s)
@@ -235,7 +235,7 @@ private struct CelluleCaseLente: View {
             .background(fond, in: forme)
             .overlay {
                 if etat.aEviter {
-                    Hachures().clipShape(forme)
+                    HachuresCase().clipShape(forme)
                 }
             }
             .overlay {
@@ -295,7 +295,7 @@ private struct CelluleCaseLente: View {
 }
 
 /// Hachures diagonales des cases à éviter.
-private struct Hachures: View {
+struct HachuresCase: View {
     var body: some View {
         Canvas { contexte, taille in
             var chemin = Path()
