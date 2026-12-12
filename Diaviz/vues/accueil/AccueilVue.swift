@@ -499,226 +499,41 @@ struct AccueilVue: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                EnTetePage(titre: "Accueil")
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Halo : le mesh du score remplit le haut de l'écran
+                    // derrière le grand titre et se fond dans la page. Déjà là
+                    // (bleu) pendant le chargement ; sa propre arrivée animée
+                    // au premier chargement de la session.
+                    HaloAccueil(
+                        contenu: contenuHalo,
+                        pret: chargement.pret,
+                        onTap: { jourDetailScore = aujourdhui }
+                    )
 
-                ScrollView {
                     // Une seule bascule squelette → contenu réel, en fondu
                     // court, quand la première lecture locale est prête
                     // (`ChargementAccueil`) — au lieu de cartes qui se
                     // remplissent en plusieurs vagues au lancement.
                     ZStack(alignment: .top) {
                         if chargement.pret {
-                            // Spacing 16pt uniforme entre TOUTES les cartes —
-                            // score, glucides, charge, repas à revoir, ratios.
-                            // Un spacing plus large entre certaines d'entre elles
-                            // (28pt) laissait croire à un regroupement que plus
-                            // aucun titre ne justifie (« Aujourd'hui » a été retiré,
-                            // le titre des cartes repas/ratios vit maintenant dans
-                            // la carte elle-même) : le rythme doit être le même
-                            // partout puisque les cartes se lisent maintenant comme
-                            // une liste plate.
-                            VStack(spacing: 16) {
-                                // Épisodes déclarés en cours — en tête, avant les
-                                // tendances. Rien n'est affiché sans épisode.
-                                SectionEpisodesEnCours()
-
-                                // Section « Nouvelles tendances » — pile des
-                                // observations ML, désormais en tête de page.
-                                // Entièrement masquée tant qu'aucune observation
-                                // n'existe (pas de placeholder).
-                                SectionInsights(
-                                    insights: insightsAffiches,
-                                    onDemandeSuppression: { insightASupprimer = $0 },
-                                    // Chaque carte porte sa destination ; l'alerte
-                                    // temps sous 70 n'en a pas.
-                                    onTap: { ouvrir($0.destination) }
-                                )
-                                .transition(.move(edge: .top).combined(with: .opacity))
-
-                                // Score du jour, rappel lente, resucrage, charge
-                                // d'activité, glucides, repas à revoir — sous un titre
-                                // de section « Résumé » qui les sépare de la pile de
-                                // tendances au-dessus (même patron que « Aperçu du
-                                // jour » plus bas : spacing 8 titre → contenu pour que
-                                // le titre appartienne au bloc).
-                                VStack(alignment: .leading, spacing: 8) {
-                                Text("Résumé")
-                                    .font(.title2.bold())
-                                    .foregroundStyle(.primary)
-                                    .padding(.leading, 4)
-                                    .accessibilityAddTraits(.isHeader)
-
-                                VStack(spacing: 16) {
-                                VStack(spacing: 16) {
-                                    CarteScoreQuotidien(
-                                            contenu: contenuScore,
-                                            style: .gradient,
-                                            onTap: { jourDetailScore = aujourdhui }
-                                        )
-
-                                        // Carte « Insuline lente » — visible
-                                        // uniquement dans la fenêtre de rappel
-                                        // (≥ heure habituelle − 1h) sans prise
-                                        // enregistrée ; visibilité calculée dans
-                                        // `EtatRappelLente.calculer(...)`. Entre et
-                                        // sort en spring avec une transition depuis
-                                        // le haut, désactivée si « Réduire les
-                                        // animations ».
-                                        if let etatLente, let contexteLente {
-                                            CarteLenteRappel(
-                                                etat: etatLente,
-                                                contexte: contexteLente,
-                                                onTapAjouter: { sheetLenteOuverte = true }
-                                            )
-                                            .transition(.asymmetric(
-                                                insertion: .move(edge: .top).combined(with: .opacity),
-                                                removal: .move(edge: .top).combined(with: .opacity)
-                                            ))
-                                        }
-
-                                        // Carte « Dernier resucrage » — visible
-                                        // uniquement dans la fenêtre réglée au profil
-                                        // après la prise, comme la carte lente
-                                        // ci-dessus. Passé le délai, elle disparaît
-                                        // de l'accueil (elle reste toujours visible
-                                        // sur la page Resucrage dédiée).
-                                        if CarteResucrageRecent.estDansLaFenetre(
-                                            dernier: resucragesService.dernierResucrage,
-                                            fenetreHeures: ProfilService.shared.profil.preferencesAvancees.fenetreAffichageResucrageAccueilHeures
-                                                ?? CarteResucrageRecent.fenetreAccueilParDefautHeures,
-                                            now: instantCourant
-                                        ) {
-                                            CarteResucrageRecent(
-                                                dernier: resucragesService.dernierResucrage,
-                                                onTap: { afficherResucrages = true }
-                                            )
-                                                .transition(.asymmetric(
-                                                    insertion: .move(edge: .top).combined(with: .opacity),
-                                                    removal: .move(edge: .top).combined(with: .opacity)
-                                                ))
-                                        }
-
-                                        // Toujours présente : pendant la lecture
-                                        // d'Apple Santé, même carte en placeholder —
-                                        // pas de saut de mise en page à l'arrivée.
-                                        if let contexte = chargeActive.contexte, !contexte.jours.isEmpty {
-                                            CarteChargeActivite(
-                                                jours: contexte.jours,
-                                                marcheIncluse: contexte.marcheIncluse,
-                                                onTap: { afficherPageCharge = true }
-                                            )
-                                        } else {
-                                            CarteChargeActivite(jours: [], marcheIncluse: true, onTap: {})
-                                                .redacted(reason: .placeholder)
-                                                .disabled(true)
-                                                .accessibilityLabel("Activité, chargement")
-                                        }
-
-                                        // Tant que l'historique ne couvre pas assez de
-                                        // jours (voir
-                                        // `CalculGlucidesHebdo.joursMinimumParSemaine`),
-                                        // la moyenne n'est pas calculée — dégradation
-                                        // gracieuse plutôt qu'un chiffre tiré d'un trou
-                                        // de saisie — mais la place est tenue par un
-                                        // placeholder qui montre où en est la collecte.
-                                        if let synthese = glucidesHebdoService.synthese {
-                                            CarteGlucidesSemaine(
-                                                synthese: synthese,
-                                                onTap: { syntheseGlucidesPourPage = synthese }
-                                            )
-                                        } else {
-                                            CartePlaceholderAccueil(
-                                                icone: "chart.bar.xaxis",
-                                                message: "La moyenne de glucides par jour, comparée à la semaine dernière, s'affichera ici.",
-                                                progression: progressionGlucides
-                                            )
-                                        }
-
-                                        // « Repas à revoir » — carte résumé (compteur
-                                        // + répartition par moment), le détail complet
-                                        // vit sur `PageTousRepasARevoir`.
-                                        // Absente tant qu'aucun repas n'est à revoir :
-                                        // ni carte d'attente ni titre orphelin, et pas
-                                        // d'espacement fantôme dans la pile.
-                                        if !repasARevoir.isEmpty {
-                                            SectionRepasARevoir(
-                                                repas: repasARevoir,
-                                                onToutVoir: { afficherTousRepasARevoir = true }
-                                            )
-                                            .transition(.move(edge: .top).combined(with: .opacity))
-                                        }
-                                    }
-                                    // Anime UNIQUEMENT l'insertion/sortie de la carte
-                                    // lente. Portée restreinte à ce VStack (et non au
-                                    // grand VStack du ScrollView) : sinon le passage
-                                    // nil→valeur d'`etatLente` au boot — quand les données
-                                    // async arrivent — animait le re-layout de TOUTES les
-                                    // cartes (« morphing » 50%→100%). `animationsLente`
-                                    // reste false au tout premier rendu pour ne pas animer
-                                    // non plus l'apparition initiale de la carte au boot.
-                                    .animation(
-                                        animationsLente && !reduceMotion
-                                            ? .spring(response: 0.4, dampingFraction: 0.8) : nil,
-                                        value: etatLente
-                                    )
-                                    // Apparition / disparition de « Repas à revoir » :
-                                    // animée plus bas, sur toute la page (`cleInsertions`),
-                                    // pour que les cartes du dessous glissent avec elle.
-
-                                // Verdict du mining R1 (ratio observé) par groupe —
-                                // ou, sans aucun ratio configuré, un placeholder
-                                // ouvrant le profil.
-                                CarteAnalyseRatio(
-                                    onTap: { afficherDetailEcartRatio = true },
-                                    onOuvrirProfil: { afficherProfil = true }
-                                )
-                                }
-                                }
-
-                                // Grille de 4 cartes métriques — aperçu
-                                // instantané de l'état courant. Le service
-                                // mock est instancié localement le temps que
-                                // la couche d'analyses soit branchée. Le
-                                // titre de section est groupé avec la grille
-                                // (spacing 8) pour qu'il "appartienne" à elle
-                                // visuellement plutôt qu'au bloc d'au-dessus.
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("Aperçu du jour")
-                                        .font(.title2.bold())
-                                        .foregroundStyle(.primary)
-                                        .padding(.leading, 4)
-                                        .accessibilityAddTraits(.isHeader)
-
-                                    GrilleMetriquesAccueil(
-                                        metriques: metriques,
-                                        iobValeur: iobService.iobCourant,
-                                        iobPoints: iobService.courbe
-                                    )
-                                }
-                            }
-                            // Insertion animée des cartes qui arrivent après
-                            // coup (tendances en tête, repas à revoir) : la
-                            // page glisse au lieu de sauter. Sans effet au
-                            // premier rendu, la valeur n'ayant pas changé.
-                            .animation(
-                                reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85),
-                                value: cleInsertions
-                            )
-                            .transition(.opacity)
+                            contenuSousHalo
+                                .transition(.opacity)
                         } else {
                             SqueletteAccueil()
+                                .padding(.horizontal)
+                                .padding(.top, 8)
                                 .transition(.opacity)
                         }
                     }
                     .animation(.easeInOut(duration: 0.25), value: chargement.pret)
-                    // Marge horizontale système (`.padding(.horizontal)`,
-                    // sans valeur) et non 16 codé en dur — même convention
-                    // que `JournalVue` et `EnTetePage`.
-                    .padding(.horizontal)
-                    .padding(.vertical, 16)
+                    .padding(.bottom, 16)
                 }
             }
+            // Le halo monte sous la barre d'état : pas de barre de
+            // navigation vide ni d'effet de bord de défilement par-dessus.
+            .scrollEdgeEffectHidden(true, for: .top)
+            .toolbar(.hidden, for: .navigationBar)
             .background(Color(.systemGroupedBackground))
             .onChange(of: cleRepasARevoir, initial: true) {
                 repasARevoir = calculerRepasARevoir()
@@ -726,6 +541,9 @@ struct AccueilVue: View {
             .task {
                 // Transitions de charge pour la pile d'insights : calculés une
                 // seule fois ici, l'onglet Analyses les rafraîchit ensuite.
+                // Après l'ouverture du halo : ce calcul occupait le fil
+                // principal ~300 ms et la figeait.
+                await chargement.attendreFinOuverture()
                 await ChargeActiveService.shared.recalculerSiNecessaire(contexte: modelContext)
                 if correlationChargeService.suivi == nil {
                     await correlationChargeService.recalculer(contexte: modelContext)
@@ -954,18 +772,197 @@ struct AccueilVue: View {
         scoreService.jourAffiche
     }
 
-    /// Contenu de la carte score. `estEnCours` distingue le jour en cours
-    /// (partiel, « Xh de données ») du jour complet affiché en bascule.
-    private var contenuScore: ContenuCarteScore {
-        let historique = scoreService.historiqueSept(jusquA: aujourdhui)
-            .map { $0.score }
-        return ContenuCarteScore(
-            score: scoreService.scoreAffiche,
-            date: aujourdhui,
+    // MARK: - Halo
+
+    /// Contenu du halo. Le score n'est affiché que pour un jour en cours
+    /// **représentatif** (même seuil de 6 h de CGM que le reste de l'app,
+    /// `ScoreService.jourCourantSignificatif`) : en dessous, halo bleu, « — »,
+    /// « En cours » et le score d'hier en rappel. Jamais de score partiel
+    /// trompeur le matin.
+    private var contenuHalo: ContenuHalo {
+        let significatif = scoreService.jourCourantSignificatif
+        let score: Int? = significatif ? scoreService.scoreDuJour : nil
+        let semaine = scoreService.historiqueSept(jusquA: scoreService.jourCourant).map(\.score)
+        var historique = semaine
+        // Barre du jour : vide tant que le score n'est pas représentatif.
+        if !significatif, !historique.isEmpty { historique[historique.count - 1] = nil }
+        let hier = semaine.count >= 2 ? semaine[semaine.count - 2] : nil
+        // Heures de CGM réellement reçues aujourd'hui (et non heures écoulées
+        // depuis 6 h) : avec le différé de ~3 h, la différence est réelle.
+        let heures = Int(scoreService.heuresDonneesJourCourant.rounded(.down))
+        let libelleHeures = "\(heures) h de données"
+        let sousTexte = significatif
+            ? libelleHeures
+            : ([libelleHeures] + [hier.map { "hier \($0)" }].compactMap { $0 }).joined(separator: " · ")
+        let libelle = score.map(ContenuCarteScore.libelleQualitatif) ?? "En cours"
+        let accessibilite = score.map {
+            "Score du jour : \($0) sur 100, \(heures) heures de données, journée \(libelle.lowercased())"
+        } ?? "Score du jour indisponible, \(heures) heures de données\(hier.map { ", hier \($0) sur 100" } ?? "")"
+        return ContenuHalo(
+            score: score,
+            // Couleur : le score du jour, sinon le dernier jour complet. Bleu
+            // seulement sans aucun score.
+            scoreCouleur: CouleurHalo.scoreCouleur(
+                scoreDuJour: score,
+                dernierScoreConnu: scoreService.scoreAffiche
+            ),
+            libelle: libelle,
+            sousTexte: sousTexte,
             historique: historique,
-            heuresJourEcoulees: scoreService.heuresDataDuJour,
-            estEnCours: scoreService.jourCourantSignificatif
+            pourcentageJour: scoreService.heuresDataDuJour / 24,
+            tempsDansCible: significatif ? scoreService.partielDuJour.faits.tir : nil,
+            hypos: metriques.hyposAujourdhui,
+            insulineActive: iobService.iobCourant,
+            libelleAccessibilite: accessibilite
         )
+    }
+
+    // MARK: - Sous le halo
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Grille du Résumé : deux colonnes, une seule en très grande taille de
+    /// texte.
+    private var colonnesResume: [GridItem] {
+        dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible(), spacing: 12), GridItem(.flexible())]
+    }
+
+    private var contenuSousHalo: some View {
+        VStack(spacing: 28) {
+            cartesMaintenant
+                .padding(.horizontal)
+
+            // « À regarder » — mêmes tendances que l'ancienne pile, en
+            // carrousel. Masqué quand il n'y a rien.
+            CarrouselInsights(
+                insights: insightsAffiches,
+                onDemandeSuppression: { insightASupprimer = $0 },
+                // Chaque carte porte sa destination ; l'alerte temps sous 70
+                // n'en a pas.
+                onTap: { ouvrir($0.destination) }
+            )
+            .transition(.move(edge: .top).combined(with: .opacity))
+
+            resume
+                .padding(.horizontal)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Aperçu du jour")
+                    .font(.title2.bold())
+                    .foregroundStyle(.primary)
+                    .padding(.leading, 4)
+                    .accessibilityAddTraits(.isHeader)
+
+                GrilleMetriquesAccueil(
+                    metriques: metriques,
+                    iobValeur: iobService.iobCourant,
+                    iobPoints: iobService.courbe
+                )
+            }
+            .padding(.horizontal)
+        }
+        // Insertion animée des éléments qui arrivent après coup (tendances,
+        // repas à revoir) : la page glisse au lieu de sauter. Sans effet au
+        // premier rendu, la valeur n'ayant pas changé.
+        .animation(
+            reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85),
+            value: cleInsertions
+        )
+    }
+
+    /// Ce qui demande une action maintenant, en lignes compactes juste sous
+    /// le halo (elles mordent sur son fondu) : rappel de lente, dernier
+    /// resucrage, épisodes en cours. Rien n'est affiché sans objet.
+    private var cartesMaintenant: some View {
+        VStack(spacing: 10) {
+            // Rappel de lente — visible uniquement dans la fenêtre de rappel
+            // (≥ heure habituelle − 1 h) sans prise enregistrée
+            // (`EtatRappelLente.calculer`). Entre et sort depuis le haut,
+            // sans animation si « Réduire les animations ».
+            if let etatLente, let contexteLente {
+                CarteLenteRappel(
+                    etat: etatLente,
+                    contexte: contexteLente,
+                    onTapAjouter: { sheetLenteOuverte = true },
+                    compacte: true
+                )
+                .ombreMaintenant()
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            // Dernier resucrage — visible dans la fenêtre réglée au profil
+            // après la prise ; toujours visible sur la page Resucrage.
+            if CarteResucrageRecent.estDansLaFenetre(
+                dernier: resucragesService.dernierResucrage,
+                fenetreHeures: ProfilService.shared.profil.preferencesAvancees.fenetreAffichageResucrageAccueilHeures
+                    ?? CarteResucrageRecent.fenetreAccueilParDefautHeures,
+                now: instantCourant
+            ) {
+                CarteResucrageRecent(
+                    dernier: resucragesService.dernierResucrage,
+                    now: instantCourant,
+                    onTap: { afficherResucrages = true },
+                    compacte: true
+                )
+                .ombreMaintenant()
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            SectionEpisodesEnCours(afficherTitre: false)
+        }
+        // Anime UNIQUEMENT l'entrée / sortie de la carte lente, et jamais au
+        // premier rendu (`animationsLente`) : sinon le passage nil → valeur
+        // d'`etatLente` au boot animait le re-layout de toute la page.
+        .animation(
+            animationsLente && !reduceMotion
+                ? .spring(response: 0.4, dampingFraction: 0.8) : nil,
+            value: etatLente
+        )
+    }
+
+    /// « Résumé » : tuiles carrées sur deux colonnes, mêmes destinations que
+    /// les anciennes cartes pleine largeur.
+    private var resume: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Résumé")
+                .font(.title2.bold())
+                .foregroundStyle(.primary)
+                .padding(.leading, 4)
+                .accessibilityAddTraits(.isHeader)
+
+            LazyVGrid(columns: colonnesResume, spacing: 12) {
+                TuileActivite(
+                    jours: chargeActive.contexte.flatMap { $0.jours.isEmpty ? nil : $0.jours },
+                    onTap: { afficherPageCharge = true }
+                )
+                TuileGlucides(
+                    synthese: glucidesHebdoService.synthese,
+                    progression: progressionGlucides,
+                    onTap: { syntheseGlucidesPourPage = $0 }
+                )
+                if !repasARevoir.isEmpty {
+                    TuileRepasARevoir(
+                        repas: repasARevoir,
+                        onTap: { afficherTousRepasARevoir = true }
+                    )
+                    .transition(.opacity)
+                }
+                TuileRatios(
+                    onTap: { afficherDetailEcartRatio = true },
+                    onOuvrirProfil: { afficherProfil = true }
+                )
+            }
+        }
+    }
+}
+
+private extension View {
+    /// Petite ombre neutre des lignes « maintenant » : elles passent sur le
+    /// fondu coloré du halo. Jamais d'ombre colorée.
+    func ombreMaintenant() -> some View {
+        shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 3)
     }
 }
 

@@ -279,6 +279,9 @@ struct AppTabVues: View {
             chargementAccueil.signalerLectureLocale()
             // B1 doit être démarré (et son `analyse` à jour) avant B2/B3, qui
             // lisent `analyseBasaleService.analyse` — d'où l'attente séquentielle.
+            // Analyses du coucher : rien sur le premier affichage de
+            // l'accueil, elles attendent la fin de l'ouverture du halo.
+            await chargementAccueil.attendreFinOuverture()
             await analyseBasaleService.demarrer(contexte: modelContext)
             async let endo: Void = { @MainActor in await analyseEndormissementService.demarrer(contexte: modelContext, basale: analyseBasaleService) }()
             async let corr: Void = { @MainActor in await analyseCorrectionsService.demarrer(contexte: modelContext, basale: analyseBasaleService) }()

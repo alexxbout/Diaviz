@@ -90,7 +90,11 @@ struct SectionRepasARevoir: View {
     /// « 3 petit-déj · 2 dîners » — un moment par tranche non vide, dans
     /// l'ordre chronologique de la journée (`SectionRepas.allCases`), jamais
     /// un moment vide affiché à zéro.
-    private var repartitionParMoment: String {
+    private var repartitionParMoment: String { Self.repartition(repas) }
+
+    /// « 2 dîners · 1 petit-déj » — répartition par moment, partagée avec la
+    /// tuile du Résumé de l'accueil.
+    static func repartition(_ repas: [RepasARevoir]) -> String {
         var comptes: [String: Int] = [:]
         for item in repas { comptes[item.libelleSection, default: 0] += 1 }
         let parties = SectionRepas.allCases.compactMap { section -> String? in
@@ -100,7 +104,8 @@ struct SectionRepasARevoir: View {
         return parties.joined(separator: " · ")
     }
 
-    private func libelleCourt(_ section: SectionRepas, pluriel: Bool) -> String {
+    private static func libelleCourt(_ section: SectionRepas, pluriel: Bool) -> String {
+
         switch section {
         case .petitDejeuner: return "petit-déj"
         case .dejeuner:      return pluriel ? "déjeuners" : "déjeuner"

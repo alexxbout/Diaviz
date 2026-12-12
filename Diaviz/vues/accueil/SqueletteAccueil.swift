@@ -5,31 +5,40 @@
 
 import SwiftUI
 
-/// Version squelette de l'accueil, affichée le temps de la première lecture
-/// locale (`ChargementAccueil`). Même structure que la page réelle — titres
-/// « Résumé » et « Aperçu du jour », cartes aux hauteurs proches des vraies —
-/// pour que la bascule ne déplace presque rien.
+/// Version squelette de l'accueil sous le halo, affichée le temps de la
+/// première lecture locale (`ChargementAccueil`). Le halo, lui, reste en
+/// place (bleu) pendant le chargement : il n'a pas de squelette. Même
+/// structure que la page réelle — titre « Résumé » et grille de tuiles,
+/// « Aperçu du jour » — pour que la bascule ne déplace presque rien.
 ///
-/// Seules les cartes **toujours présentes** ont leur squelette (score,
-/// activité, glucides, ratios, aperçu) : les cartes conditionnelles (lente,
-/// resucrage, tendances, repas à revoir) apparaissent avec la bascule si
-/// elles existent.
+/// Seules les tuiles **toujours présentes** ont leur squelette (activité,
+/// glucides, ratios, aperçu) : les éléments conditionnels (lente, resucrage,
+/// épisodes, « À regarder », repas à revoir) apparaissent avec la bascule
+/// s'ils existent.
 ///
 /// Légère pulsation, coupée si « Réduire les animations » est actif.
 struct SqueletteAccueil: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var pulse = false
+    @ScaledMetric(relativeTo: .body) private var hauteurTuile: CGFloat = 150
+
+    /// Même grille que le Résumé réel (`AccueilVue.colonnesResume`).
+    private var colonnes: [GridItem] {
+        dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible(), spacing: 12), GridItem(.flexible())]
+    }
 
     var body: some View {
         VStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 titre("Résumé")
-                VStack(spacing: 16) {
-                    carte(hauteurContenu: 72)   // score du jour
-                    carte(hauteurContenu: 44)   // activité
-                    carte(hauteurContenu: 40)   // glucides
-                    carte(hauteurContenu: 56)   // analyse des ratios
+                LazyVGrid(columns: colonnes, spacing: 12) {
+                    tuile   // activité
+                    tuile   // glucides
+                    tuile   // ratios
                 }
             }
 
@@ -63,22 +72,20 @@ struct SqueletteAccueil: View {
             .padding(.leading, 4)
     }
 
-    /// Carte : ligne de titre puis bloc de contenu, même marge que les vraies.
-    private func carte(hauteurContenu: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            barre(largeur: 120, hauteur: 14)
-            HStack(alignment: .bottom, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    barre(largeur: 72, hauteur: 26)
-                    barre(largeur: 150, hauteur: 12)
-                }
-                Spacer(minLength: 0)
-                barre(largeur: 64, hauteur: min(44, hauteurContenu))
-            }
-            .frame(height: hauteurContenu, alignment: .bottom)
+    /// Tuile : pastille en haut, puis nom, valeur et contexte, même marge
+    /// et même hauteur minimale que les vraies (`TuileResume`).
+    private var tuile: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Circle()
+                .fill(Color(.tertiarySystemFill))
+                .frame(width: 30, height: 30)
+            Spacer(minLength: 12)
+            barre(largeur: 70, hauteur: 12)
+            barre(largeur: 64, hauteur: 24).padding(.top, 6)
+            barre(largeur: 110, hauteur: 10).padding(.top, 6)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: hauteurTuile, alignment: .topLeading)
         .surfaceCarte()
     }
 

@@ -13,6 +13,7 @@ import SwiftUI
 /// la dernière barre de l'historique et l'ombre du cercle (variante
 /// sobre) utilisent tous cette même teinte pour rester raccord.
 enum CouleurScore {
+
     static func hue(pour score: Int) -> Double {
         let borne = Double(min(100, max(0, score)))
         return (borne / 100.0) * 0.33
@@ -47,4 +48,22 @@ enum CouleurScore {
             : Double(v - cibleHaute) / Double(clampHaut - cibleHaute)
         return max(5, Int((95 - distance * 90).rounded()))
     }
+}
+
+/// Couleur du texte posé sur le halo de l'accueil, choisie par contraste
+/// réel (voir `MeshScore.texteSurHalo(score:)`).
+nonisolated enum TexteSurHalo: Equatable, Sendable {
+    case clair
+    case sombre
+
+    /// Texte principal : blanc, ou quasi-noir (#1D1D1F).
+    var couleur: Color {
+        switch self {
+        case .clair:  .white
+        case .sombre: Color(red: 0x1D / 255, green: 0x1D / 255, blue: 0x1F / 255)
+        }
+    }
+
+    /// Texte secondaire (sous-titres, libellés des pastilles).
+    var secondaire: Color { couleur.opacity(self == .clair ? 0.78 : 0.72) }
 }

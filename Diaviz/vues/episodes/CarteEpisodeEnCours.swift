@@ -39,17 +39,27 @@ struct SectionEpisodesEnCours: View {
     @State private var episodeOuvert: EpisodeDeclare?
     @State private var episodeATerminer: EpisodeDeclare?
 
+    /// `false` sur l'accueil, où les épisodes font partie des cartes
+    /// « maintenant » sous le halo, sans titre de section.
+    var afficherTitre: Bool = true
+
+    init(afficherTitre: Bool = true) {
+        self.afficherTitre = afficherTitre
+    }
+
     var body: some View {
         let visibles = enCours.filter(\.estEncoreDansLeHub)
         if !visibles.isEmpty {
             // Sous un titre de section, comme « Nouvelle tendance » et
             // « Résumé » : même patron, spacing 8 titre → contenu.
             VStack(alignment: .leading, spacing: 8) {
-                Text(visibles.count > 1 ? "Épisodes en cours" : "Épisode en cours")
-                    .font(.title2.bold())
-                    .foregroundStyle(.primary)
-                    .padding(.leading, 4)
-                    .accessibilityAddTraits(.isHeader)
+                if afficherTitre {
+                    Text(visibles.count > 1 ? "Épisodes en cours" : "Épisode en cours")
+                        .font(.title2.bold())
+                        .foregroundStyle(.primary)
+                        .padding(.leading, 4)
+                        .accessibilityAddTraits(.isHeader)
+                }
             VStack(spacing: 16) {
                 ForEach(visibles) { episode in
                     CarteEpisodeEnCours(

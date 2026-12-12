@@ -33,15 +33,63 @@ struct CarteResucrageRecent: View {
     /// la page Resucrage elle-même (pas de redirection vers soi-même).
     var onTap: (() -> Void)? = nil
 
+    /// Version d'une ligne (accueil, sous le halo).
+    var compacte: Bool = false
+
     var body: some View {
         Group {
             if let onTap {
-                Button(action: onTap) { contenuCarte }
+                Button(action: onTap) { contenu }
                     .buttonStyle(.plain)
             } else {
-                contenuCarte
+                contenu
             }
         }
+    }
+
+    @ViewBuilder
+    private var contenu: some View {
+        if compacte { ligneCompacte } else { contenuCarte }
+    }
+
+    private var ligneCompacte: some View {
+        HStack(spacing: 12) {
+            Image(systemName: dernier?.intention.icone ?? "cross.case")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(DomaineDiaviz.resucrage.couleur))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Dernier resucrage")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.primary)
+                if let dernier {
+                    Text(sousTitre(pour: dernier))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 8)
+            if let dernier {
+                Text(libelleChrono(depuis: dernier.date))
+                    .font(.title3.bold())
+                    .foregroundStyle(.primary)
+                    .monospacedDigit()
+            }
+            if onTap != nil {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surfaceCarte()
+        .accessibilityElement(children: .combine)
     }
 
     private var contenuCarte: some View {
