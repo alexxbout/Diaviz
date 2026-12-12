@@ -165,7 +165,8 @@ struct HaloAccueil: View {
         .background(alignment: .top) {
             FondHalo(
                 depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition,
-                ouverture: ouverture, chargementTermine: chargementTermine
+                ouverture: ouverture, chargementTermine: chargementTermine,
+                debordHaut: Self.debordHaut
             )
                 .mask(masqueFondu)
                 .padding(.top, -Self.debordHaut)
@@ -187,15 +188,10 @@ struct HaloAccueil: View {
         .onChange(of: pret) { _, estPret in
             guard estPret else { return }
             guard let ouverture else { return demarrerArrivee() }
-            // Le score arrive au début de la décélération : jamais avant la
-            // durée minimale de la phase rapide.
-            let termine = Date().timeIntervalSince(ouverture)
-            chargementTermine = termine
-            let attente = VitesseOuvertureHalo.debutDeceleration(chargementTermine: termine) - termine
-            Task {
-                if attente > 0 { try? await Task.sleep(for: .seconds(attente)) }
-                demarrerArrivee()
-            }
+            // Le score arrive tout de suite ; le mesh garde sa vitesse encore
+            // un instant, puis ralentit pendant que le chiffre monte.
+            chargementTermine = Date().timeIntervalSince(ouverture)
+            demarrerArrivee()
         }
         .onChange(of: affiche.scoreCouleur, initial: true) { _, couleur in
             texte = MeshScore.texteSurHalo(score: couleur, precedent: texte)
@@ -387,7 +383,12 @@ struct FondHalo: View {
     /// Décale le motif de bruit par rapport aux bandeaux d'analyse.
     private static let graineGrain: Float = 311
 
+    /// Part du mesh au-dessus de l'écran (débord sous la zone de statut).
+    var debordHaut: CGFloat = 0
+
     var body: some View {
+        GeometryReader { geo in
+        let debutVisible = Float(geo.size.height > 0 ? min(0.6, debordHaut / geo.size.height) : 0)
         TimelineView(.animation(minimumInterval: nil, paused: enPause)) { contexte in
             // « Réduire les animations » : mesh immobile, seul le fondu de
             // couleur du premier chargement reste.
@@ -397,7 +398,9 @@ struct FondHalo: View {
                     depart: depart, arrivee: arrivee,
                     progres: progres(a: contexte.date), phase: phase,
                     amplitude: MeshScore.amplitudeHalo,
-                    luminosite: MeshScore.luminositeHalo
+                    luminosite: MeshScore.luminositeHalo,
+                    debutVisible: debutVisible,
+                    agitation: reduceMotion ? 1 : agitation(a: contexte.date)
                 )
             )
             // Même grain que les bandeaux d'analyse (`EnTeteAnalyse`, shader
@@ -411,6 +414,7 @@ struct FondHalo: View {
                 )
             )
         }
+        }
     }
 
     /// Phase du mesh. À l'ouverture, intégrale du profil de vitesse : rapide
@@ -421,6 +425,13 @@ struct FondHalo: View {
             a: date.timeIntervalSince(ouverture), chargementTermine: chargementTermine
         )
         return MeshScore.phase(date: ouverture) + parcouru / MeshScore.dureeBoucle * 2 * .pi
+    }
+
+    private func agitation(a date: Date) -> Float {
+        guard let ouverture else { return 1 }
+        return Float(VitesseOuvertureHalo.agitation(
+            a: date.timeIntervalSince(ouverture), chargementTermine: chargementTermine
+        ))
     }
 
     /// Mesh immobile et transition finie : inutile de redessiner.

@@ -26,10 +26,10 @@ struct VitesseOuvertureHaloTests {
         #expect(V.vitesse(a: 5, chargementTermine: nil) == 1)
     }
 
-    @Test("Chargement entre les bornes : décélération dès la fin du chargement")
+    @Test("Chargement entre les bornes : décélération peu après la fin du chargement")
     func entreLesBornes() {
-        #expect(V.debutDeceleration(chargementTermine: 1.5) == 1.5)
-        #expect(V.fin(chargementTermine: 1.5) == 1.5 + V.dureeDeceleration)
+        #expect(V.debutDeceleration(chargementTermine: 1.5) == 1.5 + V.prolongationApresChargement)
+        #expect(V.fin(chargementTermine: 1.5) == 1.5 + V.prolongationApresChargement + V.dureeDeceleration)
     }
 
     @Test("Vitesse continue et décroissante, de 4× à la vitesse de base", arguments: [nil, 0.2, 1.5, 9] as [TimeInterval?])
@@ -63,5 +63,32 @@ struct VitesseOuvertureHaloTests {
         let a = V.tempsParcouru(a: 10, chargementTermine: 1)
         let b = V.tempsParcouru(a: 11, chargementTermine: 1)
         #expect(abs(b - a - 1) < 1e-9)
+    }
+
+    @Test("Agitation : 2,5 pendant la phase rapide, 1 une fois l'ouverture finie")
+    func agitation() {
+        #expect(abs(V.agitation(a: 0.2, chargementTermine: nil) - 2.5) < 1e-9)
+        #expect(abs(V.agitation(a: 5, chargementTermine: 0.5) - 1) < 1e-9)
+    }
+
+    @Test("Glissement d'ouverture : coins fixes, bords sur leur bord, ordre des points conservé", arguments: stride(from: 0.0, to: 30.0, by: 0.37).map { $0 })
+    @MainActor
+    func sansPli(phase: Double) {
+        let p = MeshScore.points(phase: phase, debutVisible: 0.35, agitation: 2.5)
+        #expect(p[0] == SIMD2(0, 0) && p[3] == SIMD2(1, 0) && p[12] == SIMD2(0, 1) && p[15] == SIMD2(1, 1))
+        for ligne in 0..<4 {
+            for colonne in 0..<3 {
+                #expect(p[ligne * 4 + colonne].x < p[ligne * 4 + colonne + 1].x)
+            }
+        }
+        for colonne in 0..<4 {
+            for ligne in 0..<3 {
+                #expect(p[ligne * 4 + colonne].y < p[(ligne + 1) * 4 + colonne].y)
+            }
+        }
+        for i in [4, 8] { #expect(p[i].x == 0) }
+        for i in [7, 11] { #expect(p[i].x == 1) }
+        for i in [1, 2] { #expect(p[i].y == 0) }
+        for i in [13, 14] { #expect(p[i].y == 1) }
     }
 }

@@ -294,12 +294,27 @@ enum MeshScore {
     /// se referment pas sur elles-mêmes et les 4 points dérivent en/hors
     /// de phase indéfiniment. Plus de symétrie rotationnelle perceptible,
     /// la motion paraît organique au lieu de "roue qui tourne".
-    static func points(phase p: Double = 0) -> [SIMD2<Float>] {
+    ///
+    /// - Parameters:
+    ///   - debutVisible: part haute du mesh hors écran (halo de l'accueil,
+    ///     qui déborde sous la zone de statut). Les rangées 1 à 3 sont
+    ///     resserrées dans la partie visible, sinon les points animés
+    ///     tombent hors écran et le haut du halo paraît immobile.
+    ///   - agitation: amplitude des orbites, 1 = habituelle (plus ample
+    ///     pendant l'ouverture du halo).
+    static func points(phase p: Double = 0, debutVisible: Float = 0, agitation: Float = 1) -> [SIMD2<Float>] {
         // Amplitudes serrées sur l'horizontal (motion visible) et la
         // verticale (gap minimal 0.08 entre rangées 1/2 garanti).
         let ampX: Float = 0.09
         let ampY: Float = 0.05
         let t = Float(p)
+        // Agitation de l'ouverture : un glissement **commun** à tous les
+        // points mobiles (intérieurs, et points de bord le long de leur bord,
+        // jamais les coins). Commun, il ne change pas l'ordre des points :
+        // aucun croisement, aucun pli du mesh.
+        let surplus = max(0, agitation - 1) / 1.5
+        let dx = 0.13 * surplus * sin(0.7 * t)
+        let dy = 0.10 * surplus * cos(0.55 * t)
         func lissajous(
             _ base: SIMD2<Float>,
             _ freqX: Float,
@@ -326,7 +341,18 @@ enum MeshScore {
                 SIMD2(1.00, 0.68),
             // Rangée 3 (bas) — y = 1 strict
             SIMD2(0.00, 1.00), SIMD2(0.33, 1.00), SIMD2(0.67, 1.00), SIMD2(1.00, 1.00),
-        ]
+        ].enumerated().map { i, point in
+            var point = point
+            let ligne = i / 4, colonne = i % 4
+            let coin = (ligne == 0 || ligne == 3) && (colonne == 0 || colonne == 3)
+            if !coin {
+                // Haut et bas : glissent en x ; bords gauche et droit : en y.
+                if ligne != 0 && ligne != 3 { point.y += dy }
+                if colonne != 0 && colonne != 3 { point.x += dx }
+            }
+            guard debutVisible > 0, ligne >= 1 else { return point }
+            return SIMD2(point.x, debutVisible + (1 - debutVisible) * point.y)
+        }
     }
 
     /// Teinte du halo quand il n'y a pas de score (données insuffisantes,
@@ -364,8 +390,9 @@ enum MeshScore {
         let sombre = contrasteMinimal(.sombre, score: score)
         switch precedent {
         case .clair?:  return sombre > clair * 1.15 ? .sombre : .clair
-        case .sombre?: return clair > sombre * 1.15 ? .clair : .sombre
-        case nil:      return clair >= sombre ? .clair : .sombre
+        case .sombre?: return clair * 1.1 > sombre * 1.15 ? .clair : .sombre
+        // Quasi-égalité (à 10 % près) : le blanc, comme la maquette.
+        case nil:      return clair * 1.1 >= sombre ? .clair : .sombre
         }
     }
 
@@ -377,13 +404,14 @@ enum MeshScore {
     /// d'`arrivee` dans un espace perceptuel (`MelangeCouleur`), jamais par
     /// interpolation de teinte (bleu → rouge passerait par le vert).
     static func gradientTransition(
-        depart: Int?, arrivee: Int?, progres: Double, phase: Double = 0, amplitude: Double = 1, luminosite: Double = 1
+        depart: Int?, arrivee: Int?, progres: Double, phase: Double = 0, amplitude: Double = 1, luminosite: Double = 1,
+        debutVisible: Float = 0, agitation: Float = 1
     ) -> MeshGradient {
         let fin = composantes(pour: arrivee, phase: phase, amplitude: amplitude, luminosite: luminosite)
-        guard progres < 1 else { return gradient(composantes: fin, phase: phase) }
+        guard progres < 1 else { return gradient(composantes: fin, phase: phase, debutVisible: debutVisible, agitation: agitation) }
         let debut = composantes(pour: depart, phase: phase, amplitude: amplitude, luminosite: luminosite)
         let melange = zip(debut, fin).map { MelangeCouleur.melanger($0, $1, progres: progres) }
-        return gradient(composantes: melange, phase: phase)
+        return gradient(composantes: melange, phase: phase, debutVisible: debutVisible, agitation: agitation)
     }
 
     /// Les 16 couleurs du mesh pour un score (`nil` = bleu sans score).
@@ -401,11 +429,10 @@ enum MeshScore {
     /// 12 décembre 2026, score 62 : jaune et vert trop proches).
     static let amplitudeHalo: Double = 1.7
 
-    /// Luminosité du halo de l'accueil, relative à la carte d'origine : un
-    /// halo plus profond garde le texte blanc lisible sur les verts et les
-    /// rouges (choix du 12 décembre 2026) ; le noir ne reste que sur les
-    /// jaunes les plus clairs.
-    static let luminositeHalo: Double = 0.62
+    /// Luminosité du halo de l'accueil, relative à la carte d'origine. Un
+    /// halo à 62 % (texte blanc partout) a été essayé le 12 décembre 2026 puis
+    /// rejeté : couleurs ternes. Le texte suit donc le contraste calculé.
+    static let luminositeHalo: Double = 1
 
     /// Écart de teinte maximal d'un point du mesh autour de la teinte du
     /// score (statique + onde), en tour de cercle chromatique. Halo : 0,068,
@@ -416,11 +443,13 @@ enum MeshScore {
 
     private static let dhOndeAmplitude: Double = 0.012
 
-    private static func gradient(composantes: [CouleurRVB], phase: Double) -> MeshGradient {
+    private static func gradient(
+        composantes: [CouleurRVB], phase: Double, debutVisible: Float = 0, agitation: Float = 1
+    ) -> MeshGradient {
         MeshGradient(
             width: 4,
             height: 4,
-            points: points(phase: phase),
+            points: points(phase: phase, debutVisible: debutVisible, agitation: agitation),
             colors: composantes.map(\.couleur),
             colorSpace: .perceptual
         )

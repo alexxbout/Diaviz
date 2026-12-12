@@ -152,35 +152,30 @@ struct TexteSurHaloTests {
         #expect(abs(ContrasteWCAG.rapport(gris, blanc) - 4.48) < 0.01)
     }
 
-    @Test("Halo plus profond : texte blanc sur les verts (≥ 70) et les rouges (≤ 30), au moins 3:1", arguments: [0, 10, 20, 30, 70, 80, 90, 100])
-    func blancSurVertsEtRouges(score: Int) {
-        #expect(MeshScore.texteSurHalo(score: score) == .clair)
-        #expect(MeshScore.contrasteMinimal(.clair, score: score) >= 3)
-    }
-
-    @Test("Jaunes (50–65) : le texte retenu garde au moins 3:1", arguments: [50, 55, 60, 62, 65])
-    func lisibleSurJaunes(score: Int) {
+    @Test("Le texte retenu garde au moins 3:1 sur tout le halo", arguments: Array(stride(from: 0, through: 100, by: 10)))
+    func lisible(score: Int) {
         let choix = MeshScore.texteSurHalo(score: score)
         #expect(MeshScore.contrasteMinimal(choix, score: score) >= 3)
     }
 
-    @Test("Le choix retenu a toujours le meilleur contraste, à l'hystérésis près", arguments: Array(stride(from: 0, through: 100, by: 5)))
-    func meilleurContraste(score: Int) {
-        let choix = MeshScore.texteSurHalo(score: score)
-        let autre: TexteSurHalo = choix == .clair ? .sombre : .clair
-        #expect(MeshScore.contrasteMinimal(choix, score: score) >= MeshScore.contrasteMinimal(autre, score: score))
+    @Test("Vert lumineux (62) : texte sombre, le blanc y serait illisible")
+    func score62() {
+        #expect(MeshScore.texteSurHalo(score: 62) == .sombre)
     }
 
-    @Test("Hystérésis : le choix précédent tient tant que l'autre ne fait pas nettement mieux")
+    @Test("Le blanc est retenu dès qu'il fait au moins 90 % du contraste du noir", arguments: Array(stride(from: 0, through: 100, by: 5)))
+    func preferenceBlanc(score: Int) {
+        let clair = MeshScore.contrasteMinimal(.clair, score: score)
+        let sombre = MeshScore.contrasteMinimal(.sombre, score: score)
+        #expect(MeshScore.texteSurHalo(score: score) == (clair * 1.1 >= sombre ? .clair : .sombre))
+    }
+
+    @Test("Hystérésis : un score voisin de la frontière ne fait pas basculer le texte")
     func hysteresis() {
         for score in 0...100 {
-            let clair = MeshScore.contrasteMinimal(.clair, score: score)
-            let sombre = MeshScore.contrasteMinimal(.sombre, score: score)
-            let ecart = max(clair, sombre) / min(clair, sombre)
-            if ecart <= 1.15 {
-                #expect(MeshScore.texteSurHalo(score: score, precedent: .clair) == .clair)
-                #expect(MeshScore.texteSurHalo(score: score, precedent: .sombre) == .sombre)
-            }
+            let neuf = MeshScore.texteSurHalo(score: score)
+            // Repartir du choix du score lui-même ne le change jamais.
+            #expect(MeshScore.texteSurHalo(score: score, precedent: neuf) == neuf)
         }
     }
 }

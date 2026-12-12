@@ -27,6 +27,11 @@ nonisolated enum VitesseOuvertureHalo {
     /// Plafond : passé ce délai, la décélération commence même si le
     /// chargement n'est pas fini.
     static let dureeRapideMax: TimeInterval = 3
+    /// La phase rapide continue encore ce temps après la fin du chargement.
+    /// Pendant le chargement, le fil principal est très occupé et l'écran
+    /// rafraîchit peu : sans ce prolongement, le mouvement rapide passait
+    /// presque inaperçu (retour du 12 décembre 2026).
+    static let prolongationApresChargement: TimeInterval = 0.5
     /// Durée de la décélération (ease-out cubique).
     static let dureeDeceleration: TimeInterval = 1.2
 
@@ -34,7 +39,7 @@ nonisolated enum VitesseOuvertureHalo {
     /// - Parameter chargementTermine: délai entre l'ouverture et la fin du
     ///   chargement, `nil` s'il n'est pas encore fini.
     static func debutDeceleration(chargementTermine: TimeInterval?) -> TimeInterval {
-        min(max(chargementTermine ?? .infinity, dureeRapideMin), dureeRapideMax)
+        min(max((chargementTermine ?? .infinity) + prolongationApresChargement, dureeRapideMin), dureeRapideMax)
     }
 
     /// Instant (depuis l'ouverture) où la vitesse de base est retrouvée.
@@ -65,5 +70,11 @@ nonisolated enum VitesseOuvertureHalo {
         let pendant = d * (u + (vitesseRapide - 1) * (1 - pow(1 - u, 4)) / 4)
         let apres = max(0, t - debut - d)
         return vitesseRapide * debut + pendant + apres
+    }
+
+    /// Agitation du mesh (amplitude du glissement des couleurs) : 2,5 pendant
+    /// la phase rapide, revenant à 1 avec la vitesse, sur la même courbe.
+    static func agitation(a t: TimeInterval, chargementTermine: TimeInterval?) -> Double {
+        1 + 1.5 * (vitesse(a: t, chargementTermine: chargementTermine) - 1) / (vitesseRapide - 1)
     }
 }
