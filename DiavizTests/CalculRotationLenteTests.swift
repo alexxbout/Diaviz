@@ -117,11 +117,10 @@ struct CalculRotationLenteTests {
     }
 
     @Test func uneCaseEnPauseResteProposableEnDernierRecours() {
-        let evitees = Set(SiteLente.fesseDroite.cases.filter { $0 != .basExterne }
-            .map { CaseSite(site: .fesseDroite, caseInjection: $0) })
-        let sauts = [SautSiteLente(date: j(0), site: .fesseDroite, caseInjection: .basExterne)]
+        let evitees: Set<CaseSite> = [CaseSite(site: .fesseDroite, caseInjection: .sillon)]
+        let sauts = [SautSiteLente(date: j(0), site: .fesseDroite, caseInjection: .hanche)]
         let p = CalculRotationLente.proposition(pour: .fesseDroite, usages: [], sauts: sauts, evitees: evitees)
-        #expect(p.caseInjection == .basExterne)
+        #expect(p.caseInjection == .hanche)
     }
 
     // MARK: Secours
@@ -148,7 +147,17 @@ struct CalculRotationLenteTests {
     @Test func laGrilleEstEnMiroirCoteGauche() {
         #expect(SiteLente.cuisseDroite.grille.first == [.hautAvant, .hautExterne])
         #expect(SiteLente.cuisseGauche.grille.first == [.hautExterne, .hautAvant])
-        #expect(SiteLente.fesseGauche.grille.count == 2)
+        #expect(SiteLente.fesseDroite.grille == [[.sillon, .hanche]])
+        #expect(SiteLente.fesseGauche.grille == [[.hanche, .sillon]])
+    }
+
+    @Test func laFesseNeProposeQueLeHautCoteSillonOuHanche() {
+        #expect(SiteLente.fesseDroite.cases == [.sillon, .hanche])
+        #expect(CaseInjection.sillon.libelle == "côté sillon")
+        // Anciennes cases de fesse : ignorées par la rotation.
+        let usages = [usage(0, .fesseDroite, .basInterne)]
+        let etats = CalculRotationLente.etatsCases(site: .fesseDroite, usages: usages, sauts: [], evitees: [])
+        #expect(etats.allSatisfy { $0.derniereUtilisation == nil })
     }
 
     @Test func joursDepuisCompteLesJoursCalendaires() {

@@ -12,11 +12,11 @@
 | ----- | ----- |
 | Périmètre | **Lente uniquement.** Les rapides gardent `SiteInjectionPicker`. |
 | Sites | 4 : cuisse D, cuisse G, fesse D, fesse G (`SiteLente`). Ventre exclu (déjà pris par la rapide), bras exclu (plus recommandé en auto-injection). |
-| Précision | Cases repères plutôt qu'un point libre sur un dessin : 1 cm réel = quelques pixels à l'écran, un point libre afficherait une précision qu'il n'a pas. Cuisse : 3 rangées × avant/externe (intérieur exclu). Fesse : 2 × 2. |
+| Précision | Cases repères plutôt qu'un point libre sur un dessin : 1 cm réel = quelques pixels à l'écran, un point libre afficherait une précision qu'il n'a pas. Cuisse : 3 rangées × avant/externe (intérieur exclu). Fesse : haut de la fesse seulement, côté sillon / côté hanche. |
 | Orientation | Grille vue par l'utilisateur sur son propre corps : face externe à droite côté droit, à gauche côté gauche (miroir). |
 | Proposition | Site le moins récemment utilisé, puis case la moins récemment utilisée (`CalculRotationLente`). Pré-remplie : un tap pour valider. |
 | Passer | Motif facultatif (plaque sentie, accès difficile, pas envie) puis site de secours (cuisses/fesses seulement). Un saut **consomme le tour** du site (pas reproposé dès le lendemain) et met la case **en pause** jusqu'au prochain passage sur ce site. Persisté seulement à l'enregistrement. |
-| À éviter | Appui long sur une case. « Plaque sentie » au saut la marque directement. Réactivation manuelle, aucune expiration automatique. |
+| À éviter | Bouton « Modifier les zones à éviter » puis tap sur la case (l’appui long visait toujours la première case dans un Form). « Plaque sentie » au saut la marque directement. Réactivation manuelle, aucune expiration automatique. |
 | Couleurs | Ancienneté de la dernière injection : rouge < 7 j, orange < 14 j, vert au-delà ou jamais. Hachures = à éviter. |
 | Live Activity | Envisagée (version E) puis écartée. |
 

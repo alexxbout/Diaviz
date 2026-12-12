@@ -12,8 +12,12 @@ import SwiftUI
 ///
 /// Affiche le site proposé par `CalculRotationLente`, les 4 sites en chips,
 /// et la grille des cases du site courant (ancienneté de la dernière
-/// injection, cases à éviter hachurées, cases en pause). Appui long sur une
-/// case → la marquer à éviter ou la réactiver.
+/// injection, cases à éviter hachurées, cases en pause). Le bouton
+/// « Modifier les zones à éviter » passe la grille en mode modification :
+/// un tap marque ou réactive une case.
+///
+/// Pas d'appui long (`contextMenu`) : dans un `Form`, le menu s'applique à
+/// toute la ligne et visait toujours la première case de la grille.
 struct SectionSiteLente: View {
 
     @Binding var site: SiteInjection
@@ -29,6 +33,9 @@ struct SectionSiteLente: View {
     let onPasser: (() -> Void)?
     let onBasculerAEviter: (CaseSite) -> Void
 
+    /// Mode modification des zones à éviter : un tap bascule la case.
+    @State private var modeEvitement = false
+
     private var siteLente: SiteLente? {
         SiteLente(zone: site.zone, cote: site.cote)
     }
@@ -42,6 +49,15 @@ struct SectionSiteLente: View {
             if let siteLente {
                 grille(siteLente)
                 resumeAEviter(siteLente)
+                Button {
+                    withAnimation(.snappy) { modeEvitement.toggle() }
+                } label: {
+                    Label(
+                        modeEvitement ? "Terminer" : "Modifier les zones à éviter",
+                        systemImage: modeEvitement ? "checkmark" : "hand.raised"
+                    )
+                    .frame(maxWidth: .infinity)
+                }
             } else {
                 // Saisie ancienne hors rotation (ventre, bras…) : conservée
                 // telle quelle tant qu'aucun site n'est choisi.
@@ -49,7 +65,7 @@ struct SectionSiteLente: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            if let onPasser, siteLente != nil {
+            if let onPasser, siteLente != nil, !modeEvitement {
                 Button {
                     onPasser()
                 } label: {
@@ -61,8 +77,8 @@ struct SectionSiteLente: View {
         } header: {
             Text("Site d'injection")
         } footer: {
-            if siteLente != nil {
-                Text("Appui long sur une case pour la marquer à éviter, ou la réactiver.")
+            if siteLente != nil, modeEvitement {
+                Text("Touchez une case pour la marquer à éviter, ou pour la réactiver.")
             }
         }
         .sensoryFeedback(.selection, trigger: caseChoisie)
@@ -71,27 +87,16 @@ struct SectionSiteLente: View {
 
     // MARK: - Proposition
 
-    @ViewBuilder
     private func ligneProposition(_ proposition: PropositionSiteLente) -> some View {
-        let suivie = siteLente == proposition.site && caseChoisie == proposition.caseInjection
         HStack(spacing: 10) {
-            Image(systemName: suivie ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
-                .foregroundStyle(suivie ? Color.accentColor : .secondary)
+            Image(systemName: "star.fill")
+                .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Proposé")
+                Text("Proposé ce soir")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(libelle(proposition))
                     .font(.callout.weight(.semibold))
-            }
-            Spacer()
-            if !suivie {
-                Button("Reprendre") {
-                    site = SiteInjection(zone: proposition.site.zone, cote: proposition.site.cote)
-                    caseChoisie = proposition.caseInjection
-                }
-                .font(.callout)
-                .buttonStyle(.borderless)
             }
         }
         .accessibilityElement(children: .combine)
@@ -149,12 +154,16 @@ struct SectionSiteLente: View {
                 .map { ($0.caseInjection, $0) }
         )
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                ForEach(s.grille.first ?? [], id: \.self) { c in
-                    Text(c.face.capitalized)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
+            // En-têtes de colonnes (avant / externe) : utiles seulement sur
+            // la cuisse, où chaque case porte aussi sa rangée.
+            if s.grille.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(s.grille.first ?? [], id: \.self) { c in
+                        Text(c.face.capitalized)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             }
             ForEach(Array(s.grille.enumerated()), id: \.offset) { _, rangee in
@@ -166,6 +175,7 @@ struct SectionSiteLente: View {
                                 selectionnee: caseChoisie == c,
                                 proposee: proposition?.site == s && proposition?.caseInjection == c,
                                 maintenant: maintenant,
+                                modeEvitement: modeEvitement,
                                 onTap: { caseChoisie = c },
                                 onBasculerAEviter: { onBasculerAEviter(CaseSite(site: s, caseInjection: c)) }
                             )
@@ -198,14 +208,17 @@ private struct CelluleCaseLente: View {
     let selectionnee: Bool
     let proposee: Bool
     let maintenant: Date
+    let modeEvitement: Bool
     let onTap: () -> Void
     let onBasculerAEviter: () -> Void
 
     var body: some View {
         Button {
-            // Pas de `.disabled` : il bloquerait aussi l'appui long qui
-            // permet de réactiver la case.
-            if !etat.aEviter { onTap() }
+            if modeEvitement {
+                onBasculerAEviter()
+            } else if !etat.aEviter {
+                onTap()
+            }
         } label: {
             VStack(spacing: 2) {
                 Text(etat.caseInjection.libelleCase)
@@ -226,25 +239,26 @@ private struct CelluleCaseLente: View {
                 }
             }
             .overlay {
-                if selectionnee {
+                if modeEvitement {
+                    forme.strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                        .foregroundStyle(.secondary)
+                } else if selectionnee {
                     forme.strokeBorder(Color.accentColor, lineWidth: 3)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if proposee && !modeEvitement {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(5)
                 }
             }
             .contentShape(forme)
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button {
-                onBasculerAEviter()
-            } label: {
-                if etat.aEviter {
-                    Label("Réactiver cette case", systemImage: "checkmark.circle")
-                } else {
-                    Label("Marquer à éviter", systemImage: "hand.raised")
-                }
-            }
-        }
-        .accessibilityLabel("\(etat.caseInjection.libelleCase), \(sousTitre)")
+        .accessibilityLabel("\(etat.caseInjection.libelleCase), \(sousTitre)\(proposee ? ", proposée" : "")")
+        .accessibilityHint(modeEvitement ? (etat.aEviter ? "Touchez deux fois pour réactiver" : "Touchez deux fois pour marquer à éviter") : "")
         .accessibilityAddTraits(selectionnee ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: Text(etat.aEviter ? "Réactiver" : "Marquer à éviter"), onBasculerAEviter)
     }
@@ -260,7 +274,7 @@ private struct CelluleCaseLente: View {
     private var sousTitre: String {
         if etat.aEviter { return "à éviter" }
         if etat.enPause { return "passée récemment" }
-        guard let jours else { return proposee ? "proposée" : "jamais" }
+        guard let jours else { return "jamais" }
         switch jours {
         case 0: return "aujourd'hui"
         case 1: return "hier"
