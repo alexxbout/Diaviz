@@ -37,6 +37,7 @@ enum SuppressionDonneesService {
         supprimerToutes(Resucrage.self, contexte: contexte)
         supprimerToutes(ActiviteSportive.self, contexte: contexte)
         supprimerToutes(Injection.self, contexte: contexte)
+        supprimerToutes(MarqueSiteInjection.self, contexte: contexte)
         supprimerToutes(EtatDeclare.self, contexte: contexte)
         supprimerToutes(Medicament.self, contexte: contexte)
         supprimerToutes(PeriodePause.self, contexte: contexte)
@@ -49,6 +50,7 @@ enum SuppressionDonneesService {
         // donc jamais atteints par une cascade) partent aussi.
         supprimerToutes(Aliment.self, contexte: contexte)
         try? contexte.save()
+        SitesLenteService.shared.recharger()
     }
 
     /// Ajoute les glycémies à la suppression — réservé au reset complet

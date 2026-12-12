@@ -61,29 +61,6 @@ struct MedicationsVue: View {
             .dose
     }
 
-    /// Zone de la dernière injection rapide (toutes injections rapides
-    /// confondues, lente exclue) — sert au `SiteInjectionPicker` pour le
-    /// warning de rotation des sites.
-    /// Zone de la dernière injection rapide, en **excluant** l'injection en
-    /// cours d'édition (sinon elle se comparerait à elle-même et déclencherait
-    /// un faux warning de rotation des sites).
-    private func derniereZoneRapide(excluant id: UUID? = nil) -> ZoneInjection? {
-        derniereZone(excluant: id) { $0.type != .lente }
-    }
-
-    private func derniereZoneLente(excluant id: UUID? = nil) -> ZoneInjection? {
-        derniereZone(excluant: id) { $0.type == .lente }
-    }
-
-    private func derniereZone(excluant id: UUID?, filtre: (Injection) -> Bool) -> ZoneInjection? {
-        service.injections
-            .lazy
-            .filter { $0.id != id }
-            .filter(filtre)
-            .max(by: { $0.heure < $1.heure })?
-            .zoneInjection
-    }
-
     /// État de la carte lente — calculé depuis le service et l'horloge.
     ///
     /// L'heure « habituelle » est **adaptative** : dérivée de la dernière
@@ -257,26 +234,26 @@ struct MedicationsVue: View {
         switch sheet {
         case .lente:
             SheetInsulineLente(
-                derniereZoneLente: derniereZoneLente(),
+                historique: service.injections,
                 doseParDefaut: derniereDoseLente,
                 nomMedicamentParDefaut: ProfilService.shared.profil.insulineLente.rawValue,
                 onValider: { service.enregistrer($0) }
             )
         case .correction:
             SheetCorrection(
-                derniereZoneRapide: derniereZoneRapide(),
+                historique: service.injections,
                 onValider: { service.enregistrer($0) }
             )
         case .editionLente(let inj):
             SheetInsulineLente(
                 injectionExistante: inj,
-                derniereZoneLente: derniereZoneLente(excluant: inj.id),
+                historique: service.injections,
                 onValider: { service.enregistrer($0) }
             )
         case .editionCorrection(let inj):
             SheetCorrection(
                 injectionExistante: inj,
-                derniereZoneRapide: derniereZoneRapide(excluant: inj.id),
+                historique: service.injections,
                 onValider: { service.enregistrer($0) }
             )
         }

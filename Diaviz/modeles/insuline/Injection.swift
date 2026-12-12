@@ -35,6 +35,12 @@ nonisolated final class Injection {
     var zoneInjection: ZoneInjection = ZoneInjection.ventre
     var coteInjection: CoteInjection = CoteInjection.centre
 
+    /// Case repère au sein du site (« haut-externe »). Renseignée pour la
+    /// lente seulement, depuis la rotation fine des sites
+    /// (`CalculRotationLente`). `nil` pour les rapides et les saisies
+    /// antérieures.
+    var caseInjection: CaseInjection?
+
     var note: String?
 
     /// Glycémie capillaire saisie manuellement — `nil` pour la lente et les
@@ -68,6 +74,7 @@ nonisolated final class Injection {
         heure: Date,
         zoneInjection: ZoneInjection,
         coteInjection: CoteInjection,
+        caseInjection: CaseInjection? = nil,
         note: String? = nil,
         glycemieAuMoment: Double? = nil,
         repasAssocieId: UUID? = nil,
@@ -83,6 +90,7 @@ nonisolated final class Injection {
         self.heure = heure
         self.zoneInjection = zoneInjection
         self.coteInjection = coteInjection
+        self.caseInjection = caseInjection
         self.note = note
         self.glycemieAuMoment = glycemieAuMoment
         self.repasAssocieId = repasAssocieId
@@ -95,9 +103,12 @@ nonisolated final class Injection {
 }
 
 extension Injection {
-    /// Site d'injection composé, formaté « Cuisse gauche ».
+    /// Site d'injection composé, formaté « Cuisse gauche », suivi de la case
+    /// quand elle est connue : « Cuisse gauche · haut-externe ».
     var libelleSite: String {
-        SiteInjection(zone: zoneInjection, cote: coteInjection).libelle
+        let base = SiteInjection(zone: zoneInjection, cote: coteInjection).libelle
+        guard let caseInjection else { return base }
+        return "\(base) · \(caseInjection.libelle)"
     }
 }
 

@@ -21,27 +21,40 @@ struct SheetCorrection: View {
     // MARK: - Paramètres
 
     let injectionExistante: Injection?
-    let derniereZoneRapide: ZoneInjection?
+    /// Historique d'injections pour les compteurs du sélecteur de site et
+    /// la case pré-remplie (hors injection en cours d'édition).
+    let historique: [Injection]
     let onValider: (Injection) -> Void
 
     // MARK: - Init
 
     init(
         injectionExistante: Injection? = nil,
-        derniereZoneRapide: ZoneInjection? = nil,
+        historique: [Injection] = [],
         onValider: @escaping (Injection) -> Void
     ) {
         self.injectionExistante = injectionExistante
-        self.derniereZoneRapide = derniereZoneRapide
+        let historiqueFiltre = historique.filter { $0.id != injectionExistante?.id }
+        self.historique = historiqueFiltre
         self.onValider = onValider
 
         _dose = State(initialValue: injectionExistante?.dose ?? 1.0)
         _heure = State(initialValue: injectionExistante?.heure ?? Date())
         _glycemieTexte = State(initialValue: injectionExistante?.glycemieAuMoment.map { String(Int($0)) } ?? "")
-        _site = State(initialValue: SiteInjection(
-            zone: injectionExistante?.zoneInjection ?? .ventre,
-            cote: injectionExistante?.coteInjection ?? .gauche
-        ))
+        if let injectionExistante {
+            _site = State(initialValue: SiteInjection(
+                zone: injectionExistante.zoneInjection,
+                cote: injectionExistante.coteInjection,
+                caseInjection: injectionExistante.caseInjection
+            ))
+        } else {
+            // Création : case du ventre la moins chargée sur 7 jours.
+            _site = State(initialValue: CalculSitesRapide.sitePropose(
+                usages: CalculSitesRapide.usages(depuis: historiqueFiltre),
+                evitees: SitesLenteService.shared.evitees,
+                maintenant: Date()
+            ))
+        }
         _note = State(initialValue: injectionExistante?.note ?? "")
     }
 
@@ -98,7 +111,7 @@ struct SheetCorrection: View {
         .sheet(isPresented: $afficherSitePicker) {
             SiteInjectionPicker(
                 site: $site,
-                derniereZoneRapide: derniereZoneRapide
+                historique: historique
             )
         }
         .alert("Dose d'insuline", isPresented: $afficherSaisieDose) {
@@ -185,11 +198,6 @@ struct SheetCorrection: View {
                     Text(site.libelle)
                         .foregroundStyle(.primary)
                     Spacer()
-                    if memeZoneQueDerniere {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .font(.caption)
-                    }
                     Image(systemName: "chevron.right")
                         .font(.caption.bold())
                         .foregroundStyle(.tertiary)
@@ -211,11 +219,6 @@ struct SheetCorrection: View {
 
     // MARK: - Calculs
 
-    private var memeZoneQueDerniere: Bool {
-        guard let derniereZoneRapide else { return false }
-        return derniereZoneRapide == site.zone
-    }
-
     private var glycemieDouble: Double? {
         let trim = glycemieTexte.trimmingCharacters(in: .whitespaces)
         return trim.isEmpty ? nil : Double(trim)
@@ -231,6 +234,7 @@ struct SheetCorrection: View {
             heure: heure,
             zoneInjection: site.zone,
             coteInjection: site.cote,
+            caseInjection: site.caseInjection,
             note: note.isEmpty ? nil : note,
             glycemieAuMoment: glycemieDouble,
             repasAssocieId: nil,
@@ -267,7 +271,6 @@ struct SheetCorrection: View {
 #if DEBUG
 #Preview("Création") {
     SheetCorrection(
-        derniereZoneRapide: .ventre,
         onValider: { _ in }
     )
 }
@@ -281,7 +284,6 @@ struct SheetCorrection: View {
     )
     return SheetCorrection(
         injectionExistante: inj,
-        derniereZoneRapide: .bras,
         onValider: { _ in }
     )
 }

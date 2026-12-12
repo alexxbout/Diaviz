@@ -106,7 +106,7 @@ final class RepasService {
             predicate: #Predicate { $0.repasAssocieId == repasId }
         )
         guard let bolus = try? contexte.fetch(descripteur).first else { return nil }
-        return SiteInjection(zone: bolus.zoneInjection, cote: bolus.coteInjection)
+        return SiteInjection(zone: bolus.zoneInjection, cote: bolus.coteInjection, caseInjection: bolus.caseInjection)
     }
 
     /// Nombre de repas (non vides) enregistrés aujourd'hui — alimente le
@@ -255,6 +255,7 @@ final class RepasService {
             heure: unRepas.heure,
             zoneInjection: site.zone,
             coteInjection: site.cote,
+            caseInjection: site.caseInjection,
             repasAssocieId: unRepas.id,
             labelRepas: unRepas.section(horaires: horairesRepas).titre,
             emojiRepas: unRepas.emojiPrincipal,
@@ -349,6 +350,7 @@ final class RepasService {
         principal.heure = unRepas.heure
         principal.zoneInjection = site.zone
         principal.coteInjection = site.cote
+        principal.caseInjection = site.caseInjection
         principal.labelRepas = unRepas.section(horaires: horairesRepas).titre
         principal.emojiRepas = unRepas.emojiPrincipal
     }
@@ -441,6 +443,7 @@ final class RepasService {
         Injection(
             id: injection.id, type: injection.type, dose: injection.dose, heure: injection.heure,
             zoneInjection: injection.zoneInjection, coteInjection: injection.coteInjection,
+            caseInjection: injection.caseInjection,
             note: injection.note, glycemieAuMoment: injection.glycemieAuMoment,
             repasAssocieId: injection.repasAssocieId, nomMedicament: injection.nomMedicament,
             labelRepas: injection.labelRepas, emojiRepas: injection.emojiRepas,
