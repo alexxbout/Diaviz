@@ -541,6 +541,9 @@ struct AccueilVue: View {
             .task {
                 // Transitions de charge pour la pile d'insights : calculés une
                 // seule fois ici, l'onglet Analyses les rafraîchit ensuite.
+                // Après l'ouverture du halo : ce calcul occupait le fil
+                // principal ~300 ms et la figeait.
+                await chargement.attendreFinOuverture()
                 await ChargeActiveService.shared.recalculerSiNecessaire(contexte: modelContext)
                 if correlationChargeService.suivi == nil {
                     await correlationChargeService.recalculer(contexte: modelContext)

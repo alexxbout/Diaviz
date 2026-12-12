@@ -92,3 +92,30 @@ struct VitesseOuvertureHaloTests {
         for i in [13, 14] { #expect(p[i].y == 1) }
     }
 }
+
+/// Les calculs différés attendent la page **et** la fin de l'ouverture du halo.
+@MainActor
+struct AttenteOuvertureHaloTests {
+
+    @Test("Ne rend pas la main avant la bascule de la page")
+    func attendLaBascule() async {
+        let chargement = ChargementAccueil()
+        var fini = false
+        let tache = Task { await chargement.attendreFinOuverture(); fini = true }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(!fini)
+        chargement.signalerLectureLocale()
+        chargement.signalerScore()
+        await tache.value
+        #expect(fini)
+    }
+
+    @Test("Après l'ouverture, les appels suivants rendent la main tout de suite")
+    func appelsSuivantsImmediats() async {
+        let chargement = ChargementAccueil(pret: true)
+        await chargement.attendreFinOuverture()
+        let debut = ContinuousClock.now
+        await chargement.attendreFinOuverture()
+        #expect(ContinuousClock.now - debut < .milliseconds(100))
+    }
+}

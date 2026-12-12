@@ -63,6 +63,28 @@ final class ChargementAccueil {
         }
     }
 
+    /// Temps laissé au halo après la bascule : prolongation de la phase
+    /// rapide, décélération, et une marge (`VitesseOuvertureHalo`).
+    static let dureeOuvertureHalo: Duration = .milliseconds(2000)
+
+    /// Rend la main une fois la page affichée **et** l'ouverture du halo
+    /// finie. Les calculs qui ne servent pas au premier affichage de l'accueil
+    /// (analyses du coucher, corrélation de charge…) l'attendent : tant
+    /// qu'ils occupaient le fil principal, l'animation d'ouverture restait
+    /// figée (mesuré sur iPhone le 12 décembre 2026 : ~320 ms et plusieurs
+    /// blocs de 120 ms pendant l'ouverture).
+    func attendreFinOuverture() async {
+        while !pret {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        if !ouvertureFinie {
+            try? await Task.sleep(for: Self.dureeOuvertureHalo)
+            ouvertureFinie = true
+        }
+    }
+
+    private var ouvertureFinie = false
+
     private func evaluer() {
         if lectureLocalePrete && scorePret { basculer() }
     }
