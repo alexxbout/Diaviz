@@ -239,3 +239,32 @@ struct AssembleurReponseRepasTests {
         #expect(resultat?.tempsRetourCible == nil)
     }
 }
+
+/// La tranche dichotomique d'un repas contient exactement les mesures que
+/// `analyser` aurait retenues dans le tableau complet.
+struct FenetreReponseRepasTests {
+
+    @Test("Tranche = filtre de la fenêtre [T−1 h, T+4 h], bornes incluses", arguments: [-90.0, -60.0, 0.0, 135.0, 240.0, 300.0])
+    func trancheIdentiqueAuFiltre(decalageMinutes: Double) {
+        let debut = Fixtures.reference.addingTimeInterval(-3 * 86_400)
+        // 6 jours de mesures toutes les 5 min, plus un doublon de date.
+        var mesures = (0..<(6 * 288)).map { i in
+            (date: debut.addingTimeInterval(Double(i) * 300), valeur: 80 + (i * 7) % 150)
+        }
+        mesures.insert(mesures[900], at: 900)
+        let heure = Fixtures.reference.addingTimeInterval(decalageMinutes * 60)
+        let a = heure.addingTimeInterval(AssembleurReponseRepas.debutFenetre)
+        let b = heure.addingTimeInterval(AssembleurReponseRepas.finFenetre)
+        let attendu = mesures.filter { $0.date >= a && $0.date <= b }
+        let tranche = AssembleurReponseRepas.fenetre(mesures, autourDe: heure)
+        #expect(tranche.map(\.date) == attendu.map(\.date))
+        #expect(tranche.map(\.valeur) == attendu.map(\.valeur))
+    }
+
+    @Test("Tableau vide ou repas hors des mesures : tranche vide")
+    func vide() {
+        #expect(AssembleurReponseRepas.fenetre([], autourDe: Fixtures.reference).isEmpty)
+        let mesures = [(date: Fixtures.reference.addingTimeInterval(-86_400), valeur: 100)]
+        #expect(AssembleurReponseRepas.fenetre(mesures, autourDe: Fixtures.reference).isEmpty)
+    }
+}

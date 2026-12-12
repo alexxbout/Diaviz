@@ -54,6 +54,31 @@ nonisolated enum AssembleurReponseRepas {
     ///   - echantillons: mesures CGM du hub `(date, valeur mg/dL)`, non filtrées
     ///     (le tri et le découpage se font ici).
     ///   - maintenant: horloge courante — injectée pour rester testable.
+    /// Mesures de la fenêtre d'un repas ([T−1 h, T+4 h]), extraites par
+    /// recherche dichotomique d'un tableau **trié par date croissante**.
+    ///
+    /// `analyser` filtre lui-même la fenêtre ; lui passer cette tranche au
+    /// lieu des 45 jours de mesures donne exactement le même résultat, sans
+    /// parcourir des dizaines de milliers de points pour chaque repas (mesuré
+    /// au démarrage sur iPhone : ~90 ms de filtrage sur le fil principal).
+    static func fenetre(
+        _ echantillons: [(date: Date, valeur: Int)], autourDe heureRepas: Date
+    ) -> [(date: Date, valeur: Int)] {
+        let debut = heureRepas.addingTimeInterval(debutFenetre)
+        let fin = heureRepas.addingTimeInterval(finFenetre)
+        func premierIndice(_ condition: (Date) -> Bool) -> Int {
+            var bas = 0, haut = echantillons.count
+            while bas < haut {
+                let milieu = (bas + haut) / 2
+                if condition(echantillons[milieu].date) { haut = milieu } else { bas = milieu + 1 }
+            }
+            return bas
+        }
+        let i = premierIndice { $0 >= debut }
+        let j = premierIndice { $0 > fin }
+        return i < j ? Array(echantillons[i..<j]) : []
+    }
+
     static func analyser(
         heureRepas: Date,
         aUneInjection: Bool,
