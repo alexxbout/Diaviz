@@ -144,12 +144,28 @@ final class NomsPersonnalisesService {
     /// encore). Sans ça, un renommage ne remonterait que sur les repas
     /// enregistrés après coup.
     private var idsParNomOrigine: [String: Int] {
+        // Mémorisé : l'index filtrait et triait les ~3000 aliments du
+        // référentiel **à chaque appel**, soit une fois par aliment affiché
+        // (~100 ms au démarrage, mesuré sur iPhone). Recalculé seulement si
+        // les personnalisations ou le référentiel ont changé.
+        let cle = CleIndexNoms(noms: noms, emojis: emojis, tailleReferentiel: CiqualService.shared.aliments.count)
+        if let indexMemorise, cleIndexMemorise == cle { return indexMemorise }
         var index: [String: Int] = [:]
         for aliment in alimentsPersonnalises {
             index[aliment.nom] = aliment.id
         }
+        indexMemorise = index
+        cleIndexMemorise = cle
         return index
     }
+
+    private struct CleIndexNoms: Equatable {
+        let noms: [Int: String]
+        let emojis: [Int: String]
+        let tailleReferentiel: Int
+    }
+    @ObservationIgnored private var indexMemorise: [String: Int]?
+    @ObservationIgnored private var cleIndexMemorise: CleIndexNoms?
 
     /// Id CIQUAL d'un aliment personnalisé portant exactement ce nom
     /// d'origine, `nil` si aucun. Volontairement une correspondance stricte :

@@ -559,7 +559,8 @@ final class RepasService {
             let etat = AssembleurReponseRepas.analyser(
                 heureRepas: unRepas.heure,
                 aUneInjection: unRepas.aUneInjection,
-                echantillons: echantillons,
+                // Mesures triées par date (fetch ci-dessus) : tranche du repas.
+                echantillons: AssembleurReponseRepas.fenetre(echantillons, autourDe: unRepas.heure),
                 maintenant: maintenant,
                 seuils: seuils
             )

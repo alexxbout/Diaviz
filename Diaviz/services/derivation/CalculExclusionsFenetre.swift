@@ -89,8 +89,12 @@ nonisolated enum CalculExclusionsFenetre {
 
         // IOB des injections **antérieures** au repas, hors bolus de ce repas
         // (pré-bolus quelques minutes avant : il fait partie de la mesure).
+        // Au-delà de la DIA, une injection vaut exactement 0 dans l'IOB
+        // (`fractionRestante`) : l'écarter d'avance ne change pas la somme,
+        // et évite de reparcourir tout l'historique pour chaque repas.
+        let horizonIOB = heure.addingTimeInterval(-faits.diaHeures * 3600)
         let precedentes = faits.injections
-            .filter { $0.estRapide && $0.heure < heure && $0.repasAssocieId != repasId }
+            .filter { $0.estRapide && $0.heure < heure && $0.heure >= horizonIOB && $0.repasAssocieId != repasId }
             .map { InjectionPourIOB(heure: $0.heure, dose: $0.dose) }
         let iob = IOBCalculateur.iob(
             a: heure, injections: precedentes, diaHeures: faits.diaHeures, picMinutes: faits.picMinutes
