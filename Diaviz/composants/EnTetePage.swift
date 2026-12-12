@@ -25,6 +25,11 @@ struct EnTetePage: View {
 
     let titre: String
 
+    /// Couleur du titre quand l'en-tête est posé sur le halo coloré de
+    /// l'accueil. `nil` (les autres onglets) : couleur de texte standard et
+    /// avatar sans verre.
+    var couleurSurHalo: Color? = nil
+
     @Environment(ProfilService.self) private var profilService
 
     /// Drapeau de présentation de la sheet Profil. Local au composant
@@ -37,14 +42,30 @@ struct EnTetePage: View {
             Text(titre)
                 .font(.largeTitle)
                 .fontWeight(.bold)
+                .foregroundStyle(couleurSurHalo ?? .primary)
+                .accessibilityAddTraits(.isHeader)
 
             Spacer()
 
-            BoutonProfilAvatar(
-                prenom: profilService.profil.prenom,
-                photoData: profilService.profil.photoData
-            ) {
-                afficherProfil = true
+            if couleurSurHalo != nil {
+                // Sur le halo : l'avatar flotte dans une bulle de verre,
+                // comme les contrôles système posés sur un contenu coloré.
+                BoutonProfilAvatar(
+                    prenom: profilService.profil.prenom,
+                    photoData: profilService.profil.photoData,
+                    taille: 40
+                ) {
+                    afficherProfil = true
+                }
+                .padding(3)
+                .glassEffect(.regular.interactive(), in: Circle())
+            } else {
+                BoutonProfilAvatar(
+                    prenom: profilService.profil.prenom,
+                    photoData: profilService.profil.photoData
+                ) {
+                    afficherProfil = true
+                }
             }
         }
         .padding(.horizontal)

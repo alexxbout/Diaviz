@@ -38,6 +38,20 @@ struct ContenuCarteScore: Sendable, Equatable {
     var estEnCours: Bool = true
 }
 
+extension ContenuCarteScore {
+    /// Qualificatif court d'un score — 5 paliers alignés sur les seuils
+    /// visuels du projet. Partagé par la carte et le halo de l'accueil.
+    static func libelleQualitatif(_ score: Int) -> String {
+        switch score {
+        case 90...:    return "Très bonne"
+        case 70..<90:  return "Bonne"
+        case 50..<70:  return "Moyenne"
+        case 30..<50:  return "Difficile"
+        default:       return "Très difficile"
+        }
+    }
+}
+
 /// Style visuel de la carte. La variante `.gradient` reprend la teinte
 /// du mesh du cercle en fond de carte, et passe textes / bulle / barres
 /// en blanc avec glass effect.
@@ -216,13 +230,7 @@ struct CarteScoreQuotidien: View {
     /// alignés sur les seuils visuels du projet.
     private var libelleQualitatif: String {
         guard let score = contenu.score else { return "Indisponible" }
-        switch score {
-        case 90...:    return "Très bonne"
-        case 70..<90:  return "Bonne"
-        case 50..<70:  return "Moyenne"
-        case 30..<50:  return "Difficile"
-        default:       return "Très difficile"
-        }
+        return ContenuCarteScore.libelleQualitatif(score)
     }
 
     private var libelleAccessibilite: String {
@@ -321,23 +329,37 @@ enum MeshScore {
         ]
     }
 
+    /// Teinte du halo quand il n'y a pas de score (données insuffisantes,
+    /// chargement) : un bleu, hors de l'échelle rouge → vert du score, pour
+    /// que personne ne le lise comme une note. Remplace l'ancien gris.
+    static let teinteSansScore: Double = 0.60
+
     static func gradient(pour score: Int?, phase: Double = 0) -> MeshGradient {
-        let pts = points(phase: phase)
-        guard let score else {
-            return MeshGradient(
-                width: 4,
-                height: 4,
-                points: pts,
-                colors: nuancesGrises,
-                colorSpace: .perceptual
-            )
-        }
-        let teinte = CouleurScore.hue(pour: score)
-        return MeshGradient(
+        gradient(composantes: composantes(pour: score, phase: phase), phase: phase)
+    }
+
+    /// Mesh de transition : couleurs de `depart` mélangées vers celles
+    /// d'`arrivee` dans un espace perceptuel (`MelangeCouleur`), jamais par
+    /// interpolation de teinte (bleu → rouge passerait par le vert).
+    static func gradientTransition(depart: Int?, arrivee: Int?, progres: Double, phase: Double = 0) -> MeshGradient {
+        let fin = composantes(pour: arrivee, phase: phase)
+        guard progres < 1 else { return gradient(composantes: fin, phase: phase) }
+        let debut = composantes(pour: depart, phase: phase)
+        let melange = zip(debut, fin).map { MelangeCouleur.melanger($0, $1, progres: progres) }
+        return gradient(composantes: melange, phase: phase)
+    }
+
+    /// Les 16 couleurs du mesh pour un score (`nil` = bleu sans score).
+    static func composantes(pour score: Int?, phase: Double = 0) -> [CouleurRVB] {
+        colors(hue: score.map(CouleurScore.hue(pour:)) ?? teinteSansScore, phase: phase)
+    }
+
+    private static func gradient(composantes: [CouleurRVB], phase: Double) -> MeshGradient {
+        MeshGradient(
             width: 4,
             height: 4,
-            points: pts,
-            colors: colors(hue: teinte, phase: phase),
+            points: points(phase: phase),
+            colors: composantes.map(\.couleur),
             colorSpace: .perceptual
         )
     }
@@ -359,7 +381,7 @@ enum MeshScore {
     /// Δ0.29 de la version 3×3, qui plaquait des taches sombres aux
     /// coins. Le texte blanc reste lisible grâce à la saturation
     /// élevée + ombre portée.
-    private static func colors(hue h: Double, phase p: Double = 0) -> [Color] {
+    private static func colors(hue h: Double, phase p: Double = 0) -> [CouleurRVB] {
         // Base statique : coins fortement marqués, intérieurs presque
         // neutres → le X chaud/froid n'a plus de frontière nette au centre.
         let dhStatic: [Double] = [
@@ -394,10 +416,10 @@ enum MeshScore {
             0.80, 0.82, 0.82, 0.80,
         ]
         return (0..<16).map { i in
-            Color(
-                hue: hueWrap(h + dh[i]),
+            CouleurRVB.depuisTSL(
+                teinte: hueWrap(h + dh[i]),
                 saturation: saturations[i],
-                brightness: brightnesses[i]
+                luminosite: brightnesses[i]
             )
         }
     }
@@ -407,16 +429,6 @@ enum MeshScore {
         let v = h.truncatingRemainder(dividingBy: 1.0)
         return v < 0 ? v + 1.0 : v
     }
-
-    /// Variantes de gris pour le cas `score == nil` — même structure
-    /// que `colors(hue:)` : highlight central léger, coins moins sombres
-    /// qu'en 3×3 pour rester cohérent avec le mesh coloré. 16 stops.
-    private static let nuancesGrises: [Color] = [
-        Color(white: 0.72), Color(white: 0.78), Color(white: 0.78), Color(white: 0.72),
-        Color(white: 0.78), Color(white: 0.90), Color(white: 0.90), Color(white: 0.78),
-        Color(white: 0.78), Color(white: 0.90), Color(white: 0.90), Color(white: 0.78),
-        Color(white: 0.72), Color(white: 0.78), Color(white: 0.78), Color(white: 0.72),
-    ]
 }
 
 // MARK: - Bulle du score
@@ -509,7 +521,7 @@ private struct CercleScore: View {
 ///   - une animation continue de l'opacité de la bordure
 ///
 /// Trois éléments que `BarMark` ne sait pas composer directement.
-private struct BarresHistorique: View {
+struct BarresHistorique: View {
     let historique: [Int?]
     let scoreActuel: Int?
     /// 0…1, % de la journée écoulée depuis 06h (pilote le remplissage
@@ -519,6 +531,13 @@ private struct BarresHistorique: View {
     /// toutes les barres sont consolidées (mode jour complet).
     var estEnCours: Bool = true
     let style: StyleCarteScore
+    /// Couleur des barres en style `.gradient` (blanc, ou quasi-noir sur les
+    /// teintes claires du halo de l'accueil).
+    var teinte: Color = .white
+    /// Apparition en cascade (premier chargement du halo) : barres écrasées
+    /// tant que `apparu` est faux, puis montée de gauche à droite.
+    var apparu: Bool = true
+    var animerCascade: Bool = false
 
     /// Largeur d'une barre, partagée par toutes (régulières et en cours).
     private static let largeurBarre: CGFloat = 5
@@ -533,6 +552,14 @@ private struct BarresHistorique: View {
             ForEach(0..<historique.count, id: \.self) { index in
                 barre(at: index)
                     .frame(width: Self.largeurBarre)
+                    .scaleEffect(x: 1, y: apparu ? 1 : 0.02, anchor: .bottom)
+                    .opacity(apparu ? 1 : 0)
+                    .animation(
+                        animerCascade
+                            ? .spring(duration: 0.5, bounce: 0.25).delay(0.25 + Double(index) * 0.04)
+                            : nil,
+                        value: apparu
+                    )
             }
         }
         .frame(width: 64, height: 44)
@@ -544,10 +571,11 @@ private struct BarresHistorique: View {
             BarreEnCours(
                 valeur: historique[index],
                 pourcentageJour: pourcentageJourActuel,
-                style: style
+                style: style,
+                teinte: teinte
             )
         } else {
-            BarreHistorique(valeur: historique[index], style: style)
+            BarreHistorique(valeur: historique[index], style: style, teinte: teinte)
         }
     }
 
@@ -564,6 +592,7 @@ private struct BarresHistorique: View {
 private struct BarreHistorique: View {
     let valeur: Int?
     let style: StyleCarteScore
+    var teinte: Color = .white
 
     var body: some View {
         GeometryReader { geo in
@@ -594,8 +623,8 @@ private struct BarreHistorique: View {
                 : Color.secondary.opacity(0.5)
         case .gradient:
             return valeur == nil
-                ? Color.white.opacity(0.15)
-                : Color.white.opacity(0.45)
+                ? teinte.opacity(0.15)
+                : teinte.opacity(0.45)
         }
     }
 }
@@ -620,6 +649,7 @@ private struct BarreEnCours: View {
     /// 0…1, fraction de la barre remplie depuis le bas.
     let pourcentageJour: Double
     let style: StyleCarteScore
+    var teinte: Color = .white
 
     var body: some View {
         GeometryReader { geo in
@@ -658,7 +688,7 @@ private struct BarreEnCours: View {
             guard let v = valeur else { return Color.secondary.opacity(0.5) }
             return CouleurScore.couleur(pour: v)
         case .gradient:
-            return .white
+            return teinte
         }
     }
 }

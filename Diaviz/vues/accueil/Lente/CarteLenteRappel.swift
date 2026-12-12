@@ -144,9 +144,60 @@ struct CarteLenteRappel: View {
     /// lente (le parent décide quelle sheet présenter).
     var onTapAjouter: () -> Void = {}
 
+    /// Version d'une ligne (accueil, sous le halo) : pastille, titre, heure
+    /// prévue et dose, bouton d'ajout à droite.
+    var compacte: Bool = false
+
     // MARK: - Corps
 
     var body: some View {
+        if compacte { ligneCompacte } else { carteComplete }
+    }
+
+    private var ligneCompacte: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: iconeSysteme)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(couleurAccent))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(titre)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(couleurTitre)
+                    Text("\(sousTitre) · \(formate(contexte.doseHabituelle)) u")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(2)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(libelleAccessibleInfo)
+            Spacer(minLength: 8)
+            Button(action: onTapAjouter) {
+                Image(systemName: "plus")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(couleurAccent))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Enregistrer la lente maintenant")
+            .accessibilityHint("Ouvre l'enregistrement pré-rempli avec la dose habituelle")
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surfaceCarte()
+        .accessibilityElement(children: .contain)
+    }
+
+    private var carteComplete: some View {
         HStack(alignment: .top, spacing: 12) {
             colonneInfo
             Spacer(minLength: 8)

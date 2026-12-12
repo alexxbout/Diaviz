@@ -35,6 +35,11 @@ struct CarteInsight: View {
 
     let insight: Insight
 
+    /// Fond de carte opaque standard au lieu du verre : carrousel « À
+    /// regarder » de l'accueil, où les cartes ne s'empilent plus (le verre
+    /// ne servait qu'à laisser voir la pile).
+    var opaque: Bool = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
 
@@ -97,7 +102,12 @@ struct CarteInsight: View {
         // `large` (hero) aligné sur le `contentShape` de la pile.
         // Verre `.regular` + `.interactive()` (réagit au toucher pendant
         // le drag/tap de la pile).
-        .glassEffect(.regular.interactive(), in: NiveauCarte.carte.forme)
+        .glassEffect(opaque ? .identity : .regular.interactive(), in: NiveauCarte.carte.forme)
+        .background {
+            if opaque {
+                NiveauCarte.carte.forme.fill(Color(.secondarySystemGroupedBackground))
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(texteAccessible.isEmpty ? insight.titre : "\(insight.titre). \(texteAccessible)")
         .accessibilityHint(insight.destination == nil ? "" : "Voir le détail")

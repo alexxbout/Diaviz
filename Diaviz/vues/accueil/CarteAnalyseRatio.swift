@@ -33,50 +33,7 @@ struct CarteAnalyseRatio: View {
     private var profil: ProfilUtilisateur { ProfilService.shared.profil }
 
     private var lignes: [LigneVerdictRatio] {
-        let sections = analyseRatioService.analyse.sections
-        func section(_ groupe: SectionRepas?) -> ObservationRatioSection? {
-            sections.first { $0.groupe == groupe }
-        }
-        func dateChangement(_ groupe: SectionRepas?) -> Date? {
-            guard let groupe else { return profil.datesChangementRatioEffectives.unique }
-            return analyseRatioService.dateChangement(section: groupe, profil: profil)
-        }
-
-        switch profil.modeRatio {
-        case .unique:
-            guard let ratio = profil.ratioUnique else { return [] }
-            return [LigneVerdictRatio(
-                libelle: "Tous les repas", icone: "fork.knife", teinte: .accentColor, ratio: ratio,
-                section: section(nil), dateChangementRatio: dateChangement(nil)
-            )]
-
-        case .parMoment:
-            let m = profil.ratiosParMoment
-            var resultat: [LigneVerdictRatio] = []
-            if let ratio = m.petitDejeuner {
-                resultat.append(.init(libelle: "Petit-déjeuner", icone: "sunrise.fill", teinte: .orange, ratio: ratio,
-                                      section: section(.petitDejeuner), dateChangementRatio: dateChangement(.petitDejeuner)))
-            }
-            if let ratio = m.dejeuner {
-                resultat.append(.init(libelle: "Déjeuner", icone: "sun.max.fill", teinte: .blue, ratio: ratio,
-                                      section: section(.dejeuner), dateChangementRatio: dateChangement(.dejeuner)))
-            }
-            if let ratio = m.gouter {
-                resultat.append(.init(libelle: "Goûter", icone: "cup.and.saucer.fill", teinte: .pink, ratio: ratio,
-                                      section: section(.enCas), dateChangementRatio: dateChangement(.enCas)))
-            }
-            if let ratio = m.diner {
-                // Dîner et Nuit partagent le même ratio configuré (voir
-                // `InsightsService.ratioConfigure`) mais restent deux groupes
-                // de mining distincts (heure réelle du repas). On garde la
-                // section « Dîner » comme porteuse du verdict et on ajoute
-                // l'effectif de « Nuit » au dénominateur affiché.
-                resultat.append(.init(libelle: "Dîner", icone: "moon.stars.fill", teinte: .indigo, ratio: ratio,
-                                      section: section(.diner), dateChangementRatio: dateChangement(.diner),
-                                      effectifAdditionnel: section(.nuit)?.effectif ?? 0))
-            }
-            return resultat
-        }
+        lignesVerdictRatio(service: analyseRatioService, profil: profil)
     }
 
     /// Couleur du domaine Repas, comme le bandeau de la page « Écart de ratio ».
@@ -542,3 +499,101 @@ private func carteApercu(_ service: AnalyseRatioService) -> some View {
 }
 #endif
 #endif
+
+
+/// Une ligne par ratio configuré, avec son verdict — partagée par la carte
+/// et la tuile du Résumé.
+@MainActor
+private func lignesVerdictRatio(service: AnalyseRatioService, profil: ProfilUtilisateur) -> [LigneVerdictRatio] {
+        let sections = service.analyse.sections
+        func section(_ groupe: SectionRepas?) -> ObservationRatioSection? {
+            sections.first { $0.groupe == groupe }
+        }
+        func dateChangement(_ groupe: SectionRepas?) -> Date? {
+            guard let groupe else { return profil.datesChangementRatioEffectives.unique }
+            return service.dateChangement(section: groupe, profil: profil)
+        }
+
+        switch profil.modeRatio {
+        case .unique:
+            guard let ratio = profil.ratioUnique else { return [] }
+            return [LigneVerdictRatio(
+                libelle: "Tous les repas", icone: "fork.knife", teinte: .accentColor, ratio: ratio,
+                section: section(nil), dateChangementRatio: dateChangement(nil)
+            )]
+
+        case .parMoment:
+            let m = profil.ratiosParMoment
+            var resultat: [LigneVerdictRatio] = []
+            if let ratio = m.petitDejeuner {
+                resultat.append(.init(libelle: "Petit-déjeuner", icone: "sunrise.fill", teinte: .orange, ratio: ratio,
+                                      section: section(.petitDejeuner), dateChangementRatio: dateChangement(.petitDejeuner)))
+            }
+            if let ratio = m.dejeuner {
+                resultat.append(.init(libelle: "Déjeuner", icone: "sun.max.fill", teinte: .blue, ratio: ratio,
+                                      section: section(.dejeuner), dateChangementRatio: dateChangement(.dejeuner)))
+            }
+            if let ratio = m.gouter {
+                resultat.append(.init(libelle: "Goûter", icone: "cup.and.saucer.fill", teinte: .pink, ratio: ratio,
+                                      section: section(.enCas), dateChangementRatio: dateChangement(.enCas)))
+            }
+            if let ratio = m.diner {
+                // Dîner et Nuit partagent le même ratio configuré (voir
+                // `InsightsService.ratioConfigure`) mais restent deux groupes
+                // de mining distincts (heure réelle du repas). On garde la
+                // section « Dîner » comme porteuse du verdict et on ajoute
+                // l'effectif de « Nuit » au dénominateur affiché.
+                resultat.append(.init(libelle: "Dîner", icone: "moon.stars.fill", teinte: .indigo, ratio: ratio,
+                                      section: section(.diner), dateChangementRatio: dateChangement(.diner),
+                                      effectifAdditionnel: section(.nuit)?.effectif ?? 0))
+            }
+            return resultat
+        }
+}
+
+// MARK: - Tuile du Résumé de l'accueil
+
+/// Tuile « Ratios » du Résumé : un verdict court tiré des mêmes lignes que
+/// `CarteAnalyseRatio` (écart détecté, ratio changé, confirmé, peu de recul).
+struct TuileRatios: View {
+
+    @Environment(AnalyseRatioService.self) private var analyseRatioService
+
+    var onTap: () -> Void
+    var onOuvrirProfil: () -> Void
+
+    var body: some View {
+        let lignes = lignesVerdictRatio(service: analyseRatioService, profil: ProfilService.shared.profil)
+        let resume = Self.resume(lignes)
+        TuileResume(
+            icone: "chart.bar.fill",
+            teinte: DomaineDiaviz.repas.couleur,
+            titre: "Ratios",
+            valeur: resume.valeur,
+            sousTexte: resume.detail,
+            libelleAccessibilite: (["Ratios, \(resume.valeur). \(resume.detail)"]
+                + lignes.map { "\($0.libelle), \($0.etat.detail)" }).joined(separator: ". "),
+            indiceAccessibilite: lignes.isEmpty ? "Ouvre le profil" : "Ouvre le détail des écarts de ratio",
+            action: lignes.isEmpty ? onOuvrirProfil : onTap
+        )
+    }
+
+    private static func resume(_ lignes: [LigneVerdictRatio]) -> (valeur: String, detail: String) {
+        guard !lignes.isEmpty else { return ("—", "Aucun ratio configuré") }
+        let ecarts = lignes.filter { if case .ecartDetecte = $0.etat { true } else { false } }
+        if !ecarts.isEmpty {
+            let valeur = ecarts.count > 1 ? "\(ecarts.count) écarts" : "1 écart"
+            return (valeur, ecarts.map(\.libelle).joined(separator: " · "))
+        }
+        let changes = lignes.filter { if case .ratioChange = $0.etat { true } else { false } }
+        if !changes.isEmpty {
+            return ("Ratio changé", changes.map(\.libelle).joined(separator: " · "))
+        }
+        let confirmes = lignes.filter { if case .ratioConfirme = $0.etat { true } else { false } }
+        if !confirmes.isEmpty, confirmes.count == lignes.count {
+            return ("Confirmé", lignes.count > 1 ? "\(lignes.count) moments" : lignes[0].libelle)
+        }
+        let analyses = lignes.reduce(0) { $0 + ($1.tauxReussite == nil ? 0 : 1) }
+        return ("Peu de recul", analyses == 0 ? "Pas encore de repas analysé" : "\(confirmes.count) sur \(lignes.count) confirmé\(confirmes.count > 1 ? "s" : "")")
+    }
+}
