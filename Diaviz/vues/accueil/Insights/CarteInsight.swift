@@ -40,7 +40,67 @@ struct CarteInsight: View {
     /// ne servait qu'à laisser voir la pile).
     var opaque: Bool = false
 
+    /// Présentation en une ligne des cartes d'état sans graphique
+    /// (`estEtatSimple`) : icône, titre, valeur en couleur de statut, chevron.
+    var compacte: Bool = false
+
+    /// Carte d'état : la donnée clé n'est qu'une conclusion en toutes lettres
+    /// (« Stable »), sans chiffre ni graphique — une ligne lui suffit.
+    static func estEtatSimple(_ insight: Insight) -> Bool {
+        if case .iconeEtTexte = insight.microVisuel { return true }
+        return false
+    }
+
     var body: some View {
+        if compacte, case let .iconeEtTexte(_, valeur) = insight.microVisuel {
+            ligneCompacte(valeur: valeur)
+        } else {
+            carteComplete
+        }
+    }
+
+    /// Une ligne : icône de catégorie, titre, valeur colorée et chevron ; le
+    /// message éventuel en seconde ligne.
+    private func ligneCompacte(valeur: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: insight.icone ?? insight.categorie.icone)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(insight.couleur)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(insight.titre)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if !insight.message.isEmpty {
+                    Text(insight.message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Text(valeur)
+                .font(.body.weight(.bold))
+                .foregroundStyle(insight.couleur)
+                .lineLimit(1)
+            if insight.destination != nil {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: NiveauCarte.carte.forme)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(insight.titre) : \(valeur)\(insight.message.isEmpty ? "" : ". \(insight.message)")")
+        .accessibilityHint(insight.destination == nil ? "" : "Voir le détail")
+    }
+
+    private var carteComplete: some View {
         VStack(alignment: .leading, spacing: 6) {
 
             // MARK: 1. Barre de titre — titre à gauche, lien à droite

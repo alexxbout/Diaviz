@@ -18,7 +18,7 @@ struct CarrouselInsights: View {
     var onDemandeSuppression: ((Insight) -> Void)? = nil
     var onTap: ((Insight) -> Void)? = nil
 
-    @ScaledMetric(relativeTo: .body) private var hauteurCarte: CGFloat = 180
+    @ScaledMetric(relativeTo: .body) private var hauteurCarte: CGFloat = 160
     private static let largeurMax: CGFloat = 380
 
     @State private var positionDefilement = ScrollPosition(idType: UUID.self)
@@ -40,11 +40,18 @@ struct CarrouselInsights: View {
                 .padding(.leading, 4)
 
                 if insights.count == 1, let seule = insights.first {
-                    // Une seule tendance : pleine largeur, sans carrousel.
-                    carte(seule)
+                    // Une seule tendance : pleine largeur, sans carrousel, à
+                    // la hauteur de son contenu (une ligne pour un état).
+                    carte(seule, compacte: CarteInsight.estEtatSimple(seule))
                         .frame(maxWidth: .infinity)
-                        .frame(height: hauteurCarte)
                         .padding(.horizontal)
+                } else if insights.allSatisfy(CarteInsight.estEtatSimple) {
+                    // Que des états : des lignes empilées, pas de carrousel
+                    // de grandes cartes presque vides.
+                    VStack(spacing: 10) {
+                        ForEach(insights) { carte($0, compacte: true) }
+                    }
+                    .padding(.horizontal)
                 } else {
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: 12) {
@@ -80,8 +87,8 @@ struct CarrouselInsights: View {
             .frame(height: hauteurCarte)
     }
 
-    private func carte(_ insight: Insight) -> some View {
-        CarteInsight(insight: insight, opaque: true)
+    private func carte(_ insight: Insight, compacte: Bool = false) -> some View {
+        CarteInsight(insight: insight, opaque: true, compacte: compacte)
             .contentShape(NiveauCarte.carte.forme)
             .onTapGesture { onTap?(insight) }
             .onLongPressGesture(minimumDuration: 0.5) { onDemandeSuppression?(insight) }

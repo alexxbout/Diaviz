@@ -65,5 +65,8 @@ nonisolated enum TexteSurHalo: Equatable, Sendable {
     }
 
     /// Texte secondaire (sous-titres, libellés des pastilles).
-    var secondaire: Color { couleur.opacity(self == .clair ? 0.78 : 0.72) }
+    var secondaire: Color { couleur.opacity(opaciteSecondaire) }
+
+    /// Opacité du texte secondaire.
+    var opaciteSecondaire: Double { self == .clair ? 0.78 : 0.72 }
 }

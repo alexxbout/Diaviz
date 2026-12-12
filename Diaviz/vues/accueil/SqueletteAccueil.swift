@@ -72,17 +72,21 @@ struct SqueletteAccueil: View {
             .padding(.leading, 4)
     }
 
-    /// Tuile : pastille en haut, puis nom, valeur et contexte, même marge
-    /// et même hauteur minimale que les vraies (`TuileResume`).
+    /// Tuile : pastille et nom en haut, valeur et contexte dessous, mini
+    /// graphique en bas, même marge et même hauteur minimale que les vraies
+    /// (`TuileResume`).
     private var tuile: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Circle()
-                .fill(Color(.tertiarySystemFill))
-                .frame(width: 30, height: 30)
-            Spacer(minLength: 12)
-            barre(largeur: 70, hauteur: 12)
-            barre(largeur: 64, hauteur: 24).padding(.top, 6)
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color(.tertiarySystemFill))
+                    .frame(width: 26, height: 26)
+                barre(largeur: 70, hauteur: 12)
+            }
+            barre(largeur: 64, hauteur: 28).padding(.top, 12)
             barre(largeur: 110, hauteur: 10).padding(.top, 6)
+            Spacer(minLength: 10)
+            barre(largeur: 46, hauteur: 20)
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: hauteurTuile, alignment: .topLeading)

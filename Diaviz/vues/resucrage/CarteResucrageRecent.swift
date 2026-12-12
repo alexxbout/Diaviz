@@ -36,6 +36,9 @@ struct CarteResucrageRecent: View {
     /// Version d'une ligne (accueil, sous le halo).
     var compacte: Bool = false
 
+    /// Posée sur le halo de l'accueil : verre, texte calculé du halo.
+    @Environment(\.verreSurHalo) private var verreSurHalo
+
     var body: some View {
         Group {
             if let onTap {
@@ -63,32 +66,37 @@ struct CarteResucrageRecent: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Dernier resucrage")
                     .font(.subheadline.bold())
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(verreSurHalo.principal)
                 if let dernier {
-                    Text(sousTitre(pour: dernier))
+                    Text(sousTitreCourt(pour: dernier))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .foregroundStyle(verreSurHalo.secondaire)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             Spacer(minLength: 8)
             if let dernier {
                 Text(libelleChrono(depuis: dernier.date))
-                    .font(.title3.bold())
-                    .foregroundStyle(.primary)
+                    .font(.headline)
+                    .foregroundStyle(verreSurHalo.principal)
                     .monospacedDigit()
+                    .lineLimit(1)
             }
             if onTap != nil {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(verreSurHalo.tertiaire)
                     .accessibilityHidden(true)
             }
         }
+        // Même hauteur que la ligne de la lente (bouton de 44 pt + 6 pt).
+        .frame(minHeight: 44)
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCarte()
+        .surfaceMaintenant()
         .accessibilityElement(children: .combine)
     }
 
@@ -140,11 +148,20 @@ struct CarteResucrageRecent: View {
     /// même palier que `FormatDureeSport`.
     private func libelleChrono(depuis date: Date) -> String {
         let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
-        if minutes < 1 { return "Maintenant" }
+        if minutes < 1 { return "À l'instant" }
         if minutes < 60 { return "\(minutes) min" }
         let h = minutes / 60
         let r = minutes % 60
         return r == 0 ? "\(h)h" : "\(h)h\(String(format: "%02d", r))"
+    }
+
+    /// Version d'une ligne : « 22:41 · 20 g » aujourd'hui, « 11 déc. 22:41 ·
+    /// 20 g » sinon.
+    private func sousTitreCourt(pour resucrage: ResucrageAffiche) -> String {
+        let heure = resucrage.date.formatted(date: .omitted, time: .shortened)
+        let quantite = "\(resucrage.glucidesTotal) g"
+        guard !Calendar.current.isDateInToday(resucrage.date) else { return "\(heure) · \(quantite)" }
+        return "\(resucrage.date.formatted(.dateTime.day().month())) \(heure) · \(quantite)"
     }
 
     private func sousTitre(pour resucrage: ResucrageAffiche) -> String {

@@ -179,3 +179,40 @@ struct TexteSurHaloTests {
         }
     }
 }
+
+/// Cartes « Maintenant » en verre sur le halo : texte courant lisible.
+@MainActor
+struct VerreSurHaloTests {
+
+    @Test("Texte principal et secondaire ≥ 4,5:1 sur le verre, quel que soit le score", arguments: Array(stride(from: 0, through: 100, by: 5)))
+    func lisible(score: Int) {
+        let texte = MeshScore.texteSurHalo(score: score)
+        let voile = MeshScore.voileVerre(texte, score: score)
+        #expect(MeshScore.contrasteSurVerre(texte, secondaire: false, score: score, voile: voile) >= 4.5)
+        #expect(MeshScore.contrasteSurVerre(texte, secondaire: true, score: score, voile: voile) >= 4.5)
+    }
+
+    @Test("Halo bleu sans score : même garantie")
+    func sansScore() {
+        let texte = MeshScore.texteSurHalo(score: nil)
+        let voile = MeshScore.voileVerre(texte, score: nil)
+        #expect(MeshScore.contrasteSurVerre(texte, secondaire: true, score: nil, voile: voile) >= 4.5)
+    }
+
+    @Test("Voile jamais sous le minimum (plus couvrant que les pastilles)", arguments: [nil, 10, 40, 62, 90] as [Int?])
+    func voileMinimal(score: Int?) {
+        let texte = MeshScore.texteSurHalo(score: score)
+        #expect(MeshScore.voileVerre(texte, score: score) >= MeshScore.voileVerreMinimal)
+    }
+
+    @Test("Relevé des contrastes (rapport)")
+    func releve() {
+        for score in [nil, 15, 40, 62, 85] as [Int?] {
+            let texte = MeshScore.texteSurHalo(score: score)
+            let voile = MeshScore.voileVerre(texte, score: score)
+            let p = MeshScore.contrasteSurVerre(texte, secondaire: false, score: score, voile: voile)
+            let s = MeshScore.contrasteSurVerre(texte, secondaire: true, score: score, voile: voile)
+            print("RELEVE score=\(score.map(String.init) ?? "-") texte=\(texte) voile=\(String(format: "%.2f", voile)) principal=\(String(format: "%.1f", p)) secondaire=\(String(format: "%.1f", s))")
+        }
+    }
+}

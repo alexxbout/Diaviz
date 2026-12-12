@@ -5,9 +5,9 @@
 
 import SwiftUI
 
-/// Tuile carrée du « Résumé » de l'accueil (grille de deux colonnes) :
-/// pastille du domaine et chevron en haut, mini-barres à droite, puis le nom,
-/// la valeur et une ligne de contexte. Grandit avec la taille du texte.
+/// Tuile du « Résumé » de l'accueil (grille de deux colonnes) : pastille,
+/// nom du domaine et chevron en haut, la valeur et sa ligne de contexte
+/// dessous, le mini graphique en bas. Grandit avec la taille du texte.
 ///
 /// Les cartes pleine largeur d'origine (`CarteChargeActivite`,
 /// `CarteGlucidesSemaine`, `SectionRepasARevoir`, `CarteAnalyseRatio`)
@@ -39,15 +39,19 @@ struct TuileResume<Accessoire: View>: View {
 
     private var contenu: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
+            // Ligne 1 : pastille, nom du domaine, chevron.
+            HStack(spacing: 8) {
                 Image(systemName: icone)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 26, height: 26)
                     .background(Circle().fill(teinte))
+                Text(titre)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                accessoire()
-                    .accessibilityHidden(true)
                 if action != nil {
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
@@ -55,35 +59,33 @@ struct TuileResume<Accessoire: View>: View {
                 }
             }
 
-            Spacer(minLength: 12)
-
-            Text(titre)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
+            // Valeur, grande et grasse, puis la ligne de contexte.
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(valeur)
-                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .font(.system(.title, design: .rounded).weight(.bold))
                     .foregroundStyle(.primary)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 if let unite {
                     Text(unite)
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.top, 1)
+            .padding(.top, 10)
 
             Text(sousTexte)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
+                .padding(.top, 1)
+
+            // Mini graphique en bas de tuile.
+            Spacer(minLength: 10)
+            accessoire()
+                .accessibilityHidden(true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: hauteurMin, alignment: .topLeading)
@@ -206,7 +208,6 @@ struct TuileGlucides: View {
                     ProgressView(value: Double(progression.actuel), total: Double(progression.requis))
                         .tint(Self.teinte)
                         .frame(width: 52)
-                        .padding(.top, 12)
                 }
             }
         }

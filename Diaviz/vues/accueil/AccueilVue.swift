@@ -509,7 +509,13 @@ struct AccueilVue: View {
                         contenu: contenuHalo,
                         pret: chargement.pret,
                         onTap: { jourDetailScore = aujourdhui }
-                    )
+                    ) {
+                        // Cartes « Maintenant », posées sur le halo (verre).
+                        if chargement.pret {
+                            cartesMaintenant
+                                .transition(.opacity)
+                        }
+                    }
 
                     // Une seule bascule squelette → contenu réel, en fondu
                     // court, quand la première lecture locale est prête
@@ -527,7 +533,7 @@ struct AccueilVue: View {
                         }
                     }
                     .animation(.easeInOut(duration: 0.25), value: chargement.pret)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 40)
                 }
             }
             // Le halo monte sous la barre d'état : pas de barre de
@@ -831,9 +837,6 @@ struct AccueilVue: View {
 
     private var contenuSousHalo: some View {
         VStack(spacing: 28) {
-            cartesMaintenant
-                .padding(.horizontal)
-
             // « À regarder » — mêmes tendances que l'ancienne pile, en
             // carrousel. Masqué quand il n'y a rien.
             CarrouselInsights(
@@ -872,8 +875,8 @@ struct AccueilVue: View {
         )
     }
 
-    /// Ce qui demande une action maintenant, en lignes compactes juste sous
-    /// le halo (elles mordent sur son fondu) : rappel de lente, dernier
+    /// Ce qui demande une action maintenant, en lignes compactes posées sur
+    /// le halo (en verre, `surfaceMaintenant`) : rappel de lente, dernier
     /// resucrage, épisodes en cours. Rien n'est affiché sans objet.
     private var cartesMaintenant: some View {
         VStack(spacing: 10) {
@@ -888,7 +891,6 @@ struct AccueilVue: View {
                     onTapAjouter: { sheetLenteOuverte = true },
                     compacte: true
                 )
-                .ombreMaintenant()
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -906,7 +908,6 @@ struct AccueilVue: View {
                     onTap: { afficherResucrages = true },
                     compacte: true
                 )
-                .ombreMaintenant()
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -958,13 +959,6 @@ struct AccueilVue: View {
     }
 }
 
-private extension View {
-    /// Petite ombre neutre des lignes « maintenant » : elles passent sur le
-    /// fondu coloré du halo. Jamais d'ombre colorée.
-    func ombreMaintenant() -> some View {
-        shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 3)
-    }
-}
 
 #if DEBUG
 #Preview("Avec profil complet") {

@@ -84,24 +84,36 @@ nonisolated enum CouleurHalo {
 /// montent en cascade, puis les pastilles apparaissent. Une seule fois :
 /// l'accueil reste en vie d'un onglet à l'autre, et `pret` ne repasse jamais
 /// à faux. « Réduire les animations » : simple fondu de couleur.
-struct HaloAccueil: View {
+struct HaloAccueil<Maintenant: View>: View {
 
     let contenu: ContenuHalo
     /// Première lecture locale prête (`ChargementAccueil.pret`).
     let pret: Bool
     let onTap: () -> Void
+    /// Cartes « Maintenant » (rappel de lente, resucrage, épisodes) : posées
+    /// sur le halo, donc en verre, avec le texte calculé du halo. Le halo les
+    /// couvre entièrement ; son fondu commence sous elles.
+    let maintenant: Maintenant
 
-    init(contenu: ContenuHalo, pret: Bool, onTap: @escaping () -> Void) {
+    init(
+        contenu: ContenuHalo, pret: Bool, onTap: @escaping () -> Void,
+        @ViewBuilder maintenant: () -> Maintenant
+    ) {
         self.contenu = contenu
         self.pret = pret
         self.onTap = onTap
+        self.maintenant = maintenant()
     }
 
     /// Police du grand chiffre. Changer ici pour comparer.
-    static let policeScore: PoliceScoreHalo = .standard
+    static var policeScore: PoliceScoreHalo { .standard }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .largeTitle) private var tailleScore: CGFloat = 96
+    /// Hauteur des cartes « Maintenant » (0 sans carte).
+    @State private var hauteurMaintenant: CGFloat = 0
 
     /// Début de la transition couleur mémorisée → couleur du score. `nil` :
     /// pas de transition (même couleur, ou page déjà prête).
@@ -122,11 +134,16 @@ struct HaloAccueil: View {
     @State private var chargementTermine: TimeInterval?
 
     /// Hauteur de mesh ajoutée au-dessus (zone de statut, rebond du défilement).
-    private static let debordHaut: CGFloat = 420
-    /// Hauteur de mesh sous le bloc, sur laquelle le halo se fond dans la page
-    /// et sous laquelle passent les premières cartes.
-    private static let debordBas: CGFloat = 260
-    private static let hauteurFondu: CGFloat = 340
+    private static var debordHaut: CGFloat { 420 }
+
+    /// Longueur du fondu vers la page. Il se termine au bas du halo, avant la
+    /// section suivante (« À regarder », « Résumé ») : aucun texte de la page
+    /// n'est jamais posé dessus. Plus court en sombre, où il passe par l'ambre
+    /// jusqu'au noir (`fonduSombreHalo`).
+    private var hauteurFondu: CGFloat { colorScheme == .dark ? 110 : 150 }
+    /// Le fondu commence juste avant le bas du dernier élément du halo
+    /// (pastilles ou dernière carte « Maintenant »), dans sa marge intérieure.
+    private static var chevauchementFondu: CGFloat { 14 }
 
     private var affiche: ContenuHalo { revele ? contenu : .chargement(scoreCouleur: scoreDepart) }
 
@@ -158,19 +175,21 @@ struct HaloAccueil: View {
                     animerArrivee ? (reduceMotion ? .easeInOut(duration: 0.4) : .spring(duration: 0.5).delay(0.65)) : nil,
                     value: apparu
                 )
+
+            cartesMaintenant
         }
-        .padding(.bottom, 24)
+        .padding(.bottom, hauteurFondu - Self.chevauchementFondu)
         .foregroundStyle(texte.couleur)
         .animation(.easeInOut(duration: 0.3), value: texte)
         .background(alignment: .top) {
             FondHalo(
                 depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition,
                 ouverture: ouverture, chargementTermine: chargementTermine,
-                debordHaut: Self.debordHaut
+                debordHaut: Self.debordHaut,
+                fonduSombre: colorScheme == .dark ? hauteurFondu : nil
             )
                 .mask(masqueFondu)
                 .padding(.top, -Self.debordHaut)
-                .padding(.bottom, -Self.debordBas)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -198,6 +217,28 @@ struct HaloAccueil: View {
             guard revele else { return }
             CouleurHalo.enregistrer(couleur)
         }
+    }
+
+    // MARK: Cartes « Maintenant »
+
+    /// Verre des cartes : texte du halo et voile calculé pour qu'il se lise
+    /// (secondaire compris) partout sur le halo. Opaque avec « Réduire la
+    /// transparence ».
+    private var verre: VerreSurHalo? {
+        guard !reduceTransparency else { return nil }
+        return VerreSurHalo(texte: texte, voile: MeshScore.voileVerre(texte, score: affiche.scoreCouleur))
+    }
+
+    private var cartesMaintenant: some View {
+        let verre = verre
+        // Pas de `GlassEffectContainer` : le verre est dessiné en arrière-plan
+        // de chaque carte (contenu plein), et un conteneur le recomposerait
+        // par-dessus le contenu.
+        return maintenant
+        .environment(\.verreSurHalo, verre)
+        .padding(.horizontal)
+        .padding(.top, hauteurMaintenant > 0 ? 14 : 0)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { hauteurMaintenant = $0 }
     }
 
     // MARK: Arrivée du score
@@ -338,22 +379,34 @@ struct HaloAccueil: View {
 
     /// Fondu du bas du halo vers le fond de page.
     ///
-    /// Cause de la « ligne droite » de la première version : un dégradé à
-    /// trois arrêts sur 260 pt, dont la pente changeait brusquement au premier
-    /// arrêt — l'œil y voyait un bord horizontal. Ici : fondu plus long (environ
-    /// 40 % de la hauteur visible du halo) suivant une courbe en S
-    /// (smoothstep, échantillonnée finement), sans cassure de pente ni au
-    /// début ni à la fin. Le grain masque le reste du banding.
+    /// Clair : transparence en courbe en S (smootherstep, échantillonnée
+    /// finement), sans cassure de pente — la « ligne droite » de la première
+    /// version venait d'une cassure. Le grain masque le reste du banding.
+    ///
+    /// Sombre : pas de transparence. Un jaune rendu transparent sur du noir
+    /// tourne à l'olive ; le shader `fonduSombreHalo` assombrit lui-même le
+    /// halo jusqu'au noir de la page, en passant par l'ambre.
+    @ViewBuilder
     private var masqueFondu: some View {
-        VStack(spacing: 0) {
+        if colorScheme == .dark {
             Rectangle().fill(.black)
-            LinearGradient(stops: Self.arretsFondu, startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.hauteurFondu)
+        } else {
+            VStack(spacing: 0) {
+                Rectangle().fill(.black)
+                LinearGradient(stops: Self.arretsFondu, startPoint: .top, endPoint: .bottom)
+                    .frame(height: hauteurFondu)
+            }
         }
     }
 
     /// Opacité 1 → 0 en courbe smoothstep, 16 arrêts.
-    private static let arretsFondu: [Gradient.Stop] = (0...16).map { i in
+    private static var arretsFondu: [Gradient.Stop] { ArretsFonduHalo.arrets }
+}
+
+/// Arrêts du fondu clair, calculés une fois (type générique : pas de
+/// propriété statique stockée dans `HaloAccueil`).
+private enum ArretsFonduHalo {
+    static let arrets: [Gradient.Stop] = (0...16).map { i in
         let x = Double(i) / 16
         let lisse = x * x * x * (x * (x * 6 - 15) + 10)   // smootherstep
         return .init(color: .black.opacity(1 - lisse), location: x)
@@ -385,6 +438,9 @@ struct FondHalo: View {
 
     /// Part du mesh au-dessus de l'écran (débord sous la zone de statut).
     var debordHaut: CGFloat = 0
+    /// Mode sombre : longueur du fondu perceptuel vers le noir, au bas du
+    /// mesh (`fonduSombreHalo`). `nil` : pas de fondu ici.
+    var fonduSombre: CGFloat? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -412,6 +468,14 @@ struct FondHalo: View {
                     .float(reduceTransparency ? 0 : (colorScheme == .dark ? 0.09 : 0.06)),
                     .float(Self.graineGrain)
                 )
+            )
+            // Après le grain : il s'éteint avec le halo, jusqu'au noir pur.
+            .colorEffect(
+                ShaderLibrary.fonduSombreHalo(
+                    .float(Float(geo.size.height - (fonduSombre ?? 0))),
+                    .float(Float(fonduSombre == nil ? geo.size.height + 10_000 : geo.size.height))
+                ),
+                isEnabled: fonduSombre != nil
             )
         }
         }
@@ -460,7 +524,9 @@ struct FondHalo: View {
                 libelleAccessibilite: "Score du jour : 78 sur 100"
             ),
             pret: true, onTap: {}
-        )
+        ) {
+            CarteLenteRappel(etat: .doux, contexte: .mockDoux, compacte: true)
+        }
         Spacer(minLength: 600)
     }
     .background(Color(.systemGroupedBackground))
@@ -477,7 +543,9 @@ struct FondHalo: View {
                 libelleAccessibilite: "Score du jour : 48 sur 100"
             ),
             pret: true, onTap: {}
-        )
+        ) {
+            CarteLenteRappel(etat: .doux, contexte: .mockDoux, compacte: true)
+        }
         Spacer(minLength: 600)
     }
     .background(Color(.systemGroupedBackground))

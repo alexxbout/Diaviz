@@ -52,3 +52,13 @@ Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre 
 - **Pas d'ombre colorée** sous une carte de contenu.
 - La couleur du domaine vit dans la pastille (badge plein, icône blanche) et les icônes. Titre en couleur de texte principale, chevron gris tertiaire. Exception : sur le Journal, le nom du domaine est en couleur, comme dans Santé.
 - Les icônes de la liste du Profil restent multicolores, comme Réglages : ce sont des repères, pas des domaines.
+
+## Accueil : halo, verre et fondu (12 décembre 2026, corrections sur iPhone)
+
+- **Règle unique de surface** : ce qui est posé sur le halo est en verre (pastilles, cartes « Maintenant » : rappel de lente, dernier resucrage, épisode en cours) ; ce qui est sur le fond de page est opaque.
+- Verre des cartes « Maintenant » : verre régulier avec un voile (noir sous du texte blanc, blanc sous du texte sombre), **calculé** pour que le texte secondaire atteigne 4,5:1 sur toute la surface du halo, avec une marge de 10 % ; jamais sous 0,26 (plus couvrant que les pastilles). Texte de la carte : même couleur calculée que le texte du halo. L'urgence reste portée par l'icône et le bouton +, pleins. « Réduire la transparence » : carte opaque habituelle.
+- Le verre est dessiné **derrière** le contenu : posé autour, il rendait l'icône et le bouton + pâles en mode sombre.
+- **Fondu** : il commence sous le dernier élément du halo et se termine avant la section suivante ; aucun titre de la page (« À regarder », « Résumé ») n'est posé dessus. Clair : transparence en courbe en S sur 150 pt. Sombre : 110 pt, sans transparence — le halo est assombri jusqu'au noir dans un espace perceptuel (OKLCH), les jaunes glissant vers l'ambre : jaune → ambre profond → noir, jamais par l'olive ; les verts deviennent vert sapin.
+- **Cartes d'état** de « À regarder » (une conclusion en toutes lettres, sans chiffre ni courbe : « Tendance nocturne · Stable ») : une ligne — icône, titre, valeur en couleur de statut, chevron. Une seule tendance : pleine largeur, à la hauteur de son contenu.
+- **Tuiles du Résumé** : pastille, nom du domaine et chevron sur la première ligne ; valeur en gras puis ligne secondaire ; mini graphique en bas de la tuile.
+- Lignes « Maintenant » lente et resucrage : même structure en une ligne, même hauteur ; sous-titre sur une ligne (« 22:41 · 20 g » aujourd'hui), valeur à droite en taille titre, « À l'instant » sous une minute.
