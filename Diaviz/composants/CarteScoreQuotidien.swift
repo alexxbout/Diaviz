@@ -334,6 +334,41 @@ enum MeshScore {
     /// que personne ne le lise comme une note. Remplace l'ancien gris.
     static let teinteSansScore: Double = 0.60
 
+    // MARK: Texte posé sur le halo
+
+    /// Points du mesh derrière le texte du halo (titre, score, pastilles) :
+    /// les deux rangées du milieu. La rangée du haut est cachée sous la zone
+    /// de statut (débord du halo), celle du bas sous le fondu.
+    private static let pointsSousTexte = Array(4..<12)
+
+    /// Phases échantillonnées : les teintes ondulent, le texte doit tenir à
+    /// tout instant.
+    private static let phasesEchantillon: [Double] = stride(from: 0, to: 4 * .pi, by: .pi / 4).map { $0 }
+
+    /// Pire contraste du texte sur les zones du halo qui sont derrière lui.
+    static func contrasteMinimal(_ texte: TexteSurHalo, score: Int?) -> Double {
+        phasesEchantillon.flatMap { phase in
+            let couleurs = composantes(pour: score, phase: phase, amplitude: amplitudeHalo, luminosite: luminositeHalo)
+            return pointsSousTexte.map { ContrasteWCAG.rapport(texte.couleurRVB, couleurs[$0]) }
+        }.min() ?? 1
+    }
+
+    /// Couleur du texte du halo, calculée : celle dont le pire contraste sur
+    /// les vraies couleurs du mesh est le plus élevé.
+    ///
+    /// Hystérésis : le choix précédent est gardé tant que l'autre ne fait pas
+    /// mieux de plus de 15 %, pour qu'un score qui oscille de quelques points
+    /// autour de la frontière ne fasse pas basculer le texte à chaque fois.
+    static func texteSurHalo(score: Int?, precedent: TexteSurHalo? = nil) -> TexteSurHalo {
+        let clair = contrasteMinimal(.clair, score: score)
+        let sombre = contrasteMinimal(.sombre, score: score)
+        switch precedent {
+        case .clair?:  return sombre > clair * 1.15 ? .sombre : .clair
+        case .sombre?: return clair > sombre * 1.15 ? .clair : .sombre
+        case nil:      return clair >= sombre ? .clair : .sombre
+        }
+    }
+
     static func gradient(pour score: Int?, phase: Double = 0) -> MeshGradient {
         gradient(composantes: composantes(pour: score, phase: phase), phase: phase)
     }
@@ -342,11 +377,11 @@ enum MeshScore {
     /// d'`arrivee` dans un espace perceptuel (`MelangeCouleur`), jamais par
     /// interpolation de teinte (bleu → rouge passerait par le vert).
     static func gradientTransition(
-        depart: Int?, arrivee: Int?, progres: Double, phase: Double = 0, amplitude: Double = 1
+        depart: Int?, arrivee: Int?, progres: Double, phase: Double = 0, amplitude: Double = 1, luminosite: Double = 1
     ) -> MeshGradient {
-        let fin = composantes(pour: arrivee, phase: phase, amplitude: amplitude)
+        let fin = composantes(pour: arrivee, phase: phase, amplitude: amplitude, luminosite: luminosite)
         guard progres < 1 else { return gradient(composantes: fin, phase: phase) }
-        let debut = composantes(pour: depart, phase: phase, amplitude: amplitude)
+        let debut = composantes(pour: depart, phase: phase, amplitude: amplitude, luminosite: luminosite)
         let melange = zip(debut, fin).map { MelangeCouleur.melanger($0, $1, progres: progres) }
         return gradient(composantes: melange, phase: phase)
     }
@@ -355,14 +390,22 @@ enum MeshScore {
     /// - Parameter amplitude: écart de teinte entre les zones du mesh, 1 = la
     ///   carte d'origine et le cercle du détail. Le halo, bien plus grand,
     ///   l'élargit pour que ses couleurs se distinguent (`amplitudeHalo`).
-    static func composantes(pour score: Int?, phase: Double = 0, amplitude: Double = 1) -> [CouleurRVB] {
-        colors(hue: score.map(CouleurScore.hue(pour:)) ?? teinteSansScore, phase: phase, amplitude: amplitude)
+    static func composantes(
+        pour score: Int?, phase: Double = 0, amplitude: Double = 1, luminosite: Double = 1
+    ) -> [CouleurRVB] {
+        colors(hue: score.map(CouleurScore.hue(pour:)) ?? teinteSansScore, phase: phase, amplitude: amplitude, luminosite: luminosite)
     }
 
     /// Écart de teinte du halo de l'accueil : sur une grande surface, l'écart
     /// d'origine (± 0,028) donnait un aplat presque uni (retour du
     /// 12 décembre 2026, score 62 : jaune et vert trop proches).
     static let amplitudeHalo: Double = 1.7
+
+    /// Luminosité du halo de l'accueil, relative à la carte d'origine : un
+    /// halo plus profond garde le texte blanc lisible sur les verts et les
+    /// rouges (choix du 12 décembre 2026) ; le noir ne reste que sur les
+    /// jaunes les plus clairs.
+    static let luminositeHalo: Double = 0.62
 
     /// Écart de teinte maximal d'un point du mesh autour de la teinte du
     /// score (statique + onde), en tour de cercle chromatique. Halo : 0,068,
@@ -400,7 +443,7 @@ enum MeshScore {
     /// Δ0.29 de la version 3×3, qui plaquait des taches sombres aux
     /// coins. Le texte blanc reste lisible grâce à la saturation
     /// élevée + ombre portée.
-    private static func colors(hue h: Double, phase p: Double = 0, amplitude: Double = 1) -> [CouleurRVB] {
+    private static func colors(hue h: Double, phase p: Double = 0, amplitude: Double = 1, luminosite facteur: Double = 1) -> [CouleurRVB] {
         // Base statique : coins fortement marqués, intérieurs presque
         // neutres → le X chaud/froid n'a plus de frontière nette au centre.
         let dhStatic: [Double] = [
@@ -441,7 +484,7 @@ enum MeshScore {
             CouleurRVB.depuisTSL(
                 teinte: hueWrap(h + dh[i]),
                 saturation: saturations[i],
-                luminosite: 0.84 + (brightnesses[i] - 0.84) * contraste
+                luminosite: (0.84 + (brightnesses[i] - 0.84) * contraste) * facteur
             )
         }
     }

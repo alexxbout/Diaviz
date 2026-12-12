@@ -12,32 +12,12 @@ import Testing
 
 struct HaloAccueilCouleursTests {
 
-    // MARK: Texte sur le halo
-
-    @Test("Sans score : halo bleu, texte blanc")
-    func sansScore() {
-        #expect(CouleurScore.texteSurHalo(score: nil) == .clair)
-    }
-
-    @Test("Teintes jaune-orangé (30 à 65) : texte quasi-noir, bornes incluses")
-    func teintesClaires() {
-        #expect(CouleurScore.texteSurHalo(score: 30) == .sombre)
-        #expect(CouleurScore.texteSurHalo(score: 48) == .sombre)
-        #expect(CouleurScore.texteSurHalo(score: 65) == .sombre)
-    }
-
-    @Test("Rouge (sous 30) et vert (au-dessus de 65) : texte blanc")
-    func teintesFoncees() {
-        #expect(CouleurScore.texteSurHalo(score: 0) == .clair)
-        #expect(CouleurScore.texteSurHalo(score: 29) == .clair)
-        #expect(CouleurScore.texteSurHalo(score: 66) == .clair)
-        #expect(CouleurScore.texteSurHalo(score: 100) == .clair)
-    }
-
     // MARK: Mélange perceptuel
 
     private let bleu = CouleurRVB.depuisTSL(teinte: 0.60, saturation: 0.86, luminosite: 0.85)
     private let rouge = CouleurRVB.depuisTSL(teinte: 0.0, saturation: 0.86, luminosite: 0.85)
+
+    // MARK: Texte sur le halo
 
     @Test("Les extrémités du mélange sont les couleurs de départ et d'arrivée")
     func extremites() {
@@ -151,6 +131,55 @@ struct MeshScoreHaloTests {
         for phase in stride(from: 0.0, to: 40.0, by: 1.3) {
             for c in MeshScore.composantes(pour: score, phase: phase, amplitude: MeshScore.amplitudeHalo) {
                 #expect(ecart(teinte(c), reference) <= 25.0 / 360 + 0.002)
+            }
+        }
+    }
+}
+
+
+/// Texte du halo : blanc ou quasi-noir, choisi par contraste WCAG réel.
+@MainActor
+struct TexteSurHaloTests {
+
+    @Test("Contraste WCAG : blanc sur noir = 21:1, identique = 1:1")
+    func valeursConnues() {
+        let blanc = CouleurRVB(r: 1, g: 1, b: 1), noir = CouleurRVB(r: 0, g: 0, b: 0)
+        #expect(abs(ContrasteWCAG.rapport(blanc, noir) - 21) < 0.001)
+        #expect(abs(ContrasteWCAG.rapport(noir, blanc) - 21) < 0.001)
+        #expect(abs(ContrasteWCAG.rapport(blanc, blanc) - 1) < 0.001)
+        // #777777 sur blanc ≈ 4,48:1 (valeur de référence courante).
+        let gris = CouleurRVB(r: 0x77 / 255.0, g: 0x77 / 255.0, b: 0x77 / 255.0)
+        #expect(abs(ContrasteWCAG.rapport(gris, blanc) - 4.48) < 0.01)
+    }
+
+    @Test("Halo plus profond : texte blanc sur les verts (≥ 70) et les rouges (≤ 30), au moins 3:1", arguments: [0, 10, 20, 30, 70, 80, 90, 100])
+    func blancSurVertsEtRouges(score: Int) {
+        #expect(MeshScore.texteSurHalo(score: score) == .clair)
+        #expect(MeshScore.contrasteMinimal(.clair, score: score) >= 3)
+    }
+
+    @Test("Jaunes (50–65) : le texte retenu garde au moins 3:1", arguments: [50, 55, 60, 62, 65])
+    func lisibleSurJaunes(score: Int) {
+        let choix = MeshScore.texteSurHalo(score: score)
+        #expect(MeshScore.contrasteMinimal(choix, score: score) >= 3)
+    }
+
+    @Test("Le choix retenu a toujours le meilleur contraste, à l'hystérésis près", arguments: Array(stride(from: 0, through: 100, by: 5)))
+    func meilleurContraste(score: Int) {
+        let choix = MeshScore.texteSurHalo(score: score)
+        let autre: TexteSurHalo = choix == .clair ? .sombre : .clair
+        #expect(MeshScore.contrasteMinimal(choix, score: score) >= MeshScore.contrasteMinimal(autre, score: score))
+    }
+
+    @Test("Hystérésis : le choix précédent tient tant que l'autre ne fait pas nettement mieux")
+    func hysteresis() {
+        for score in 0...100 {
+            let clair = MeshScore.contrasteMinimal(.clair, score: score)
+            let sombre = MeshScore.contrasteMinimal(.sombre, score: score)
+            let ecart = max(clair, sombre) / min(clair, sombre)
+            if ecart <= 1.15 {
+                #expect(MeshScore.texteSurHalo(score: score, precedent: .clair) == .clair)
+                #expect(MeshScore.texteSurHalo(score: score, precedent: .sombre) == .sombre)
             }
         }
     }

@@ -114,6 +114,12 @@ struct HaloAccueil: View {
     @State private var compter = false
     /// Cascade des barres et entrée des pastilles en cours.
     @State private var animerArrivee = false
+    /// Contenu du score révélé (après la phase rapide du mesh à l'ouverture).
+    @State private var revele = false
+    /// Ouverture par la vitesse : instant d'apparition pendant le chargement
+    /// (premier affichage de la session seulement), et délai du chargement.
+    @State private var ouverture: Date?
+    @State private var chargementTermine: TimeInterval?
 
     /// Hauteur de mesh ajoutée au-dessus (zone de statut, rebond du défilement).
     private static let debordHaut: CGFloat = 420
@@ -122,9 +128,12 @@ struct HaloAccueil: View {
     private static let debordBas: CGFloat = 260
     private static let hauteurFondu: CGFloat = 340
 
-    private var affiche: ContenuHalo { pret ? contenu : .chargement(scoreCouleur: scoreDepart) }
+    private var affiche: ContenuHalo { revele ? contenu : .chargement(scoreCouleur: scoreDepart) }
 
-    private var texte: TexteSurHalo { CouleurScore.texteSurHalo(score: affiche.scoreCouleur) }
+    /// Couleur du texte, calculée par contraste sur les vraies couleurs du
+    /// halo. Pendant la transition du lancement, elle est décidée sur la
+    /// couleur **finale** et bascule une seule fois, en fondu.
+    @State private var texte: TexteSurHalo = MeshScore.texteSurHalo(score: CouleurHalo.lire())
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -132,12 +141,12 @@ struct HaloAccueil: View {
 
             Button(action: onTap) { blocScore }
                 .buttonStyle(.plain)
-                .disabled(!pret)
+                .disabled(!revele)
                 .padding(.horizontal)
                 .padding(.top, 18)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(affiche.libelleAccessibilite)
-                .accessibilityHint(pret ? "Ouvre les détails du score" : "")
+                .accessibilityHint(revele ? "Ouvre les détails du score" : "")
                 .accessibilityAddTraits(.isButton)
 
             pastilles
@@ -152,9 +161,12 @@ struct HaloAccueil: View {
         }
         .padding(.bottom, 24)
         .foregroundStyle(texte.couleur)
-        .animation(.easeInOut(duration: 0.9), value: texte)
+        .animation(.easeInOut(duration: 0.3), value: texte)
         .background(alignment: .top) {
-            FondHalo(depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition)
+            FondHalo(
+                depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition,
+                ouverture: ouverture, chargementTermine: chargementTermine
+            )
                 .mask(masqueFondu)
                 .padding(.top, -Self.debordHaut)
                 .padding(.bottom, -Self.debordBas)
@@ -164,14 +176,30 @@ struct HaloAccueil: View {
         .onAppear {
             // Page déjà prête (retour sur l'onglet, aperçus) : tout est en
             // place, sans animation.
-            if pret { apparu = true }
+            if pret {
+                revele = true
+                apparu = true
+            } else if !reduceMotion, ouverture == nil {
+                // Premier affichage, chargement en cours : le mesh tourne vite.
+                ouverture = .now
+            }
         }
         .onChange(of: pret) { _, estPret in
             guard estPret else { return }
-            demarrerArrivee()
+            guard let ouverture else { return demarrerArrivee() }
+            // Le score arrive au début de la décélération : jamais avant la
+            // durée minimale de la phase rapide.
+            let termine = Date().timeIntervalSince(ouverture)
+            chargementTermine = termine
+            let attente = VitesseOuvertureHalo.debutDeceleration(chargementTermine: termine) - termine
+            Task {
+                if attente > 0 { try? await Task.sleep(for: .seconds(attente)) }
+                demarrerArrivee()
+            }
         }
-        .onChange(of: pret ? contenu.scoreCouleur : scoreDepart, initial: true) { _, couleur in
-            guard pret else { return }
+        .onChange(of: affiche.scoreCouleur, initial: true) { _, couleur in
+            texte = MeshScore.texteSurHalo(score: couleur, precedent: texte)
+            guard revele else { return }
             CouleurHalo.enregistrer(couleur)
         }
     }
@@ -184,6 +212,7 @@ struct HaloAccueil: View {
         debutTransition = CouleurHalo.doitTransitionner(depuis: scoreDepart, vers: contenu.scoreCouleur) ? .now : nil
         animerArrivee = true
         compter = !reduceMotion && contenu.score != nil
+        revele = true
         apparu = true
         Task {
             try? await Task.sleep(for: .seconds(1.6))
@@ -344,6 +373,10 @@ struct FondHalo: View {
     let depart: Int?
     let arrivee: Int?
     let debutTransition: Date?
+    /// Ouverture par la vitesse (`VitesseOuvertureHalo`) : `nil` hors premier
+    /// affichage, le mesh tourne alors à sa vitesse habituelle.
+    var ouverture: Date? = nil
+    var chargementTermine: TimeInterval? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -358,12 +391,13 @@ struct FondHalo: View {
         TimelineView(.animation(minimumInterval: nil, paused: enPause)) { contexte in
             // « Réduire les animations » : mesh immobile, seul le fondu de
             // couleur du premier chargement reste.
-            let phase = reduceMotion ? 0 : MeshScore.phase(date: contexte.date)
+            let phase = reduceMotion ? 0 : phase(a: contexte.date)
             Rectangle().fill(
                 MeshScore.gradientTransition(
                     depart: depart, arrivee: arrivee,
                     progres: progres(a: contexte.date), phase: phase,
-                    amplitude: MeshScore.amplitudeHalo
+                    amplitude: MeshScore.amplitudeHalo,
+                    luminosite: MeshScore.luminositeHalo
                 )
             )
             // Même grain que les bandeaux d'analyse (`EnTeteAnalyse`, shader
@@ -377,6 +411,16 @@ struct FondHalo: View {
                 )
             )
         }
+    }
+
+    /// Phase du mesh. À l'ouverture, intégrale du profil de vitesse : rapide
+    /// pendant le chargement, puis décélération continue, sans saut.
+    private func phase(a date: Date) -> Double {
+        guard let ouverture else { return MeshScore.phase(date: date) }
+        let parcouru = VitesseOuvertureHalo.tempsParcouru(
+            a: date.timeIntervalSince(ouverture), chargementTermine: chargementTermine
+        )
+        return MeshScore.phase(date: ouverture) + parcouru / MeshScore.dureeBoucle * 2 * .pi
     }
 
     /// Mesh immobile et transition finie : inutile de redessiner.

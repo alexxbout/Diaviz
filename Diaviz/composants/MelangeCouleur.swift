@@ -93,3 +93,31 @@ nonisolated enum MelangeCouleur {
         )
     }
 }
+
+/// Contraste WCAG 2.x entre deux couleurs sRGB.
+nonisolated enum ContrasteWCAG {
+
+    /// Luminance relative (sRGB linéarisé, coefficients Rec. 709).
+    static func luminance(_ c: CouleurRVB) -> Double {
+        func lineaire(_ v: Double) -> Double {
+            v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * lineaire(c.r) + 0.7152 * lineaire(c.g) + 0.0722 * lineaire(c.b)
+    }
+
+    /// Rapport de contraste, de 1:1 à 21:1.
+    static func rapport(_ a: CouleurRVB, _ b: CouleurRVB) -> Double {
+        let la = luminance(a), lb = luminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+}
+
+extension TexteSurHalo {
+    /// Couleur du texte en sRGB, pour le calcul de contraste (blanc ou #1D1D1F).
+    nonisolated var couleurRVB: CouleurRVB {
+        switch self {
+        case .clair:  CouleurRVB(r: 1, g: 1, b: 1)
+        case .sombre: CouleurRVB(r: 0x1D / 255, g: 0x1D / 255, b: 0x1F / 255)
+        }
+    }
+}

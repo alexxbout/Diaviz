@@ -14,17 +14,6 @@ import SwiftUI
 /// sobre) utilisent tous cette même teinte pour rester raccord.
 enum CouleurScore {
 
-    /// Texte posé sur le halo de l'accueil (mesh du score) : blanc, sauf sur
-    /// les teintes jaune-orangé (scores 30 à 65), trop claires pour du blanc,
-    /// où il passe en quasi-noir. Pas de score : halo bleu, texte blanc.
-    nonisolated static func texteSurHalo(score: Int?) -> TexteSurHalo {
-        guard let score, plageTexteSombre.contains(score) else { return .clair }
-        return .sombre
-    }
-
-    /// Scores dont la teinte du halo impose un texte sombre.
-    nonisolated static let plageTexteSombre: ClosedRange<Int> = 30...65
-
     static func hue(pour score: Int) -> Double {
         let borne = Double(min(100, max(0, score)))
         return (borne / 100.0) * 0.33
@@ -61,8 +50,8 @@ enum CouleurScore {
     }
 }
 
-/// Couleur du texte posé sur le halo de l'accueil (voir
-/// `CouleurScore.texteSurHalo(score:)`).
+/// Couleur du texte posé sur le halo de l'accueil, choisie par contraste
+/// réel (voir `MeshScore.texteSurHalo(score:)`).
 nonisolated enum TexteSurHalo: Equatable, Sendable {
     case clair
     case sombre
