@@ -116,3 +116,42 @@ struct CouleurHaloTests {
         #expect(CouleurHalo.lire(defaults) == nil)
     }
 }
+
+/// Couleurs du mesh du halo : plus d'écart entre les zones, mais jamais la
+/// teinte d'un autre palier du score.
+@MainActor
+struct MeshScoreHaloTests {
+
+    /// Teinte (0…1) d'une couleur sRGB.
+    private func teinte(_ c: CouleurRVB) -> Double {
+        let maxi = max(c.r, c.g, c.b), mini = min(c.r, c.g, c.b), d = maxi - mini
+        guard d > 0 else { return 0 }
+        var h: Double
+        if maxi == c.r { h = ((c.g - c.b) / d).truncatingRemainder(dividingBy: 6) }
+        else if maxi == c.g { h = (c.b - c.r) / d + 2 }
+        else { h = (c.r - c.g) / d + 4 }
+        h /= 6
+        return h < 0 ? h + 1 : h
+    }
+
+    private func ecart(_ a: Double, _ b: Double) -> Double {
+        let d = abs(a - b).truncatingRemainder(dividingBy: 1)
+        return min(d, 1 - d)
+    }
+
+    @Test("Écart de teinte du halo borné à ± 25°")
+    func borneTheorique() {
+        #expect(MeshScore.ecartTeinteMax(amplitude: MeshScore.amplitudeHalo) <= 25.0 / 360)
+        #expect(MeshScore.ecartTeinteMax(amplitude: MeshScore.amplitudeHalo) > MeshScore.ecartTeinteMax(amplitude: 1))
+    }
+
+    @Test("Aucun point du mesh ne s'éloigne de plus de 25° de la teinte du score", arguments: [10, 35, 62, 85, 100])
+    func borneMesuree(score: Int) {
+        let reference = CouleurScore.hue(pour: score)
+        for phase in stride(from: 0.0, to: 40.0, by: 1.3) {
+            for c in MeshScore.composantes(pour: score, phase: phase, amplitude: MeshScore.amplitudeHalo) {
+                #expect(ecart(teinte(c), reference) <= 25.0 / 360 + 0.002)
+            }
+        }
+    }
+}

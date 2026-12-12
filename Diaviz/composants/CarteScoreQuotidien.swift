@@ -341,18 +341,37 @@ enum MeshScore {
     /// Mesh de transition : couleurs de `depart` mélangées vers celles
     /// d'`arrivee` dans un espace perceptuel (`MelangeCouleur`), jamais par
     /// interpolation de teinte (bleu → rouge passerait par le vert).
-    static func gradientTransition(depart: Int?, arrivee: Int?, progres: Double, phase: Double = 0) -> MeshGradient {
-        let fin = composantes(pour: arrivee, phase: phase)
+    static func gradientTransition(
+        depart: Int?, arrivee: Int?, progres: Double, phase: Double = 0, amplitude: Double = 1
+    ) -> MeshGradient {
+        let fin = composantes(pour: arrivee, phase: phase, amplitude: amplitude)
         guard progres < 1 else { return gradient(composantes: fin, phase: phase) }
-        let debut = composantes(pour: depart, phase: phase)
+        let debut = composantes(pour: depart, phase: phase, amplitude: amplitude)
         let melange = zip(debut, fin).map { MelangeCouleur.melanger($0, $1, progres: progres) }
         return gradient(composantes: melange, phase: phase)
     }
 
     /// Les 16 couleurs du mesh pour un score (`nil` = bleu sans score).
-    static func composantes(pour score: Int?, phase: Double = 0) -> [CouleurRVB] {
-        colors(hue: score.map(CouleurScore.hue(pour:)) ?? teinteSansScore, phase: phase)
+    /// - Parameter amplitude: écart de teinte entre les zones du mesh, 1 = la
+    ///   carte d'origine et le cercle du détail. Le halo, bien plus grand,
+    ///   l'élargit pour que ses couleurs se distinguent (`amplitudeHalo`).
+    static func composantes(pour score: Int?, phase: Double = 0, amplitude: Double = 1) -> [CouleurRVB] {
+        colors(hue: score.map(CouleurScore.hue(pour:)) ?? teinteSansScore, phase: phase, amplitude: amplitude)
     }
+
+    /// Écart de teinte du halo de l'accueil : sur une grande surface, l'écart
+    /// d'origine (± 0,028) donnait un aplat presque uni (retour du
+    /// 12 décembre 2026, score 62 : jaune et vert trop proches).
+    static let amplitudeHalo: Double = 1.7
+
+    /// Écart de teinte maximal d'un point du mesh autour de la teinte du
+    /// score (statique + onde), en tour de cercle chromatique. Halo : 0,068,
+    /// soit ± 24,5° — jamais la teinte d'un autre palier.
+    static func ecartTeinteMax(amplitude: Double) -> Double {
+        (0.028 + dhOndeAmplitude) * amplitude
+    }
+
+    private static let dhOndeAmplitude: Double = 0.012
 
     private static func gradient(composantes: [CouleurRVB], phase: Double) -> MeshGradient {
         MeshGradient(
@@ -381,7 +400,7 @@ enum MeshScore {
     /// Δ0.29 de la version 3×3, qui plaquait des taches sombres aux
     /// coins. Le texte blanc reste lisible grâce à la saturation
     /// élevée + ombre portée.
-    private static func colors(hue h: Double, phase p: Double = 0) -> [CouleurRVB] {
+    private static func colors(hue h: Double, phase p: Double = 0, amplitude: Double = 1) -> [CouleurRVB] {
         // Base statique : coins fortement marqués, intérieurs presque
         // neutres → le X chaud/froid n'a plus de frontière nette au centre.
         let dhStatic: [Double] = [
@@ -392,13 +411,13 @@ enum MeshScore {
         ]
         // Onde diagonale animée — fréquence 0.5× les orbites des points
         // pour créer des cycles de drift décorrélés de la motion géométrique.
-        let dhWaveAmp: Double = 0.012
+        let dhWaveAmp: Double = dhOndeAmplitude
         let dhWave: [Double] = (0..<16).map { i in
             let col = Double(i % 4) / 3.0
             let row = Double(i / 4) / 3.0
             return dhWaveAmp * sin(0.5 * p + (col + row) * .pi)
         }
-        let dh: [Double] = (0..<16).map { dhStatic[$0] + dhWave[$0] }
+        let dh: [Double] = (0..<16).map { (dhStatic[$0] + dhWave[$0]) * amplitude }
         // Saturation — coins légèrement plus saturés que le centre pour
         // garder de la profondeur chromatique sans noircir.
         let saturations: [Double] = [
@@ -415,11 +434,14 @@ enum MeshScore {
             0.82, 0.88, 0.88, 0.82,
             0.80, 0.82, 0.82, 0.80,
         ]
+        // Zones claires et profondes un peu plus marquées quand l'amplitude
+        // grandit (halo), autour de la même luminosité moyenne.
+        let contraste = min(amplitude, 1.5)
         return (0..<16).map { i in
             CouleurRVB.depuisTSL(
                 teinte: hueWrap(h + dh[i]),
                 saturation: saturations[i],
-                luminosite: brightnesses[i]
+                luminosite: 0.84 + (brightnesses[i] - 0.84) * contraste
             )
         }
     }

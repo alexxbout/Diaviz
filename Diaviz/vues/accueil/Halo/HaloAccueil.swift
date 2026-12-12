@@ -362,7 +362,8 @@ struct FondHalo: View {
             Rectangle().fill(
                 MeshScore.gradientTransition(
                     depart: depart, arrivee: arrivee,
-                    progres: progres(a: contexte.date), phase: phase
+                    progres: progres(a: contexte.date), phase: phase,
+                    amplitude: MeshScore.amplitudeHalo
                 )
             )
             // Même grain que les bandeaux d'analyse (`EnTeteAnalyse`, shader
