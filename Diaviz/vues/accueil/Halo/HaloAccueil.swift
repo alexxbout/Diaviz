@@ -97,6 +97,9 @@ struct HaloAccueil: View {
         self.onTap = onTap
     }
 
+    /// Police du grand chiffre. Changer ici pour comparer.
+    static let policeScore: PoliceScoreHalo = .standard
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var tailleScore: CGFloat = 96
 
@@ -116,8 +119,8 @@ struct HaloAccueil: View {
     private static let debordHaut: CGFloat = 420
     /// Hauteur de mesh sous le bloc, sur laquelle le halo se fond dans la page
     /// et sous laquelle passent les premières cartes.
-    private static let debordBas: CGFloat = 180
-    private static let hauteurFondu: CGFloat = 260
+    private static let debordBas: CGFloat = 260
+    private static let hauteurFondu: CGFloat = 340
 
     private var affiche: ContenuHalo { pret ? contenu : .chargement(scoreCouleur: scoreDepart) }
 
@@ -203,7 +206,8 @@ struct HaloAccueil: View {
 
             HStack(alignment: .lastTextBaseline, spacing: 14) {
                 chiffre
-                    .font(.system(size: tailleScore, weight: .heavy, design: .rounded))
+                    .font(Self.policeScore.police(taille: tailleScore))
+                    .tracking(Self.policeScore.interlettrage)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
 
@@ -245,7 +249,6 @@ struct HaloAccueil: View {
                 ChiffreAnime(cible: score, duree: 0.9)
             } else {
                 Text("\(score)")
-                    .monospacedDigit()
                     .contentTransition(.numericText(value: Double(score)))
             }
         } else {
@@ -308,19 +311,27 @@ struct HaloAccueil: View {
 
     // MARK: Fondu vers la page
 
+    /// Fondu du bas du halo vers le fond de page.
+    ///
+    /// Cause de la « ligne droite » de la première version : un dégradé à
+    /// trois arrêts sur 260 pt, dont la pente changeait brusquement au premier
+    /// arrêt — l'œil y voyait un bord horizontal. Ici : fondu plus long (environ
+    /// 40 % de la hauteur visible du halo) suivant une courbe en S
+    /// (smoothstep, échantillonnée finement), sans cassure de pente ni au
+    /// début ni à la fin. Le grain masque le reste du banding.
     private var masqueFondu: some View {
         VStack(spacing: 0) {
             Rectangle().fill(.black)
-            LinearGradient(
-                stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black.opacity(0.55), location: 0.45),
-                    .init(color: .clear, location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-            .frame(height: Self.hauteurFondu)
+            LinearGradient(stops: Self.arretsFondu, startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.hauteurFondu)
         }
+    }
+
+    /// Opacité 1 → 0 en courbe smoothstep, 16 arrêts.
+    private static let arretsFondu: [Gradient.Stop] = (0...16).map { i in
+        let x = Double(i) / 16
+        let lisse = x * x * x * (x * (x * 6 - 15) + 10)   // smootherstep
+        return .init(color: .black.opacity(1 - lisse), location: x)
     }
 }
 
@@ -335,8 +346,13 @@ struct FondHalo: View {
     let debutTransition: Date?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// Même règle que les bandeaux d'analyse : grain plus discret en clair.
+    @Environment(\.colorScheme) private var colorScheme
 
     static let dureeTransition: TimeInterval = 0.9
+    /// Décale le motif de bruit par rapport aux bandeaux d'analyse.
+    private static let graineGrain: Float = 311
 
     var body: some View {
         TimelineView(.animation(minimumInterval: nil, paused: enPause)) { contexte in
@@ -347,6 +363,16 @@ struct FondHalo: View {
                 MeshScore.gradientTransition(
                     depart: depart, arrivee: arrivee,
                     progres: progres(a: contexte.date), phase: phase
+                )
+            )
+            // Même grain que les bandeaux d'analyse (`EnTeteAnalyse`, shader
+            // `grainDiaviz`), mêmes intensités : bruit calculé, stable d'une
+            // image à l'autre, appliqué au dégradé et non en calque. Coupé
+            // avec « Réduire la transparence ».
+            .colorEffect(
+                ShaderLibrary.grainDiaviz(
+                    .float(reduceTransparency ? 0 : (colorScheme == .dark ? 0.09 : 0.06)),
+                    .float(Self.graineGrain)
                 )
             )
         }
@@ -402,3 +428,30 @@ struct FondHalo: View {
     .environment(ProfilService.mockComplet())
 }
 #endif
+
+/// Police du grand chiffre du halo. SF Pro uniquement, pas de police tierce.
+enum PoliceScoreHalo {
+    /// SF Pro heavy, interlettrage serré — comme sur la maquette.
+    case standard
+    /// SF Pro Expanded heavy, pour comparer.
+    case large
+    /// SF Pro Rounded heavy — la police des chiffres ailleurs dans l'app.
+    case arrondie
+
+    func police(taille: CGFloat) -> Font {
+        switch self {
+        case .standard: .system(size: taille, weight: .heavy)
+        case .large:    .system(size: taille, weight: .heavy).width(.expanded)
+        case .arrondie: .system(size: taille, weight: .heavy, design: .rounded)
+        }
+    }
+
+    /// Interlettrage, proportionnel à la taille de référence de 96 pt.
+    var interlettrage: CGFloat {
+        switch self {
+        case .standard: -3
+        case .large:    -2
+        case .arrondie: 0
+        }
+    }
+}
