@@ -75,7 +75,7 @@ nonisolated enum SiteLente: String, CaseIterable, Identifiable, Codable, Sendabl
         case .cuisse:
             rangees = [[.hautAvant, .hautExterne], [.milieuAvant, .milieuExterne], [.basAvant, .basExterne]]
         default:
-            rangees = [[.hautInterne, .hautExterne], [.basInterne, .basExterne]]
+            rangees = [[.sillon, .hanche]]
         }
         return cote == .gauche ? rangees.map { $0.reversed() } : rangees
     }
@@ -88,8 +88,12 @@ nonisolated enum SiteLente: String, CaseIterable, Identifiable, Codable, Sendabl
 /// dessin, dont la précision affichée dépasserait la précision réelle.
 ///
 /// Cuisse : 3 rangées (haut / milieu / bas) × 2 faces (avant / externe) —
-/// l'intérieur de la cuisse est exclu. Fesse : 2 × 2 (haut / bas × interne
-/// / externe).
+/// l'intérieur de la cuisse est exclu. Fesse : on ne pique que dans le haut
+/// de la fesse, découpé en 2 cases, côté sillon et côté hanche.
+///
+/// `hautInterne` et `basInterne` (et l'usage de `hautExterne`/`basExterne`
+/// sur la fesse) datent du premier découpage 2 × 2 de la fesse : conservés
+/// pour décoder les saisies existantes, plus jamais proposés.
 nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sendable {
     case hautAvant
     case hautExterne
@@ -97,6 +101,8 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
     case milieuExterne
     case basAvant
     case basExterne
+    case sillon
+    case hanche
     case hautInterne
     case basInterne
 
@@ -105,7 +111,7 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
     static func cases(pour zone: ZoneInjection) -> [CaseInjection] {
         switch zone {
         case .cuisse: [.hautAvant, .hautExterne, .milieuAvant, .milieuExterne, .basAvant, .basExterne]
-        case .fesse: [.hautInterne, .hautExterne, .basInterne, .basExterne]
+        case .fesse: [.sillon, .hanche]
         default: []
         }
     }
@@ -115,6 +121,7 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
         case .hautAvant, .hautExterne, .hautInterne: "Haut"
         case .milieuAvant, .milieuExterne: "Milieu"
         case .basAvant, .basExterne, .basInterne: "Bas"
+        case .sillon, .hanche: "Côté"
         }
     }
 
@@ -123,14 +130,26 @@ nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sen
         case .hautAvant, .milieuAvant, .basAvant: "avant"
         case .hautExterne, .milieuExterne, .basExterne: "externe"
         case .hautInterne, .basInterne: "interne"
+        case .sillon: "sillon"
+        case .hanche: "hanche"
         }
     }
 
-    /// « haut-externe ».
-    var libelle: String { "\(rangee.lowercased())-\(face)" }
+    /// « haut-externe », « côté sillon ».
+    var libelle: String {
+        switch self {
+        case .sillon, .hanche: "côté \(face)"
+        default: "\(rangee.lowercased())-\(face)"
+        }
+    }
 
-    /// « Haut · externe » — titre de case dans la grille.
-    var libelleCase: String { "\(rangee) · \(face)" }
+    /// « Haut · externe », « Côté sillon » — titre de case dans la grille.
+    var libelleCase: String {
+        switch self {
+        case .sillon, .hanche: "Côté \(face)"
+        default: "\(rangee) · \(face)"
+        }
+    }
 }
 
 /// Une case précise d'un site précis.
