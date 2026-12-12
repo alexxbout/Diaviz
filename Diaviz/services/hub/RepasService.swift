@@ -441,6 +441,7 @@ final class RepasService {
         Injection(
             id: injection.id, type: injection.type, dose: injection.dose, heure: injection.heure,
             zoneInjection: injection.zoneInjection, coteInjection: injection.coteInjection,
+            caseInjection: injection.caseInjection,
             note: injection.note, glycemieAuMoment: injection.glycemieAuMoment,
             repasAssocieId: injection.repasAssocieId, nomMedicament: injection.nomMedicament,
             labelRepas: injection.labelRepas, emojiRepas: injection.emojiRepas,

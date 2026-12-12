@@ -71,10 +71,6 @@ struct MedicationsVue: View {
         derniereZone(excluant: id) { $0.type != .lente }
     }
 
-    private func derniereZoneLente(excluant id: UUID? = nil) -> ZoneInjection? {
-        derniereZone(excluant: id) { $0.type == .lente }
-    }
-
     private func derniereZone(excluant id: UUID?, filtre: (Injection) -> Bool) -> ZoneInjection? {
         service.injections
             .lazy
@@ -257,7 +253,7 @@ struct MedicationsVue: View {
         switch sheet {
         case .lente:
             SheetInsulineLente(
-                derniereZoneLente: derniereZoneLente(),
+                historique: service.injections,
                 doseParDefaut: derniereDoseLente,
                 nomMedicamentParDefaut: ProfilService.shared.profil.insulineLente.rawValue,
                 onValider: { service.enregistrer($0) }
@@ -270,7 +266,7 @@ struct MedicationsVue: View {
         case .editionLente(let inj):
             SheetInsulineLente(
                 injectionExistante: inj,
-                derniereZoneLente: derniereZoneLente(excluant: inj.id),
+                historique: service.injections,
                 onValider: { service.enregistrer($0) }
             )
         case .editionCorrection(let inj):

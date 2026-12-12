@@ -1,0 +1,212 @@
+//
+//  SitesLente.swift
+//  diaviz
+//
+//  Rotation fine des sites de l'insuline lente : 4 sites (cuisses et fesses,
+//  droite et gauche), chacun découpé en cases repères. Voir
+//  `CalculRotationLente` pour la logique de proposition.
+//
+
+import Foundation
+import SwiftData
+
+// MARK: - Sites de la lente
+
+/// Les 4 sites de la rotation lente. L'ordre de déclaration sert de
+/// départage quand plusieurs sites sont à égalité (jamais utilisés).
+///
+/// Ventre et bras sont volontairement absents : le ventre est réservé à la
+/// rapide (zone déjà très sollicitée), et le bras n'est plus recommandé en
+/// auto-injection.
+nonisolated enum SiteLente: String, CaseIterable, Identifiable, Codable, Sendable {
+    case cuisseDroite
+    case cuisseGauche
+    case fesseDroite
+    case fesseGauche
+
+    var id: String { rawValue }
+
+    var zone: ZoneInjection {
+        switch self {
+        case .cuisseDroite, .cuisseGauche: .cuisse
+        case .fesseDroite, .fesseGauche: .fesse
+        }
+    }
+
+    var cote: CoteInjection {
+        switch self {
+        case .cuisseDroite, .fesseDroite: .droite
+        case .cuisseGauche, .fesseGauche: .gauche
+        }
+    }
+
+    /// Correspondance depuis le couple stocké sur `Injection`. `nil` pour
+    /// tout site hors rotation lente (ventre, bras, côté « centre »).
+    init?(zone: ZoneInjection, cote: CoteInjection) {
+        switch (zone, cote) {
+        case (.cuisse, .droite): self = .cuisseDroite
+        case (.cuisse, .gauche): self = .cuisseGauche
+        case (.fesse, .droite): self = .fesseDroite
+        case (.fesse, .gauche): self = .fesseGauche
+        default: return nil
+        }
+    }
+
+    /// « Cuisse D » — chips et libellés compacts.
+    var libelleCourt: String {
+        "\(zone.rawValue) \(cote == .droite ? "D" : "G")"
+    }
+
+    /// « Cuisse droite ».
+    var libelle: String {
+        SiteInjection(zone: zone, cote: cote).libelle
+    }
+
+    /// Cases repères de ce site, dans l'ordre de départage.
+    var cases: [CaseInjection] { CaseInjection.cases(pour: zone) }
+
+    /// Disposition de la grille : rangées de haut en bas, colonnes de gauche
+    /// à droite **telles que l'utilisateur voit son propre corps**. Sur le
+    /// côté droit, la face externe est à droite ; sur le côté gauche, elle
+    /// est à gauche — la grille est donc mise en miroir.
+    var grille: [[CaseInjection]] {
+        let rangees: [[CaseInjection]]
+        switch zone {
+        case .cuisse:
+            rangees = [[.hautAvant, .hautExterne], [.milieuAvant, .milieuExterne], [.basAvant, .basExterne]]
+        default:
+            rangees = [[.hautInterne, .hautExterne], [.basInterne, .basExterne]]
+        }
+        return cote == .gauche ? rangees.map { $0.reversed() } : rangees
+    }
+}
+
+// MARK: - Cases repères
+
+/// Case repère au sein d'un site. Découpage volontairement grossier (repères
+/// retrouvables à la main sur le corps) plutôt qu'un point libre sur un
+/// dessin, dont la précision affichée dépasserait la précision réelle.
+///
+/// Cuisse : 3 rangées (haut / milieu / bas) × 2 faces (avant / externe) —
+/// l'intérieur de la cuisse est exclu. Fesse : 2 × 2 (haut / bas × interne
+/// / externe).
+nonisolated enum CaseInjection: String, CaseIterable, Identifiable, Codable, Sendable {
+    case hautAvant
+    case hautExterne
+    case milieuAvant
+    case milieuExterne
+    case basAvant
+    case basExterne
+    case hautInterne
+    case basInterne
+
+    var id: String { rawValue }
+
+    static func cases(pour zone: ZoneInjection) -> [CaseInjection] {
+        switch zone {
+        case .cuisse: [.hautAvant, .hautExterne, .milieuAvant, .milieuExterne, .basAvant, .basExterne]
+        case .fesse: [.hautInterne, .hautExterne, .basInterne, .basExterne]
+        default: []
+        }
+    }
+
+    var rangee: String {
+        switch self {
+        case .hautAvant, .hautExterne, .hautInterne: "Haut"
+        case .milieuAvant, .milieuExterne: "Milieu"
+        case .basAvant, .basExterne, .basInterne: "Bas"
+        }
+    }
+
+    var face: String {
+        switch self {
+        case .hautAvant, .milieuAvant, .basAvant: "avant"
+        case .hautExterne, .milieuExterne, .basExterne: "externe"
+        case .hautInterne, .basInterne: "interne"
+        }
+    }
+
+    /// « haut-externe ».
+    var libelle: String { "\(rangee.lowercased())-\(face)" }
+
+    /// « Haut · externe » — titre de case dans la grille.
+    var libelleCase: String { "\(rangee) · \(face)" }
+}
+
+/// Une case précise d'un site précis.
+nonisolated struct CaseSite: Hashable, Sendable {
+    var site: SiteLente
+    var caseInjection: CaseInjection
+}
+
+// MARK: - Marques persistées
+
+/// Nature d'une marque posée sur un site de lente.
+nonisolated enum NatureMarqueSite: String, Codable, Sendable {
+    /// Case que l'utilisateur a marquée à éviter (plaque, bosse sentie).
+    /// État durable : supprimer la marque réactive la case.
+    case aEviter
+    /// Site proposé que l'utilisateur a passé à la saisie. Événement daté :
+    /// met la case en pause jusqu'au prochain passage sur ce site.
+    case saut
+}
+
+/// Raison (facultative) d'un saut de site.
+nonisolated enum MotifSautSite: String, Codable, CaseIterable, Identifiable, Sendable {
+    case plaque
+    case accesDifficile
+    case pasEnvie
+
+    var id: String { rawValue }
+
+    var libelle: String {
+        switch self {
+        case .plaque: "Plaque ou bosse sentie ici"
+        case .accesDifficile: "Accès difficile"
+        case .pasEnvie: "Pas envie aujourd'hui"
+        }
+    }
+
+    var symbole: String {
+        switch self {
+        case .plaque: "hand.raised.fill"
+        case .accesDifficile: "arrow.uturn.right"
+        case .pasEnvie: "moon.zzz.fill"
+        }
+    }
+}
+
+/// Marque posée sur un site de la rotation lente : case à éviter, ou saut
+/// à la saisie. Entité du hub, donc synchronisée par CloudKit — une zone
+/// marquée à éviter sur un appareil l'est partout et survit à une
+/// réinstallation.
+///
+/// Valeurs par défaut : filet schema-only exigé par CloudKit (voir
+/// `Injection`), jamais exercé par le flux normal.
+@Model
+nonisolated final class MarqueSiteInjection {
+    var id: UUID = UUID()
+    var nature: NatureMarqueSite = NatureMarqueSite.aEviter
+    var date: Date = Date.distantPast
+    var site: SiteLente = SiteLente.cuisseDroite
+    /// Case visée. `nil` possible pour un saut de site sans case précise.
+    var caseInjection: CaseInjection?
+    /// Renseigné pour un saut seulement, et seulement si l'utilisateur l'a donné.
+    var motifSaut: MotifSautSite?
+
+    init(
+        id: UUID = UUID(),
+        nature: NatureMarqueSite,
+        date: Date,
+        site: SiteLente,
+        caseInjection: CaseInjection?,
+        motifSaut: MotifSautSite? = nil
+    ) {
+        self.id = id
+        self.nature = nature
+        self.date = date
+        self.site = site
+        self.caseInjection = caseInjection
+        self.motifSaut = motifSaut
+    }
+}

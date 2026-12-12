@@ -23,8 +23,10 @@ enum MarqueInsulineLente: String, CaseIterable, Identifiable {
 /// Sheet d'enregistrement d'une injection d'insuline lente.
 ///
 /// Plein écran (`.large`) avec dragIndicator. Le formulaire suit le
-/// pattern grouped-form du reste de l'app, et expose le sélecteur de
-/// site d'injection comme une row tappable qui ouvre `SiteInjectionPicker`.
+/// pattern grouped-form du reste de l'app. Le site d'injection passe par la
+/// rotation fine des sites (`SectionSiteLente`) : 4 sites (cuisses, fesses),
+/// des cases repères par site, une proposition pré-remplie et un bouton
+/// « Passer ».
 struct SheetInsulineLente: View {
 
     // MARK: - Paramètres
@@ -32,9 +34,12 @@ struct SheetInsulineLente: View {
     /// Injection existante en mode édition, ou `nil` en mode création.
     let injectionExistante: Injection?
 
-    /// Zone de la dernière injection rapide enregistrée — sert au warning
-    /// du `SiteInjectionPicker` (rotation des sites). Mockée par le parent.
-    let derniereZoneLente: ZoneInjection?
+    /// Usages passés de la rotation (lentes sur cuisses et fesses), hors
+    /// injection en cours d'édition.
+    private let usages: [UsageSiteLente]
+
+    /// Site et case proposés par la rotation — `nil` en mode édition.
+    private let proposition: PropositionSiteLente?
 
     /// Callback de validation. Le parent persiste l'injection et ferme
     /// la sheet.
@@ -44,13 +49,16 @@ struct SheetInsulineLente: View {
 
     init(
         injectionExistante: Injection? = nil,
-        derniereZoneLente: ZoneInjection? = nil,
+        historique: [Injection] = [],
         doseParDefaut: Double? = nil,
         nomMedicamentParDefaut: String? = nil,
         onValider: @escaping (Injection) -> Void
     ) {
         self.injectionExistante = injectionExistante
-        self.derniereZoneLente = derniereZoneLente
+        let usages = CalculRotationLente.usages(
+            depuis: historique.filter { $0.id != injectionExistante?.id }
+        )
+        self.usages = usages
         self.onValider = onValider
 
         // Pré-remplissage : en édition on reprend l'injection ; en création
@@ -62,10 +70,20 @@ struct SheetInsulineLente: View {
         _heure = State(initialValue: injectionExistante?.heure ?? Date())
         _marque = State(initialValue: Self.marquePour(injectionExistante?.nomMedicament ?? nomMedicamentParDefaut))
         _marqueAutre = State(initialValue: injectionExistante?.nomMedicament ?? "")
-        _site = State(initialValue: SiteInjection(
-            zone: injectionExistante?.zoneInjection ?? .cuisse,
-            cote: injectionExistante?.coteInjection ?? .gauche
-        ))
+        if let injectionExistante {
+            proposition = nil
+            _site = State(initialValue: SiteInjection(
+                zone: injectionExistante.zoneInjection,
+                cote: injectionExistante.coteInjection
+            ))
+            _caseChoisie = State(initialValue: injectionExistante.caseInjection)
+        } else {
+            let service = SitesLenteService.shared
+            let p = CalculRotationLente.proposer(usages: usages, sauts: service.sauts, evitees: service.evitees)
+            proposition = p
+            _site = State(initialValue: SiteInjection(zone: p.site.zone, cote: p.site.cote))
+            _caseChoisie = State(initialValue: p.caseInjection)
+        }
         _note = State(initialValue: injectionExistante?.note ?? "")
     }
 
@@ -85,12 +103,18 @@ struct SheetInsulineLente: View {
     @State private var marque: MarqueInsulineLente
     @State private var marqueAutre: String
     @State private var site: SiteInjection
+    @State private var caseChoisie: CaseInjection?
     @State private var note: String
+
+    /// Saut demandé via « Passer », persisté seulement à l'enregistrement
+    /// (une fiche annulée ne laisse pas de trace).
+    @State private var sautEnAttente: (site: SiteLente, caseInjection: CaseInjection?, motif: MotifSautSite?)?
+    @State private var afficherPasser: Bool = false
+
+    private var sitesService: SitesLenteService { SitesLenteService.shared }
 
     @State private var afficherSaisieDose: Bool = false
     @State private var saisieDoseTexte: String = ""
-
-    @State private var afficherSitePicker: Bool = false
 
     /// Trigger du retour haptique de succès à l'enregistrement.
     @State private var triggerHaptique: Int = 0
@@ -124,14 +148,22 @@ struct SheetInsulineLente: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Color(.systemGroupedBackground))
         .sensoryFeedback(.success, trigger: triggerHaptique)
-        // Sheet du sélecteur de site — hostée à la racine pour éviter
-        // que le rebuild du Form la démonte au premier tap (bug connu
-        // des `.sheet` posés sur une `Section`).
-        .sheet(isPresented: $afficherSitePicker) {
-            SiteInjectionPicker(
-                site: $site,
-                derniereZoneRapide: derniereZoneLente
-            )
+        // Feuille « Passer » — hostée à la racine pour éviter que le
+        // rebuild du Form la démonte au premier tap (bug connu des `.sheet`
+        // posés sur une `Section`).
+        .sheet(isPresented: $afficherPasser) {
+            if let courant = siteLenteCourant {
+                FeuillePasserSiteLente(
+                    sitePasse: PropositionSiteLente(site: courant, caseInjection: caseChoisie),
+                    secours: CalculRotationLente.secours(
+                        enPassant: courant,
+                        usages: usages,
+                        sauts: sitesService.sauts,
+                        evitees: sitesService.evitees
+                    ),
+                    onChoisir: { motif, secours in appliquerSaut(motif: motif, vers: secours) }
+                )
+            }
         }
         .alert("Dose d'insuline", isPresented: $afficherSaisieDose) {
             TextField("ex : 18", text: $saisieDoseTexte)
@@ -194,29 +226,17 @@ struct SheetInsulineLente: View {
     }
 
     private var sectionSite: some View {
-        Section("Site d'injection") {
-            Button {
-                afficherSitePicker = true
-            } label: {
-                HStack {
-                    Text(site.libelle)
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    if memeZoneQueDerniere {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .font(.caption)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.bold())
-                        .foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Site d'injection : \(site.libelle)")
-            .accessibilityHint("Touchez deux fois pour changer de site")
-        }
+        SectionSiteLente(
+            site: $site,
+            caseChoisie: $caseChoisie,
+            usages: usages,
+            sauts: sitesService.sauts,
+            evitees: sitesService.evitees,
+            proposition: proposition,
+            maintenant: heure,
+            onPasser: proposition == nil ? nil : { afficherPasser = true },
+            onBasculerAEviter: basculerAEviter
+        )
     }
 
     private var sectionNote: some View {
@@ -228,9 +248,16 @@ struct SheetInsulineLente: View {
 
     // MARK: - Calculs
 
-    private var memeZoneQueDerniere: Bool {
-        guard let derniereZoneLente else { return false }
-        return derniereZoneLente == site.zone
+    private var siteLenteCourant: SiteLente? {
+        SiteLente(zone: site.zone, cote: site.cote)
+    }
+
+    /// Case effectivement enregistrée : seulement si le site est un site de
+    /// la rotation et que la case lui appartient.
+    private var caseEffective: CaseInjection? {
+        guard let siteLenteCourant, let caseChoisie,
+              siteLenteCourant.cases.contains(caseChoisie) else { return nil }
+        return caseChoisie
     }
 
     private var nomMedicamentEffectif: String? {
@@ -253,6 +280,7 @@ struct SheetInsulineLente: View {
             heure: heure,
             zoneInjection: site.zone,
             coteInjection: site.cote,
+            caseInjection: caseEffective,
             note: note.isEmpty ? nil : note,
             glycemieAuMoment: nil,
             repasAssocieId: nil,
@@ -260,9 +288,41 @@ struct SheetInsulineLente: View {
             labelRepas: nil,
             emojiRepas: nil
         )
+        // Le saut n'est retenu que si l'utilisateur n'est pas revenu au site
+        // passé entre-temps.
+        if let saut = sautEnAttente, saut.site != siteLenteCourant {
+            sitesService.enregistrerSaut(
+                site: saut.site, caseInjection: saut.caseInjection,
+                motif: saut.motif, date: heure
+            )
+        }
         triggerHaptique += 1
         onValider(injection)
         dismiss()
+    }
+
+    private func appliquerSaut(motif: MotifSautSite?, vers secours: PropositionSiteLente) {
+        guard let courant = siteLenteCourant else { return }
+        sautEnAttente = (courant, caseChoisie, motif)
+        // Plaque sentie : la case passe directement « à éviter » (réversible
+        // par appui long dans la grille).
+        if motif == .plaque, let c = caseChoisie {
+            sitesService.marquerAEviter(CaseSite(site: courant, caseInjection: c))
+        }
+        site = SiteInjection(zone: secours.site.zone, cote: secours.site.cote)
+        caseChoisie = secours.caseInjection
+    }
+
+    private func basculerAEviter(_ caseSite: CaseSite) {
+        sitesService.basculerAEviter(caseSite)
+        // La case choisie vient d'être marquée : on bascule sur la meilleure
+        // case restante du même site.
+        if caseSite.caseInjection == caseChoisie, sitesService.estAEviter(caseSite) {
+            caseChoisie = CalculRotationLente.proposition(
+                pour: caseSite.site, usages: usages,
+                sauts: sitesService.sauts, evitees: sitesService.evitees
+            ).caseInjection
+        }
     }
 
     private func appliquerSaisieDose() {
@@ -289,7 +349,6 @@ struct SheetInsulineLente: View {
 #if DEBUG
 #Preview("Création") {
     SheetInsulineLente(
-        derniereZoneLente: .ventre,
         onValider: { _ in }
     )
 }
@@ -299,12 +358,12 @@ struct SheetInsulineLente: View {
         type: .lente, dose: 22,
         heure: Date(),
         zoneInjection: .cuisse, coteInjection: .gauche,
+        caseInjection: .milieuExterne,
         note: "Stylo neuf",
         nomMedicament: "Lantus"
     )
     return SheetInsulineLente(
         injectionExistante: inj,
-        derniereZoneLente: .cuisse,
         onValider: { _ in }
     )
 }
