@@ -33,7 +33,9 @@ Le bandeau prend la couleur du **domaine** de la page, jamais une teinte propre 
 
 **Exception assumée : l'orange** est à la fois le statut « haut » et le domaine Sport. Les deux conventions sont plus fortes que la collision. L'orange Sport reste une identité (pastille, bandeau, icône) et n'apparaît jamais sur une courbe ou une barre de glycémie.
 
-**Exception : la carte Score du jour** garde son dégradé qui suit la valeur. C'est la seule carte où la couleur est la donnée.
+**Exception : le score du jour** garde son dégradé qui suit la valeur. C'est le seul endroit où la couleur est la donnée. Depuis le 12 décembre 2026, ce dégradé s'étend au **halo de l'accueil**, en haut de l'écran (voir « Refonte de l'accueil — Directions »). Sans aucun score, il est bleu (plus de gris).
+
+**Verre ou opaque** : sur le halo coloré, les petits éléments (pastilles du score) sont **en verre**, qui laisse passer la couleur. Sur le fond de page, les cartes restent **opaques** (`surfaceCarte()`). Jamais de verre sur une carte de contenu.
 
 ## Cartes
 

@@ -1,6 +1,30 @@
 # Refonte de l'accueil — Directions
 
-> Pistes de réflexion, notées le 2026-11-08. **Rien n'est décidé ni développé.** Décision du moment : on ne touche pas aux cartes « Nouvelles tendances » ni à l'accueil actuel.
+> Pistes notées le 2026-11-08. **Direction retenue et livrée le 2026-12-12 : « halo + grille »** (section suivante). Les directions 1 à 3 plus bas restent comme historique de la réflexion.
+
+## Direction retenue — Halo + grille (livrée le 2026-12-12)
+
+Mélange des maquettes A et B. Captures : `docs/images/accueil-halo/` (le clair et le sombre datent d'un essai de halo assombri, depuis abandonné : la luminosité réelle est celle d'origine).
+
+**Mise en page**
+- **Halo du score** : le dégradé animé du score remplit le haut de l'écran derrière le grand titre et se fond dans la page. Dessus : le score sans carte, les 7 derniers jours en barres et trois pastilles en verre (dans la cible, hypos, insuline active).
+- Sous le halo : lente, resucrage et épisode en cours en lignes compactes, puis les tendances, puis le Résumé en grille de tuiles (activité, glucides, repas à revoir, ratios).
+- **Tendances** : une seule tendance s'affiche en pleine largeur ; le carrousel horizontal n'apparaît qu'à partir de deux.
+
+**Score et couleur**
+- Le score ne s'affiche que si le jour en cours a **au moins 6 h de CGM** (même seuil que le reste de l'app). En dessous : « — », « En cours », les heures de données et le score d'hier en rappel. Jamais de score partiel trompeur le matin.
+- Couleur du halo : celle du score du jour, sinon celle du dernier jour complet. **Bleu seulement quand il n'existe aucun score**. Le gris de l'ancien dégradé sans score passe aussi au bleu.
+- **Couleur mémorisée** sur l'appareil : au lancement, le halo part de la dernière couleur affichée, pas du bleu. Il glisse vers la nouvelle couleur seulement si le score a changé, avec un mélange perceptuel qui ne passe jamais par une teinte étrangère.
+- Nuances du dégradé plus marquées, bornées à **± 24,5°** autour de la teinte du score, pour rester lisible comme « la couleur du score ».
+- **Grain** léger, le même que sur les bandeaux d'analyse. **Fondu en S** vers le fond de page, sans ligne de coupure.
+- **Chiffre blanc ou noir choisi automatiquement** par le calcul de contraste (norme WCAG) sur toutes les positions de l'animation. À contraste presque égal, le blanc est préféré. Un écart minimal évite que la couleur du texte hésite d'un lancement à l'autre. Essai d'un halo assombri pour forcer le blanc : rejeté (« très très moche »).
+- Chiffre en SF Pro très gras, interlettrage serré.
+
+**Ouverture**
+- **Ouverture par la vitesse** : pendant le chargement, le dégradé reste en place mais ses couleurs bougent vite et amplement sur toute la partie haute. Puis il ralentit jusqu'à sa vitesse de repos (0,8 s au moins, 3 s au plus, une demi-seconde après la fin du chargement).
+- Le squelette suit la nouvelle mise en page, avec un fondu unique.
+- Réduire les animations : simple fondu de couleur, sans mouvement.
+- **Démarrage sans blocage** : les calculs non urgents (analyses du coucher, charge d'activité) attendent 2 s après l'ouverture du halo. Mesuré sur l'iPhone : sans ce report, blocages de 255 à 350 ms en pleine ouverture. Trois calculs refaits inutilement à chaque repas ont aussi été supprimés, à résultats identiques, vérifiés sur 388 vrais repas.
 
 **Question de l'écran** : « Que s'est-il passé depuis ma dernière visite, et qu'est-ce qui demande mon regard ? »
 
