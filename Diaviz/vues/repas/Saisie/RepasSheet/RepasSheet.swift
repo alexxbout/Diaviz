@@ -188,10 +188,6 @@ struct RepasSheet: View {
     /// connu des `.sheet` attachés à une `Section` à l'intérieur d'un Form.
     @State private var afficherSitePicker: Bool = false
 
-    /// Service hub des repas — expose la dérivation `derniereZoneRapide()` pour
-    /// l'avertissement anti-lipodystrophie du sélecteur de site.
-    @Environment(RepasService.self) private var repasService
-
     /// Mining R1 (ratio observé) — cache déjà calculé, lu tel quel (pas de
     /// recalcul à chaque frappe de saisie, voir `AnalyseRatioService`).
     @Environment(AnalyseRatioService.self) private var analyseRatioService
@@ -204,12 +200,23 @@ struct RepasSheet: View {
     /// reste ouverte sur un repas vide, ce qui n'a pas de sens.
     @Environment(\.dismiss) private var dismiss
 
-    /// Zone de la dernière injection rapide enregistrée, lue depuis le hub
-    /// (bolus repas ou correction). `nil` si aucune — pas d'avertissement.
-    /// Lue une fois à l'ouverture, jamais dans `body` : la lecture va chercher
-    /// toutes les injections du hub, et refaite à chaque rendu elle relançait
-    /// le rendu sans fin (app figée à « Modifier » un repas).
-    @State private var derniereZoneRapide: ZoneInjection?
+    /// Injections des 8 derniers jours, pour les compteurs par case du
+    /// sélecteur de site (fenêtre de 7 jours + marge). Lues une fois à
+    /// l'ouverture, jamais dans `body` : une lecture du hub refaite à chaque
+    /// rendu relançait le rendu sans fin (app figée à « Modifier » un repas).
+    @State private var historiqueSites: [Injection] = []
+
+    private func lireHistoriqueSites() -> [Injection] {
+        let debut = Date().addingTimeInterval(-8 * 86_400)
+        let descripteur = FetchDescriptor<Injection>(predicate: #Predicate { $0.heure >= debut })
+        let injections = (try? modelContext.fetch(descripteur)) ?? []
+        // Le bolus du repas en cours d'édition ne doit pas se compter lui-même.
+        guard let idRepasModifie else { return injections }
+        return injections.filter { $0.repasAssocieId != idRepasModifie }
+    }
+
+    /// La case pré-remplie n'est posée qu'une fois, à la première apparition.
+    @State private var sitePreRempli = false
 
     // MARK: - Calculs
 
@@ -381,7 +388,6 @@ struct RepasSheet: View {
                 if totalInjecte > 0 {
                     DetailsSection(
                         siteInjection: $siteInjection,
-                        derniereZoneRapide: derniereZoneRapide,
                         onOuvrirSitePicker: { afficherSitePicker = true }
                     )
                 }
@@ -415,9 +421,6 @@ struct RepasSheet: View {
         // sur un repas vide avec juste un bouton désactivé.
         .onChange(of: aliments.isEmpty) { _, videMaintenant in
             if videMaintenant { dismiss() }
-        }
-        .task {
-            derniereZoneRapide = repasService.derniereZoneRapide()
         }
         // Événements de vie — même sheet qu'après enregistrement (voir
         // `DetailRepasVue`). Ici la sélection n'est pas persistée à la
@@ -480,7 +483,21 @@ struct RepasSheet: View {
         .sheet(isPresented: $afficherSitePicker) {
             SiteInjectionPicker(
                 site: $siteInjection,
-                derniereZoneRapide: derniereZoneRapide
+                historique: historiqueSites
+            )
+        }
+        .onAppear {
+            // Nouveau repas : site pré-rempli avec la case du ventre la moins
+            // chargée sur 7 jours. Jamais en édition, ni si un site a déjà
+            // été choisi (saisie reprise).
+            guard !sitePreRempli else { return }
+            sitePreRempli = true
+            historiqueSites = lireHistoriqueSites()
+            guard idRepasModifie == nil, siteInjection == .parDefaut else { return }
+            siteInjection = CalculSitesRapide.sitePropose(
+                usages: CalculSitesRapide.usages(depuis: historiqueSites),
+                evitees: SitesLenteService.shared.evitees,
+                maintenant: Date()
             )
         }
     }

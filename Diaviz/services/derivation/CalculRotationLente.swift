@@ -50,7 +50,7 @@ nonisolated struct EtatCaseLente: Equatable, Sendable {
 /// - **Case** : la moins récemment utilisée du site, hors cases à éviter et
 ///   hors cases en pause. Une case est en pause si elle a été passée et que
 ///   le site n'a pas été utilisé depuis : elle reviendra au passage suivant.
-/// - Départage à égalité : ordre de déclaration (`SiteLente.allCases`,
+/// - Départage à égalité : ordre de déclaration (`SiteLente.rotationLente`,
 ///   `SiteLente.cases`).
 nonisolated enum CalculRotationLente {
 
@@ -59,7 +59,7 @@ nonisolated enum CalculRotationLente {
     static func usages(depuis injections: [Injection]) -> [UsageSiteLente] {
         injections.compactMap { injection in
             guard injection.type == .lente,
-                  let site = SiteLente(zone: injection.zoneInjection, cote: injection.coteInjection)
+                  let site = SiteLente.lente(zone: injection.zoneInjection, cote: injection.coteInjection)
             else { return nil }
             return UsageSiteLente(date: injection.heure, site: site, caseInjection: injection.caseInjection)
         }
@@ -73,10 +73,10 @@ nonisolated enum CalculRotationLente {
         sauts: [SautSiteLente],
         evitees: Set<CaseSite>
     ) -> [SiteLente] {
-        let candidats = SiteLente.allCases.filter { site in
+        let candidats = SiteLente.rotationLente.filter { site in
             site.cases.contains { !evitees.contains(CaseSite(site: site, caseInjection: $0)) }
         }
-        let base = candidats.isEmpty ? SiteLente.allCases : candidats
+        let base = candidats.isEmpty ? SiteLente.rotationLente : candidats
         return base.enumerated().sorted { a, b in
             let da = dernierTour(a.element, usages: usages, sauts: sauts)
             let db = dernierTour(b.element, usages: usages, sauts: sauts)

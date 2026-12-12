@@ -31,3 +31,15 @@
 - Rotation : au moins 1 cm entre deux injections, zones en moitiés (cuisse, fesse) ou quadrants (ventre) — recommandations FITTER (Mayo Clin Proc 2016), synthèse [diaTribe](https://diatribe.org/optimizing-insulin-injection-expert-recommendations-fitter).
 - Lipohypertrophies : 64 % des patients, 5 % seulement chez ceux qui font une rotation correcte — Blanco 2013, [PubMed 23886784](https://pubmed.ncbi.nlm.nih.gov/23886784/).
 - Analogues basaux : absorption similaire quel que soit le site recommandé — [revue PMC6640874](https://pmc.ncbi.nlm.nih.gov/articles/PMC6640874).
+
+---
+
+## Rapide : ventre en 6 cases (2026-12-12, maquette R1a)
+
+- `SiteInjectionPicker` (bolus repas, corrections) : chips Ventre / Bras / Cuisse / Fesse. Ventre : grille 2 × 3 (gauche / droite × près du nombril, milieu, flanc). Autres zones : côté seulement.
+- Mesure : **nombre d'injections par case sur 7 jours** (`CalculSitesRapide`), pas l'ancienneté : à 4-5 rapides par jour, chaque case revient tous les 1 à 2 jours.
+- Case la moins chargée pré-remplie à la création (étoile), rien d'imposé. Alerte douce si une case a ≥ 4 injections et ≥ 2 × la moyenne des autres.
+- « Près du nombril » commence à 5 cm minimum du nombril ([Alberta Health](https://myhealth.alberta.ca/Health/pages/conditions.aspx?hwid=aa128295)).
+- Cases à éviter du ventre : même mécanisme que la lente (`MarqueSiteInjection`, sites `ventreGauche` / `ventreDroite`).
+- La case voyage dans `SiteInjection.caseInjection` jusqu'au bolus (`RepasService`) et à la correction.
+- Réglages des zones par type d'insuline (R2) et carte 30 jours (R3) : non retenus pour l'instant.
