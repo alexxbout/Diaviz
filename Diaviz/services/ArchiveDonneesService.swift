@@ -72,6 +72,7 @@ enum ArchiveDonneesService {
             alimentsRecents: tout(AlimentRecentEnregistre.self).map(AlimentRecentArchive.init),
             contextes: tout(ContexteNormaliseEnregistre.self).map(ContexteArchive.init),
             repasMasques: tout(RepasARevoirMasque.self).map(\.idRepas),
+            marquesSites: tout(MarqueSiteInjection.self).map(MarqueSiteArchive.init),
             changementsParametres: tout(ChangementParametre.self).map(ChangementParametreArchive.init),
             preferences: preferencesActuelles()
         )
@@ -123,6 +124,7 @@ enum ArchiveDonneesService {
         }
         for element in archive.repas { contexte.insert(element.versModele()) }
         for element in archive.injections { contexte.insert(element.versModele()) }
+        for element in archive.marquesSites { contexte.insert(element.versModele()) }
         for element in archive.activites { contexte.insert(element.versModele()) }
         for element in archive.resucrages { contexte.insert(element.versModele()) }
         for element in archive.etats { contexte.insert(element.versModele()) }
@@ -153,6 +155,7 @@ enum ArchiveDonneesService {
         AlimentsRecentsService.shared.recharger()
         RepasARevoirMasquesService.shared.recharger()
         ReferentielContextesService.shared.recharger()
+        SitesLenteService.shared.recharger()
     }
 
     enum ErreurArchive: LocalizedError {
@@ -215,6 +218,8 @@ private struct Archive: Codable {
     var alimentsRecents: [AlimentRecentArchive]
     var contextes: [ContexteArchive]
     var repasMasques: [UUID]
+    /// Cases à éviter et sauts de la rotation des sites de lente.
+    var marquesSites: [MarqueSiteArchive]
     var changementsParametres: [ChangementParametreArchive]
     var preferences: [String: Data]
 
@@ -225,7 +230,7 @@ private struct Archive: Codable {
         case version, dateExport, profil, repas, injections, activites
         case resucrages, etats, medicaments, pauses, episodes, fiches, glycemies
         case preferencesAliments, alimentsRecents, contextes, repasMasques
-        case changementsParametres, preferences
+        case marquesSites, changementsParametres, preferences
     }
 
     init(
@@ -246,6 +251,7 @@ private struct Archive: Codable {
         alimentsRecents: [AlimentRecentArchive],
         contextes: [ContexteArchive],
         repasMasques: [UUID],
+        marquesSites: [MarqueSiteArchive],
         changementsParametres: [ChangementParametreArchive],
         preferences: [String: Data]
     ) {
@@ -266,6 +272,7 @@ private struct Archive: Codable {
         self.alimentsRecents = alimentsRecents
         self.contextes = contextes
         self.repasMasques = repasMasques
+        self.marquesSites = marquesSites
         self.changementsParametres = changementsParametres
         self.preferences = preferences
     }
@@ -293,6 +300,7 @@ private struct Archive: Codable {
         ) ?? []
         contextes = try valeurs.decodeIfPresent([ContexteArchive].self, forKey: .contextes) ?? []
         repasMasques = try valeurs.decodeIfPresent([UUID].self, forKey: .repasMasques) ?? []
+        marquesSites = try valeurs.decodeIfPresent([MarqueSiteArchive].self, forKey: .marquesSites) ?? []
         changementsParametres = try valeurs.decodeIfPresent(
             [ChangementParametreArchive].self, forKey: .changementsParametres
         ) ?? []
@@ -500,6 +508,8 @@ private struct InjectionArchive: Codable {
     var heure: Date
     var zoneInjection: ZoneInjection
     var coteInjection: CoteInjection
+    /// Absent des archives antérieures aux cases repères : se décode en `nil`.
+    var caseInjection: CaseInjection?
     var note: String?
     var glycemieAuMoment: Double?
     var repasAssocieId: UUID?
@@ -516,6 +526,7 @@ private struct InjectionArchive: Codable {
         heure = modele.heure
         zoneInjection = modele.zoneInjection
         coteInjection = modele.coteInjection
+        caseInjection = modele.caseInjection
         note = modele.note
         glycemieAuMoment = modele.glycemieAuMoment
         repasAssocieId = modele.repasAssocieId
@@ -534,6 +545,7 @@ private struct InjectionArchive: Codable {
             heure: heure,
             zoneInjection: zoneInjection,
             coteInjection: coteInjection,
+            caseInjection: caseInjection,
             note: note,
             glycemieAuMoment: glycemieAuMoment,
             repasAssocieId: repasAssocieId,
@@ -542,6 +554,31 @@ private struct InjectionArchive: Codable {
             emojiRepas: emojiRepas,
             motif: motif,
             source: source
+        )
+    }
+}
+
+private struct MarqueSiteArchive: Codable {
+    var id: UUID
+    var nature: NatureMarqueSite
+    var date: Date
+    var site: SiteLente
+    var caseInjection: CaseInjection?
+    var motifSaut: MotifSautSite?
+
+    init(_ modele: MarqueSiteInjection) {
+        id = modele.id
+        nature = modele.nature
+        date = modele.date
+        site = modele.site
+        caseInjection = modele.caseInjection
+        motifSaut = modele.motifSaut
+    }
+
+    func versModele() -> MarqueSiteInjection {
+        MarqueSiteInjection(
+            id: id, nature: nature, date: date, site: site,
+            caseInjection: caseInjection, motifSaut: motifSaut
         )
     }
 }

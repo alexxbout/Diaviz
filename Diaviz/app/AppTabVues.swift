@@ -417,6 +417,7 @@ struct AppTabVues: View {
         AlimentsCachesService.shared.demarrer(contexte: modelContext)
         AlimentsRecentsService.shared.demarrer(contexte: modelContext)
         RepasARevoirMasquesService.shared.demarrer(contexte: modelContext)
+        SitesLenteService.shared.demarrer(contexte: modelContext)
         ReferentielContextesService.shared.demarrer(contexte: modelContext)
     }
 
@@ -430,6 +431,7 @@ struct AppTabVues: View {
         AlimentsRecentsService.shared.recharger()
         RepasARevoirMasquesService.shared.recharger()
         ReferentielContextesService.shared.recharger()
+        SitesLenteService.shared.recharger()
     }
 
     /// Vrai si le hub contient déjà au moins une donnée, ou si un profil

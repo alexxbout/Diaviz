@@ -720,7 +720,7 @@ struct AccueilVue: View {
                 // Le binding bascule `priseAujourdhui` côté `onValider` → la
                 // carte disparaît avec animation.
                 SheetInsulineLente(
-                    derniereZoneLente: nil,
+                    historique: historiqueRotationLente(),
                     doseParDefaut: contexteLente.flatMap { $0.doseHabituelle > 0 ? $0.doseHabituelle : nil },
                     nomMedicamentParDefaut: ProfilService.shared.profil.insulineLente.rawValue,
                     onValider: { injection in
@@ -776,6 +776,16 @@ struct AccueilVue: View {
     /// désynchroniser le rappel dès qu'une dose est prise en avance ou en
     /// retard. Tant qu'aucune lente n'a jamais été enregistrée, on retombe
     /// sur 22h comme amorce — pas de dose dont dériver l'ancrage.
+    /// Injections récentes pour la rotation des sites de lente. 120 jours
+    /// couvrent largement un tour complet des cases (une vingtaine de jours).
+    private func historiqueRotationLente() -> [Injection] {
+        let debut = Date().addingTimeInterval(-120 * 86_400)
+        let descripteur = FetchDescriptor<Injection>(
+            predicate: #Predicate { $0.heure >= debut }
+        )
+        return (try? modelContext.fetch(descripteur)) ?? []
+    }
+
     private func construireContexteLente() -> ContexteLente {
         // Dernière injection lente du hub.
         let descripteur = FetchDescriptor<Injection>(

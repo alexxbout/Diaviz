@@ -132,6 +132,7 @@ final class InjectionsService {
             heure: injection.heure,
             zoneInjection: injection.zoneInjection,
             coteInjection: injection.coteInjection,
+            caseInjection: injection.caseInjection,
             note: injection.note,
             glycemieAuMoment: injection.glycemieAuMoment,
             repasAssocieId: injection.repasAssocieId,

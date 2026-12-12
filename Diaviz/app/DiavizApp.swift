@@ -31,6 +31,7 @@ struct DiavizApp: App {
         let schema = Schema([
             GlucoseReading.self,
             Injection.self,
+            MarqueSiteInjection.self,
             Repas.self,
             Aliment.self,
             ActiviteSportive.self,
