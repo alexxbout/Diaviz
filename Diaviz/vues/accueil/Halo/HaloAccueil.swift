@@ -10,8 +10,11 @@ import SwiftUI
 /// aucun lui-même.
 struct ContenuHalo: Equatable {
     /// Score du jour en cours, `nil` tant qu'il n'est pas représentatif
-    /// (halo bleu, « — »).
+    /// (« — »).
     let score: Int?
+    /// Score dont le halo prend la couleur : celui du jour, sinon le dernier
+    /// score connu. `nil` (halo bleu) seulement sans aucune donnée.
+    let scoreCouleur: Int?
     /// « Bonne », « Moyenne »… ou « En cours » sans score.
     let libelle: String
     /// « 9 h de données », ou « 1 h de données · hier 84 ».
@@ -27,13 +30,48 @@ struct ContenuHalo: Equatable {
     let insulineActive: Double
     let libelleAccessibilite: String
 
-    /// Pendant le premier chargement : halo bleu, rien d'affirmé.
-    static let chargement = ContenuHalo(
-        score: nil, libelle: "En cours", sousTexte: " ",
+    /// Pendant le premier chargement : rien d'affirmé, mais le halo garde
+    /// la couleur mémorisée au lancement précédent.
+    static func chargement(scoreCouleur: Int?) -> ContenuHalo { ContenuHalo(
+        score: nil, scoreCouleur: scoreCouleur, libelle: "En cours", sousTexte: " ",
         historique: Array(repeating: nil, count: 7), pourcentageJour: 0,
         tempsDansCible: nil, hypos: 0, insulineActive: 0,
         libelleAccessibilite: "Score du jour, chargement"
-    )
+    ) }
+}
+
+/// Couleur du halo d'un lancement à l'autre.
+///
+/// Le halo ne part plus du bleu à chaque lancement : il démarre dans la
+/// couleur du dernier score affiché, mémorisée ici, et ne glisse vers une
+/// autre couleur que si le score a changé. Le bleu reste réservé à l'absence
+/// totale de données.
+///
+/// Mémorisé en `UserDefaults` : valeur d'affichage **dérivée** du hub, propre
+/// à l'appareil, recalculée à chaque lecture — pas une saisie (CLAUDE.md).
+nonisolated enum CouleurHalo {
+
+    private static let cle = "accueil.halo.scoreCouleur"
+
+    /// Score qui donne sa couleur au halo : celui du jour s'il est
+    /// représentatif, sinon le dernier score connu (dernier jour complet).
+    /// `nil` seulement sans aucun score : halo bleu.
+    static func scoreCouleur(scoreDuJour: Int?, dernierScoreConnu: Int?) -> Int? {
+        scoreDuJour ?? dernierScoreConnu
+    }
+
+    /// Une transition de couleur n'a lieu que si la couleur change.
+    static func doitTransitionner(depuis memorise: Int?, vers actuel: Int?) -> Bool {
+        memorise != actuel
+    }
+
+    static func lire(_ defaults: UserDefaults = .standard) -> Int? {
+        defaults.object(forKey: cle) as? Int
+    }
+
+    static func enregistrer(_ score: Int?, _ defaults: UserDefaults = .standard) {
+        if let score { defaults.set(score, forKey: cle) } else { defaults.removeObject(forKey: cle) }
+    }
 }
 
 /// Haut de l'accueil : le mesh du score remplit l'écran derrière le grand
@@ -62,9 +100,11 @@ struct HaloAccueil: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var tailleScore: CGFloat = 96
 
-    /// Début de la transition bleu → couleur du score. `nil` : pas de
-    /// transition (la page était déjà prête à l'apparition).
+    /// Début de la transition couleur mémorisée → couleur du score. `nil` :
+    /// pas de transition (même couleur, ou page déjà prête).
     @State private var debutTransition: Date?
+    /// Couleur au lancement : celle du dernier score affiché.
+    @State private var scoreDepart: Int? = CouleurHalo.lire()
     /// Barres et pastilles visibles.
     @State private var apparu = false
     /// Le chiffre compte de 0 à sa valeur (premier chargement seulement).
@@ -79,9 +119,9 @@ struct HaloAccueil: View {
     private static let debordBas: CGFloat = 180
     private static let hauteurFondu: CGFloat = 260
 
-    private var affiche: ContenuHalo { pret ? contenu : .chargement }
+    private var affiche: ContenuHalo { pret ? contenu : .chargement(scoreCouleur: scoreDepart) }
 
-    private var texte: TexteSurHalo { CouleurScore.texteSurHalo(score: affiche.score) }
+    private var texte: TexteSurHalo { CouleurScore.texteSurHalo(score: affiche.scoreCouleur) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -111,7 +151,7 @@ struct HaloAccueil: View {
         .foregroundStyle(texte.couleur)
         .animation(.easeInOut(duration: 0.9), value: texte)
         .background(alignment: .top) {
-            FondHalo(score: affiche.score, debutTransition: debutTransition)
+            FondHalo(depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition)
                 .mask(masqueFondu)
                 .padding(.top, -Self.debordHaut)
                 .padding(.bottom, -Self.debordBas)
@@ -127,12 +167,18 @@ struct HaloAccueil: View {
             guard estPret else { return }
             demarrerArrivee()
         }
+        .onChange(of: pret ? contenu.scoreCouleur : scoreDepart, initial: true) { _, couleur in
+            guard pret else { return }
+            CouleurHalo.enregistrer(couleur)
+        }
     }
 
     // MARK: Arrivée du score
 
     private func demarrerArrivee() {
-        debutTransition = .now
+        // Glissement de couleur seulement si le score a changé depuis le
+        // dernier lancement ; sinon le halo reste tel quel.
+        debutTransition = CouleurHalo.doitTransitionner(depuis: scoreDepart, vers: contenu.scoreCouleur) ? .now : nil
         animerArrivee = true
         compter = !reduceMotion && contenu.score != nil
         apparu = true
@@ -280,10 +326,12 @@ struct HaloAccueil: View {
 
 /// Fond animé du halo : le mesh du score (`MeshScore`), en mouvement lent
 /// comme sur l'ancienne carte. Pendant la transition du premier chargement,
-/// ses couleurs passent du bleu « sans score » à celles du score.
+/// ses couleurs passent de celles du score mémorisé (`depart`) à celles du
+/// score calculé (`arrivee`), par mélange perceptuel.
 struct FondHalo: View {
 
-    let score: Int?
+    let depart: Int?
+    let arrivee: Int?
     let debutTransition: Date?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -297,7 +345,7 @@ struct FondHalo: View {
             let phase = reduceMotion ? 0 : MeshScore.phase(date: contexte.date)
             Rectangle().fill(
                 MeshScore.gradientTransition(
-                    depart: nil, arrivee: score,
+                    depart: depart, arrivee: arrivee,
                     progres: progres(a: contexte.date), phase: phase
                 )
             )
@@ -324,7 +372,7 @@ struct FondHalo: View {
     ScrollView {
         HaloAccueil(
             contenu: ContenuHalo(
-                score: 78, libelle: "Bonne", sousTexte: "9 h de données",
+                score: 78, scoreCouleur: 78, libelle: "Bonne", sousTexte: "9 h de données",
                 historique: [65, 78, 71, 55, 88, 73, 78], pourcentageJour: 0.4,
                 tempsDansCible: 82, hypos: 0, insulineActive: 0.8,
                 libelleAccessibilite: "Score du jour : 78 sur 100"
@@ -341,7 +389,7 @@ struct FondHalo: View {
     ScrollView {
         HaloAccueil(
             contenu: ContenuHalo(
-                score: 48, libelle: "Difficile", sousTexte: "11 h de données",
+                score: 48, scoreCouleur: 48, libelle: "Difficile", sousTexte: "11 h de données",
                 historique: [65, 78, 71, 55, 88, 73, 48], pourcentageJour: 0.6,
                 tempsDansCible: 54, hypos: 2, insulineActive: 2.4,
                 libelleAccessibilite: "Score du jour : 48 sur 100"

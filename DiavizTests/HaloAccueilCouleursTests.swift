@@ -6,6 +6,7 @@
 //  transition bleu « sans score » → teinte du score par mélange perceptuel.
 //
 
+import Foundation
 import Testing
 @testable import Diaviz
 
@@ -70,5 +71,48 @@ struct HaloAccueilCouleursTests {
     func progresBorne() {
         #expect(MelangeCouleur.melanger(bleu, rouge, progres: -1) == MelangeCouleur.melanger(bleu, rouge, progres: 0))
         #expect(MelangeCouleur.melanger(bleu, rouge, progres: 3) == MelangeCouleur.melanger(bleu, rouge, progres: 1))
+    }
+}
+
+/// Couleur du halo d'un lancement à l'autre : jamais de bleu tant qu'un
+/// score existe, transition seulement si la couleur change.
+struct CouleurHaloTests {
+
+    @Test("Score du jour représentatif : c'est sa couleur")
+    func scoreDuJour() {
+        #expect(CouleurHalo.scoreCouleur(scoreDuJour: 72, dernierScoreConnu: 84) == 72)
+    }
+
+    @Test("Jour pas encore représentatif mais historique : couleur du dernier score, pas le bleu")
+    func dernierScoreConnu() {
+        #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil, dernierScoreConnu: 84) == 84)
+    }
+
+    @Test("Aucune donnée : bleu (nil)")
+    func aucuneDonnee() {
+        #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil, dernierScoreConnu: nil) == nil)
+    }
+
+    @Test("Même couleur qu'au lancement précédent : aucune transition")
+    func memeCouleur() {
+        #expect(!CouleurHalo.doitTransitionner(depuis: 84, vers: 84))
+        #expect(!CouleurHalo.doitTransitionner(depuis: nil, vers: nil))
+    }
+
+    @Test("Couleur changée, ou premier score après un hub vide : transition")
+    func couleurChangee() {
+        #expect(CouleurHalo.doitTransitionner(depuis: 84, vers: 61))
+        #expect(CouleurHalo.doitTransitionner(depuis: nil, vers: 70))
+    }
+
+    @Test("Mémorisation : lecture de ce qui a été enregistré, effacement sans score")
+    func memorisation() throws {
+        let defaults = try #require(UserDefaults(suiteName: "CouleurHaloTests"))
+        defaults.removePersistentDomain(forName: "CouleurHaloTests")
+        #expect(CouleurHalo.lire(defaults) == nil)
+        CouleurHalo.enregistrer(77, defaults)
+        #expect(CouleurHalo.lire(defaults) == 77)
+        CouleurHalo.enregistrer(nil, defaults)
+        #expect(CouleurHalo.lire(defaults) == nil)
     }
 }

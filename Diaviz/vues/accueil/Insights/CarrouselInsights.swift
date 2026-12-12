@@ -39,36 +39,49 @@ struct CarrouselInsights: View {
                 .padding(.horizontal)
                 .padding(.leading, 4)
 
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 12) {
-                        ForEach(insights) { insight in
-                            carte(insight)
-                                .id(insight.id)
+                if insights.count == 1, let seule = insights.first {
+                    // Une seule tendance : pleine largeur, sans carrousel.
+                    carte(seule)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: hauteurCarte)
+                        .padding(.horizontal)
+                } else {
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 12) {
+                            ForEach(insights) { insight in
+                                carteDefilante(insight)
+                                    .id(insight.id)
+                            }
                         }
+                        .scrollTargetLayout()
                     }
-                    .scrollTargetLayout()
-                }
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.viewAligned)
-                .contentMargins(.horizontal, 16, for: .scrollContent)
-                .scrollPosition($positionDefilement)
-                // Une nouvelle carte en tête (typiquement l'alerte) doit être
-                // celle qu'on voit.
-                .onChange(of: insights.first?.id) { _, premier in
-                    guard let premier else { return }
-                    positionDefilement.scrollTo(id: premier)
+                    .scrollIndicators(.hidden)
+                    .scrollTargetBehavior(.viewAligned)
+                    .contentMargins(.horizontal, 16, for: .scrollContent)
+                    .scrollPosition($positionDefilement)
+                    // Une nouvelle carte en tête (typiquement l'alerte) doit être
+                    // celle qu'on voit.
+                    .onChange(of: insights.first?.id) { _, premier in
+                        guard let premier else { return }
+                        positionDefilement.scrollTo(id: premier)
+                    }
                 }
             }
         }
     }
 
-    private func carte(_ insight: Insight) -> some View {
-        CarteInsight(insight: insight, opaque: true)
-            // Presque toute la largeur : la carte suivante dépasse à droite.
+    /// Carte du carrousel : presque toute la largeur, la suivante dépasse à
+    /// droite.
+    private func carteDefilante(_ insight: Insight) -> some View {
+        carte(insight)
             .containerRelativeFrame(.horizontal) { largeur, _ in
                 min(Self.largeurMax, largeur - 56)
             }
             .frame(height: hauteurCarte)
+    }
+
+    private func carte(_ insight: Insight) -> some View {
+        CarteInsight(insight: insight, opaque: true)
             .contentShape(NiveauCarte.carte.forme)
             .onTapGesture { onTap?(insight) }
             .onLongPressGesture(minimumDuration: 0.5) { onDemandeSuppression?(insight) }
