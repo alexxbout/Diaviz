@@ -772,12 +772,13 @@ struct AccueilVue: View {
         insightASupprimer = nil
     }
 
-    /// Jour mis en avant par la carte score = `jourAffiche` du service : le jour
-    /// métabolique en cours s'il est significatif (≥ 6h de données), sinon le
-    /// dernier jour complet (bascule sur la veille le matin). Sert aussi d'ancre
-    /// pour le tap → détail.
+    /// Jour ouvert par le tap sur la carte du score : toujours le jour
+    /// métabolique en cours (retour du 13 décembre 2026 : le détail s'ouvrait
+    /// sur la veille et le jour provisoire était inaccessible).
     private var aujourdhui: Date {
-        scoreService.jourAffiche
+        // La carte montre toujours le jour en cours (« En cours »,
+        // « Provisoire » ou le score) : le détail s'ouvre donc sur lui.
+        scoreService.jourCourant
     }
 
     // MARK: - Halo

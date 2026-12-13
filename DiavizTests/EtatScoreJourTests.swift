@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import Diaviz
 
@@ -47,5 +48,12 @@ struct EtatScoreJourTests {
         #expect(ScoreService.fenetreJourCourant(debut: debut, derniereMesure: nil, maintenant: h(12)).upperBound == h(9))
         // Tout début de journée : jamais avant le début.
         #expect(ScoreService.fenetreJourCourant(debut: debut, derniereMesure: nil, maintenant: h(7)).upperBound == debut)
+    }
+
+    @Test("Barre du jour provisoire bleue, comme la carte ; couleur du score sinon")
+    func couleurBarre() {
+        #expect(BarresSemaine.couleurBarre(score: 96, provisoire: true) == BarresSemaine.bleuProvisoire)
+        #expect(BarresSemaine.couleurBarre(score: 96, provisoire: false) == CouleurScore.couleur(pour: 96))
+        #expect(BarresSemaine.couleurBarre(score: 20, provisoire: true) == BarresSemaine.bleuProvisoire)
     }
 }

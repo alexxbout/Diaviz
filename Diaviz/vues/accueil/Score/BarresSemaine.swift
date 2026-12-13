@@ -35,8 +35,19 @@ struct BarresSemaine: View {
     let jourEnCours: Date
     /// Closure de lecture des données — laissée non-Sendable car
     /// invoquée uniquement depuis le main actor de la vue.
+    /// Score du jour en cours provisoire (3 à 6 h de données) : barre bleue,
+    /// comme la carte de l'accueil.
+    var jourEnCoursProvisoire = false
     let scorePourJour: (Date) -> Int?
     let onChangerJour: (Date) -> Void
+
+    /// Bleu « pas de score fiable » de la carte de l'accueil.
+    static let bleuProvisoire = Color(hue: MeshScore.teinteSansScore, saturation: 0.86, brightness: 0.84)
+
+    /// Couleur d'une barre : bleue pour le jour en cours provisoire.
+    static func couleurBarre(score: Int, provisoire: Bool) -> Color {
+        provisoire ? bleuProvisoire : CouleurScore.couleur(pour: score)
+    }
 
     private static let hauteurBarres: CGFloat = 72
     private static let largeurBarre: CGFloat = 24
@@ -87,7 +98,7 @@ struct BarresSemaine: View {
                 .frame(width: Self.largeurBarre, height: Self.hauteurBarres)
 
             if let score {
-                let couleur = CouleurScore.couleur(pour: score)
+                let couleur = Self.couleurBarre(score: score, provisoire: estJourEnCours && jourEnCoursProvisoire)
                 if estJourEnCours {
                     // Jour en cours — barre **hachurée** (stripes
                     // diagonales 45°) sur un fond légèrement teinté.
@@ -125,12 +136,14 @@ struct BarresSemaine: View {
         .onTapGesture {
             // Pas de saut sur une barre vide : tap silencieusement
             // ignoré (pas d'animation, pas de changement d'état).
-            guard !estVide else { return }
+            // Le jour en cours reste toujours consultable, même sans score
+            // (« — », « En cours »).
+            guard !estVide || estJourEnCours else { return }
             onChangerJour(jour)
         }
         .accessibilityElement()
         .accessibilityLabel(libelleAccessibilite(jour: jour, score: score, estActif: estActif))
-        .accessibilityAddTraits(estVide ? [] : .isButton)
+        .accessibilityAddTraits(estVide && !estJourEnCours ? [] : .isButton)
     }
 
     private func hauteurBarre(score: Int) -> CGFloat {

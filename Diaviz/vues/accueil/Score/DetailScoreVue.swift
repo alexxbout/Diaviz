@@ -168,11 +168,12 @@ struct DetailScoreVue: View {
                     BarresSemaine(
                         jourConsulte: jourConsulte,
                         jourEnCours: service.jourCourant,
+                        jourEnCoursProvisoire: service.etatJourCourant == .provisoire,
                         scorePourJour: { jour in
-                            // Jour en cours : score partiel seulement s'il est
-                            // significatif (sinon barre vide, pas un faux 0).
+                            // Jour en cours : score dès qu'il est provisoire
+                            // (barre bleue), sinon barre vide, pas un faux 0).
                             if service.estJourCourant(jour) {
-                                return service.scoreDuJourSignificatif
+                                return service.scoreDuJourMontrable
                             }
                             return service.score(pour: jour)?.score
                         },
