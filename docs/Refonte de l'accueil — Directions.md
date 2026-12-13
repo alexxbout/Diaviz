@@ -104,5 +104,6 @@ Constat : avec le retard de ~3 h des glycémies Dexcom dans Apple Santé, le seu
 - Heures comptées = mesures réellement reçues × 5 min (un trou ne compte pas), pas les heures écoulées.
 - Seuils nommés dans le service du score : 3 h (provisoire), 6 h (fiable).
 - La barre du jour dans le mini-graphique reste vide tant que le score n'est pas fiable.
-- La fenêtre du jour en cours s'arrête à la dernière glycémie reçue (et non à l'heure présente) : rapportée à l'heure présente, la couverture rejetait à tort un début de journée complet. Les mesures retenues sont les mêmes, le score fiable ne change pas.
+- La fenêtre du jour en cours s'arrête à la dernière glycémie reçue, mais jamais avant « maintenant − 3 h » (retard Dexcom) : rapportée à l'heure présente, la couverture rejetait à tort un début de journée complet ; sans cette borne, un capteur coupé à 14 h ferait passer la journée pour complète à 22 h (le trou de 14 h à 19 h compte comme manquant).
+- Détail du score : en provisoire, le cercle reste bleu comme la carte.
 - Accessibilité : « Score provisoire : 96 sur 100, 4 heures 50 de données ».

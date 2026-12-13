@@ -147,7 +147,10 @@ struct DetailScoreVue: View {
                         Button {
                             afficherEmpreinte = true
                         } label: {
-                            CercleScoreDetail(score: scoreCourant?.score)
+                            CercleScoreDetail(
+                                score: scoreCourant?.score,
+                                provisoire: service.estJourCourant(jourConsulte) && service.etatJourCourant == .provisoire
+                            )
                                 .frame(width: 88, height: 88)
                         }
                         .buttonStyle(.glass)
@@ -359,12 +362,18 @@ private struct CartePage<Content: View>: View {
 /// `CouleurScore.couleur(pour:)` pour l'ombre.
 private struct CercleScoreDetail: View {
     let score: Int?
+    /// Score provisoire (3 à 6 h de données) : chiffre affiché, cercle bleu
+    /// comme la carte de l'accueil.
+    var provisoire = false
+
+    /// Score dont le cercle prend la couleur (`nil` = bleu).
+    private var scoreCouleur: Int? { provisoire ? nil : score }
 
     var body: some View {
         ZStack {
             TimelineView(.animation) { contexte in
                 MeshScore.gradient(
-                    pour: score,
+                    pour: scoreCouleur,
                     phase: MeshScore.phase(date: contexte.date)
                 )
                 .clipShape(Circle())
@@ -386,8 +395,8 @@ private struct CercleScoreDetail: View {
     }
 
     private var couleurOmbre: Color {
-        guard let score else { return .gray }
-        return CouleurScore.couleur(pour: score)
+        guard let scoreCouleur else { return .gray }
+        return CouleurScore.couleur(pour: scoreCouleur)
     }
 
     private var libelleAccessibilite: String {

@@ -250,6 +250,19 @@ final class ScoreService {
     /// - dès 6 h : score fiable, couleur et qualificatif.
     enum EtatJourCourant: Equatable, Sendable { case enCours, provisoire, fiable }
 
+    /// Retard habituel des glycémies Dexcom dans Apple Santé.
+    nonisolated static let retardDonnees: TimeInterval = 3 * 3600
+
+    /// Fenêtre de couverture du jour en cours : jusqu'à la dernière mesure
+    /// reçue, mais jamais avant « maintenant − retard » : un capteur coupé
+    /// à 14 h ne fait pas passer la journée pour complète à 22 h (le trou
+    /// de 14 h à 19 h compte comme manquant).
+    nonisolated static func fenetreJourCourant(debut: Date, derniereMesure: Date?, maintenant: Date) -> ClosedRange<Date> {
+        let attendue = maintenant.addingTimeInterval(-retardDonnees)
+        let fin = max(derniereMesure ?? attendue, attendue)
+        return debut...max(debut, min(fin, maintenant))
+    }
+
     nonisolated static let heuresProvisoire: Double = 3
     nonisolated static let heuresFiable: Double = 6
 
@@ -294,8 +307,8 @@ final class ScoreService {
         // le retard de ~3 h, la couverture rapportée à l'heure présente
         // rejetait à tort un début de journée complet (score provisoire dès
         // 3 h). Les mesures retenues sont les mêmes : le score ne change pas.
-        let derniere = echantillons.lazy.map(\.date).filter { $0 >= debut && $0 <= now }.max() ?? now
-        let fenetre = debut...max(debut, derniere)
+        let derniere = echantillons.lazy.map(\.date).filter { $0 >= debut && $0 <= now }.max()
+        let fenetre = Self.fenetreJourCourant(debut: debut, derniereMesure: derniere, maintenant: now)
         let faits = CalculScoreJournalier.faits(
             depuis: echantillons, fenetre: fenetre, couvertureMin: Self.couvertureMinAffichage
         ) ?? Self.faitsNeutres
