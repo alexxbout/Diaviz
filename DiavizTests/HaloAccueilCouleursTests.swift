@@ -54,23 +54,23 @@ struct HaloAccueilCouleursTests {
     }
 }
 
-/// Couleur du halo d'un lancement à l'autre : jamais de bleu tant qu'un
-/// score existe, transition seulement si la couleur change.
+/// Couleur de la carte du score : bleue tant que le jour n'a pas de score
+/// fiable, transition seulement si la couleur change.
 struct CouleurHaloTests {
 
     @Test("Score du jour représentatif : c'est sa couleur")
     func scoreDuJour() {
-        #expect(CouleurHalo.scoreCouleur(scoreDuJour: 72, dernierScoreConnu: 84) == 72)
+        #expect(CouleurHalo.scoreCouleur(scoreDuJour: 72) == 72)
     }
 
-    @Test("Jour pas encore représentatif mais historique : couleur du dernier score, pas le bleu")
-    func dernierScoreConnu() {
-        #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil, dernierScoreConnu: 84) == 84)
+    @Test("Matin : la couleur d'hier mémorisée glisse vers le bleu de la journée en cours")
+    func matinVersBleu() {
+        #expect(CouleurHalo.doitTransitionner(depuis: 84, vers: CouleurHalo.scoreCouleur(scoreDuJour: nil)))
     }
 
-    @Test("Aucune donnée : bleu (nil)")
+    @Test("Jour « En cours » ou aucune donnée : bleu (nil), jamais la couleur d'hier")
     func aucuneDonnee() {
-        #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil, dernierScoreConnu: nil) == nil)
+        #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil) == nil)
     }
 
     @Test("Même couleur qu'au lancement précédent : aucune transition")
@@ -165,8 +165,8 @@ struct TexteSurHaloTests {
 
     @Test("Le blanc est retenu dès qu'il fait au moins 90 % du contraste du noir", arguments: Array(stride(from: 0, through: 100, by: 5)))
     func preferenceBlanc(score: Int) {
-        let clair = MeshScore.contrasteMinimal(.clair, score: score)
-        let sombre = MeshScore.contrasteMinimal(.sombre, score: score)
+        let clair = MeshScore.contrasteBrut(.clair, score: score)
+        let sombre = MeshScore.contrasteBrut(.sombre, score: score)
         #expect(MeshScore.texteSurHalo(score: score) == (clair * 1.1 >= sombre ? .clair : .sombre))
     }
 
@@ -177,5 +177,121 @@ struct TexteSurHaloTests {
             // Repartir du choix du score lui-même ne le change jamais.
             #expect(MeshScore.texteSurHalo(score: score, precedent: neuf) == neuf)
         }
+    }
+}
+
+/// Cartes « Maintenant » en verre sur le halo : texte courant lisible.
+@MainActor
+struct VerreSurHaloTests {
+
+    @Test("Texte principal et secondaire ≥ 4,5:1 sur le verre, quel que soit le score", arguments: Array(stride(from: 0, through: 100, by: 5)))
+    func lisible(score: Int) {
+        let texte = MeshScore.texteSurHalo(score: score)
+        let voile = MeshScore.voileVerre(texte, score: score)
+        #expect(MeshScore.contrasteSurVerre(texte, secondaire: false, score: score, voile: voile) >= 4.5)
+        #expect(MeshScore.contrasteSurVerre(texte, secondaire: true, score: score, voile: voile) >= 4.5)
+    }
+
+    @Test("Halo bleu sans score : même garantie")
+    func sansScore() {
+        let texte = MeshScore.texteSurHalo(score: nil)
+        let voile = MeshScore.voileVerre(texte, score: nil)
+        #expect(MeshScore.contrasteSurVerre(texte, secondaire: true, score: nil, voile: voile) >= 4.5)
+    }
+
+    @Test("Voile jamais sous le minimum (plus couvrant que les pastilles)", arguments: [nil, 10, 40, 62, 90] as [Int?])
+    func voileMinimal(score: Int?) {
+        let texte = MeshScore.texteSurHalo(score: score)
+        #expect(MeshScore.voileVerre(texte, score: score) >= MeshScore.voileVerreMinimal)
+    }
+
+    @Test("Relevé des contrastes (rapport)")
+    func releve() {
+        for score in [nil, 15, 40, 62, 85] as [Int?] {
+            let texte = MeshScore.texteSurHalo(score: score)
+            let voile = MeshScore.voileVerre(texte, score: score)
+            let p = MeshScore.contrasteSurVerre(texte, secondaire: false, score: score, voile: voile)
+            let s = MeshScore.contrasteSurVerre(texte, secondaire: true, score: score, voile: voile)
+            print("RELEVE score=\(score.map(String.init) ?? "-") texte=\(texte) voile=\(String(format: "%.2f", voile)) principal=\(String(format: "%.1f", p)) secondaire=\(String(format: "%.1f", s))")
+        }
+    }
+}
+
+/// Dégradé animé de la carte du score : points continus et amples, couleurs bornées.
+@MainActor
+struct BlobsScoreTests {
+
+    @Test("Points continus, y compris avec un temps de l'ordre de 10⁹ s")
+    func continuite() {
+        let base = Date.now.timeIntervalSinceReferenceDate
+        for k in 0..<2000 {
+            let s = base + Double(k) * 0.37
+            let a = BlobsScore.points(temps: s), b = BlobsScore.points(temps: s + 1.0 / 120)
+            for (p, q) in zip(a, b) { #expect(max(abs(p.x - q.x), abs(p.y - q.y)) < 0.01) }
+        }
+    }
+
+    @Test("Le point central parcourt la carte, sans jamais croiser un bord")
+    func amplitudeSansPli() {
+        var xs: [Float] = [], ys: [Float] = []
+        for k in 0..<20000 {
+            let p = BlobsScore.points(temps: Double(k) * 0.173, agitation: k % 3 == 0 ? 2.5 : 1)
+            xs.append(p[4].x); ys.append(p[4].y)
+            #expect(p[4].x > 0.15 && p[4].x < 0.85 && p[4].y > 0.15 && p[4].y < 0.85)
+            for i in [1, 7] { #expect(p[i].x > 0.15 && p[i].x < 0.85) }
+            for i in [3, 5] { #expect(p[i].y > 0.15 && p[i].y < 0.85) }
+        }
+        #expect(xs.min()! < 0.3 && xs.max()! > 0.7 && ys.min()! < 0.3 && ys.max()! > 0.7)
+    }
+
+    @Test("Couleurs affichées : teinte dans ± 24,5° du score", arguments: [15, 40, 62, 85])
+    func couleursBornees(score: Int) {
+        let reference = CouleurScore.hue(pour: score)
+        for k in 0..<500 {
+            for c in BlobsScore.couleursBrutes(pour: score, temps: Double(k) * 1.37) {
+                #expect(abs(ecartTeinte(c, reference)) <= 25.0 / 360 + 0.002)
+            }
+        }
+    }
+
+    @Test("Le temps parcouru à l'ouverture est continu (changements de vitesse compris)")
+    func ouvertureContinue() {
+        for chargement in [nil, 0.1, 0.5, 1.4, 5] as [TimeInterval?] {
+            var precedent = VitesseOuvertureHalo.tempsParcouru(a: 0, chargementTermine: chargement)
+            for k in 1...6000 {
+                let t = Double(k) * 0.001
+                let v = VitesseOuvertureHalo.tempsParcouru(a: t, chargementTermine: chargement)
+                #expect(v - precedent >= 0 && v - precedent <= VitesseOuvertureHalo.vitesseRapide * 0.001 + 1e-6)
+                precedent = v
+            }
+        }
+    }
+
+    @Test("Extrêmes : teintes dans ± 24,5°, moyenne sur la teinte du score", arguments: [15, 40, 62, 85])
+    func teintesBornees(score: Int) {
+        let reference = CouleurScore.hue(pour: score)
+        let ecarts = BlobsScore.paletteBrute(pour: score).map { ecartTeinte($0, reference) }
+        for d in ecarts { #expect(abs(d) <= 25.0 / 360 + 0.002) }
+        #expect(abs(ecarts.reduce(0, +) / Double(ecarts.count)) < 0.01)
+    }
+
+    @Test("RELEVE contraste du texte sur les taches")
+    func releve() {
+        for score in [nil, 0, 10, 15, 25, 40, 55, 62, 70, 85, 100] as [Int?] {
+            let t = MeshScore.texteSurHalo(score: score)
+            print("RELEVE3 \(score.map(String.init) ?? "-") \(t) min=\(MeshScore.contrasteMinimal(t, score: score)) voile=\(BlobsScore.voile(BlobsScore.paletteBrute(pour: score), texte: t))")
+        }
+    }
+
+    private func ecartTeinte(_ c: CouleurRVB, _ reference: Double) -> Double {
+        let maxi = max(c.r, c.g, c.b), mini = min(c.r, c.g, c.b), delta = maxi - mini
+        var h: Double
+        if maxi == c.r { h = ((c.g - c.b) / delta).truncatingRemainder(dividingBy: 6) }
+        else if maxi == c.g { h = (c.b - c.r) / delta + 2 }
+        else { h = (c.r - c.g) / delta + 4 }
+        h /= 6
+        var d = h - reference
+        d -= d.rounded()
+        return d
     }
 }

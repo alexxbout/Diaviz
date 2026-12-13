@@ -76,7 +76,7 @@ struct CourbeInsightVue: View {
         .chartYScale(domain: domaineY)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
-        .frame(height: Self.hauteur)
+        .frame(minHeight: Self.hauteur, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Courbe de glycémie")
         .accessibilityValue(courbe.pic.map { "Pic à \(Int($0.valeur.rounded())) milligrammes par décilitre" } ?? "")

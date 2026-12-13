@@ -15,7 +15,8 @@ struct ContenuHalo: Equatable {
     /// Score dont le halo prend la couleur : celui du jour, sinon le dernier
     /// score connu. `nil` (halo bleu) seulement sans aucune donnée.
     let scoreCouleur: Int?
-    /// « Bonne », « Moyenne »… ou « En cours » sans score.
+    /// « Bonne », « Moyenne »…, « Provisoire » (3 à 6 h de données, carte
+    /// bleue) ou « En cours » sans score.
     let libelle: String
     /// « 9 h de données », ou « 1 h de données · hier 84 ».
     let sousTexte: String
@@ -29,6 +30,13 @@ struct ContenuHalo: Equatable {
     /// Insuline active (unités).
     let insulineActive: Double
     let libelleAccessibilite: String
+
+    /// Durée de données lisible : « 4 h 50 », « 6 h », « 0 h 25 ».
+    nonisolated static func duree(_ heures: Double) -> String {
+        let total = Int((max(0, heures) * 60).rounded(.down))
+        let h = total / 60, m = total % 60
+        return m == 0 ? "\(h) h" : "\(h) h \(String(format: "%02d", m))"
+    }
 
     /// Pendant le premier chargement : rien d'affirmé, mais le halo garde
     /// la couleur mémorisée au lancement précédent.
@@ -53,11 +61,12 @@ nonisolated enum CouleurHalo {
 
     private static let cle = "accueil.halo.scoreCouleur"
 
-    /// Score qui donne sa couleur au halo : celui du jour s'il est
-    /// représentatif, sinon le dernier score connu (dernier jour complet).
-    /// `nil` seulement sans aucun score : halo bleu.
-    static func scoreCouleur(scoreDuJour: Int?, dernierScoreConnu: Int?) -> Int? {
-        scoreDuJour ?? dernierScoreConnu
+    /// Score qui donne sa couleur à la carte : celui du jour, seulement
+    /// quand il est représentatif. Jour « En cours » (moins de 6 h de
+    /// données, le matin) ou aucune donnée : `nil`, carte bleue — pas la
+    /// couleur d'hier (retour du 13 décembre 2026 sur la carte héros).
+    static func scoreCouleur(scoreDuJour: Int?) -> Int? {
+        scoreDuJour
     }
 
     /// Une transition de couleur n'a lieu que si la couleur change.
@@ -74,34 +83,43 @@ nonisolated enum CouleurHalo {
     }
 }
 
-/// Haut de l'accueil : le mesh du score remplit l'écran derrière le grand
-/// titre, puis se fond dans le fond de page. Porte le score du jour (sans
-/// carte autour), les 7 derniers jours et trois pastilles en verre.
+/// Haut de l'accueil, variante « carte héros » : le mesh du score dans une
+/// grande carte en tête (sur le fond de page standard). Elle porte le score
+/// du jour, les 7 derniers jours et, en bas, une bande de verre avec les
+/// trois valeurs du jour. Les cartes « Maintenant » suivent, opaques.
 ///
-/// **Premier chargement de la session** : le halo est déjà là, bleu, pendant
+/// **Premier chargement de la session** : la carte est déjà là, pendant
 /// le squelette. Quand le score arrive, la couleur glisse vers celle du score
 /// (mélange perceptuel, jamais par le vert), le chiffre monte, les barres
-/// montent en cascade, puis les pastilles apparaissent. Une seule fois :
+/// montent en cascade, puis la bande des valeurs apparaît. Une seule fois :
 /// l'accueil reste en vie d'un onglet à l'autre, et `pret` ne repasse jamais
 /// à faux. « Réduire les animations » : simple fondu de couleur.
-struct HaloAccueil: View {
+struct HaloAccueil<Maintenant: View>: View {
 
     let contenu: ContenuHalo
     /// Première lecture locale prête (`ChargementAccueil.pret`).
     let pret: Bool
     let onTap: () -> Void
+    /// Cartes « Maintenant » (rappel de lente, resucrage, épisodes) : posées
+    /// sur le halo, donc en verre, avec le texte calculé du halo. Le halo les
+    /// couvre entièrement ; son fondu commence sous elles.
+    let maintenant: Maintenant
 
-    init(contenu: ContenuHalo, pret: Bool, onTap: @escaping () -> Void) {
+    init(
+        contenu: ContenuHalo, pret: Bool, onTap: @escaping () -> Void,
+        @ViewBuilder maintenant: () -> Maintenant
+    ) {
         self.contenu = contenu
         self.pret = pret
         self.onTap = onTap
+        self.maintenant = maintenant()
     }
 
     /// Police du grand chiffre. Changer ici pour comparer.
-    static let policeScore: PoliceScoreHalo = .standard
+    static var policeScore: PoliceScoreHalo { .arrondie }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .largeTitle) private var tailleScore: CGFloat = 96
+    @ScaledMetric(relativeTo: .largeTitle) private var tailleScore: CGFloat = 72
 
     /// Début de la transition couleur mémorisée → couleur du score. `nil` :
     /// pas de transition (même couleur, ou page déjà prête).
@@ -121,13 +139,6 @@ struct HaloAccueil: View {
     @State private var ouverture: Date?
     @State private var chargementTermine: TimeInterval?
 
-    /// Hauteur de mesh ajoutée au-dessus (zone de statut, rebond du défilement).
-    private static let debordHaut: CGFloat = 420
-    /// Hauteur de mesh sous le bloc, sur laquelle le halo se fond dans la page
-    /// et sous laquelle passent les premières cartes.
-    private static let debordBas: CGFloat = 260
-    private static let hauteurFondu: CGFloat = 340
-
     private var affiche: ContenuHalo { revele ? contenu : .chargement(scoreCouleur: scoreDepart) }
 
     /// Couleur du texte, calculée par contraste sur les vraies couleurs du
@@ -136,44 +147,13 @@ struct HaloAccueil: View {
     @State private var texte: TexteSurHalo = MeshScore.texteSurHalo(score: CouleurHalo.lire())
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            EnTetePage(titre: "Accueil", couleurSurHalo: texte.couleur)
-
-            Button(action: onTap) { blocScore }
-                .buttonStyle(.plain)
-                .disabled(!revele)
-                .padding(.horizontal)
-                .padding(.top, 18)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(affiche.libelleAccessibilite)
-                .accessibilityHint(revele ? "Ouvre les détails du score" : "")
-                .accessibilityAddTraits(.isButton)
-
-            pastilles
-                .padding(.horizontal)
-                .padding(.top, 20)
-                .opacity(apparu ? 1 : 0)
-                .offset(y: apparu || reduceMotion ? 0 : 10)
-                .animation(
-                    animerArrivee ? (reduceMotion ? .easeInOut(duration: 0.4) : .spring(duration: 0.5).delay(0.65)) : nil,
-                    value: apparu
-                )
+        VStack(alignment: .leading, spacing: 12) {
+            carteScore
+            // Cartes « Maintenant » : sur le fond de page, donc opaques.
+            maintenant
         }
-        .padding(.bottom, 24)
-        .foregroundStyle(texte.couleur)
-        .animation(.easeInOut(duration: 0.3), value: texte)
-        .background(alignment: .top) {
-            FondHalo(
-                depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition,
-                ouverture: ouverture, chargementTermine: chargementTermine,
-                debordHaut: Self.debordHaut
-            )
-                .mask(masqueFondu)
-                .padding(.top, -Self.debordHaut)
-                .padding(.bottom, -Self.debordBas)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .padding(.horizontal)
+        .padding(.top, 8)
         .onAppear {
             // Page déjà prête (retour sur l'onglet, aperçus) : tout est en
             // place, sans animation.
@@ -193,11 +173,69 @@ struct HaloAccueil: View {
             chargementTermine = Date().timeIntervalSince(ouverture)
             demarrerArrivee()
         }
-        .onChange(of: affiche.scoreCouleur, initial: true) { _, couleur in
+        .onChange(of: affiche.scoreCouleur, initial: true) { ancienne, couleur in
             texte = MeshScore.texteSurHalo(score: couleur, precedent: texte)
             guard revele else { return }
             CouleurHalo.enregistrer(couleur)
+            // En cours de journée (score devenu fiable : bleu → couleur du
+            // score), glissement doux par mélange perceptuel.
+            if ancienne != couleur, debutTransition == nil || !animerArrivee {
+                scoreDepart = ancienne
+                debutTransition = .now
+            }
         }
+    }
+
+    // MARK: Carte du score
+
+    private static var rayonCarte: CGFloat { 28 }
+    /// Mouvement du dégradé un peu plus vif que sur l'ancien halo : sur une
+    /// carte plus petite, la vitesse d'origine paraissait figée.
+    private static var vitesseMesh: Double { 1 }   // taches lentes (retour du 13 déc. 2026 : trop rapide)
+
+    /// La carte entière ouvre le détail du score.
+    private var carteScore: some View {
+        let forme = RoundedRectangle(cornerRadius: Self.rayonCarte, style: .continuous)
+        return Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 16) {
+                blocScore
+
+                bandeValeurs
+                    .opacity(apparu ? 1 : 0)
+                    .offset(y: apparu || reduceMotion ? 0 : 10)
+                    .animation(
+                        animerArrivee ? (reduceMotion ? .easeInOut(duration: 0.4) : .spring(duration: 0.5).delay(0.65)) : nil,
+                        value: apparu
+                    )
+            }
+            .padding(18)
+            .foregroundStyle(texte.couleur)
+            .animation(.easeInOut(duration: 0.3), value: texte)
+            .background {
+                FondHalo(
+                    depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition,
+                    ouverture: ouverture, chargementTermine: chargementTermine,
+                    vitesse: Self.vitesseMesh
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .clipShape(forme)
+            .contentShape(forme)
+        }
+        .buttonStyle(.plain)
+        .disabled(!revele)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(libelleAccessibiliteCarte)
+        .accessibilityHint(revele ? "Ouvre les détails du score" : "")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var libelleAccessibiliteCarte: String {
+        let cible = affiche.tempsDansCible.map { "dans la cible \(Int($0.rounded())) pour cent" }
+            ?? "dans la cible : pas encore assez de données"
+        let insuline = affiche.insulineActive.formatted(.number.precision(.fractionLength(1)))
+        return "\(affiche.libelleAccessibilite). Aujourd'hui : \(cible), \(affiche.hypos) hypo\(affiche.hypos > 1 ? "s" : ""), insuline active \(insuline) unité"
     }
 
     // MARK: Arrivée du score
@@ -277,87 +315,65 @@ struct HaloAccueil: View {
                     .contentTransition(.numericText(value: Double(score)))
             }
         } else {
-            Text("—")
+            // Tiret court : en police arrondie très grasse, le tiret long
+            // devenait une barre épaisse qui ressemblait à un chargement.
+            Text("–")
                 .opacity(pret ? 1 : 0.6)
         }
     }
 
-    // MARK: Pastilles
+    // MARK: Valeurs du jour
 
-    private var pastilles: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                pastille(
-                    valeur: affiche.tempsDansCible.map { "\(Int($0.rounded()))\u{202F}%" } ?? "—",
-                    titre: "Dans la cible",
-                    accessibilite: affiche.tempsDansCible.map { "Dans la cible : \(Int($0.rounded())) pour cent aujourd'hui" }
-                        ?? "Dans la cible : pas encore assez de données aujourd'hui"
-                )
-                pastille(
-                    valeur: "\(affiche.hypos)",
-                    titre: affiche.hypos > 1 ? "Hypos" : "Hypo",
-                    accessibilite: "\(affiche.hypos) hypo\(affiche.hypos > 1 ? "s" : "") aujourd'hui"
-                )
-                pastille(
-                    valeur: "\(affiche.insulineActive.formatted(.number.precision(.fractionLength(1))))\u{202F}u",
-                    titre: "Insuline active",
-                    accessibilite: "Insuline active : \(affiche.insulineActive.formatted(.number.precision(.fractionLength(1)))) unité"
-                )
-            }
+    /// Bande de verre unique en bas de la carte : les trois valeurs du jour,
+    /// séparées par de fins traits.
+    private var bandeValeurs: some View {
+        HStack(spacing: 0) {
+            valeur(
+                affiche.tempsDansCible.map { "\(Int($0.rounded()))\u{202F}%" } ?? "—",
+                titre: "Dans la cible"
+            )
+            trait
+            valeur("\(affiche.hypos)", titre: affiche.hypos > 1 ? "Hypos" : "Hypo")
+            trait
+            valeur(
+                "\(affiche.insulineActive.formatted(.number.precision(.fractionLength(1))))\u{202F}u",
+                titre: "Insuline active"
+            )
         }
-    }
-
-    private func pastille(valeur: String, titre: String, accessibilite: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(valeur)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(titre)
-                .font(.caption)
-                .foregroundStyle(texte.secondaire)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 10)
         // Verre légèrement assombri sous du texte blanc (éclairci sous du
         // texte sombre) : sur un mesh très lumineux, le verre seul
         // s'éclaircit et le texte blanc ne se lit plus.
         .glassEffect(
             .regular.tint(texte == .clair ? .black.opacity(0.14) : .white.opacity(0.22)),
-            in: NiveauCarte.imbriquee.forme
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilite)
     }
 
-    // MARK: Fondu vers la page
+    private var trait: some View {
+        Rectangle()
+            .fill(texte.couleur.opacity(0.28))
+            .frame(width: 1)
+            .padding(.vertical, 4)
+    }
 
-    /// Fondu du bas du halo vers le fond de page.
-    ///
-    /// Cause de la « ligne droite » de la première version : un dégradé à
-    /// trois arrêts sur 260 pt, dont la pente changeait brusquement au premier
-    /// arrêt — l'œil y voyait un bord horizontal. Ici : fondu plus long (environ
-    /// 40 % de la hauteur visible du halo) suivant une courbe en S
-    /// (smoothstep, échantillonnée finement), sans cassure de pente ni au
-    /// début ni à la fin. Le grain masque le reste du banding.
-    private var masqueFondu: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(.black)
-            LinearGradient(stops: Self.arretsFondu, startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.hauteurFondu)
+    private func valeur(_ valeur: String, titre: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(titre)
+                .font(.caption)
+                .foregroundStyle(texte.secondaire)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(valeur)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Opacité 1 → 0 en courbe smoothstep, 16 arrêts.
-    private static let arretsFondu: [Gradient.Stop] = (0...16).map { i in
-        let x = Double(i) / 16
-        let lisse = x * x * x * (x * (x * 6 - 15) + 10)   // smootherstep
-        return .init(color: .black.opacity(1 - lisse), location: x)
-    }
 }
 
 /// Fond animé du halo : le mesh du score (`MeshScore`), en mouvement lent
@@ -373,6 +389,8 @@ struct FondHalo: View {
     /// affichage, le mesh tourne alors à sa vitesse habituelle.
     var ouverture: Date? = nil
     var chargementTermine: TimeInterval? = nil
+    /// Multiplicateur de la vitesse du mouvement (1 = habituelle).
+    var vitesse: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -383,30 +401,22 @@ struct FondHalo: View {
     /// Décale le motif de bruit par rapport aux bandeaux d'analyse.
     private static let graineGrain: Float = 311
 
-    /// Part du mesh au-dessus de l'écran (débord sous la zone de statut).
-    var debordHaut: CGFloat = 0
 
     var body: some View {
-        GeometryReader { geo in
-        let debutVisible = Float(geo.size.height > 0 ? min(0.6, debordHaut / geo.size.height) : 0)
         TimelineView(.animation(minimumInterval: nil, paused: enPause)) { contexte in
-            // « Réduire les animations » : mesh immobile, seul le fondu de
+            // « Réduire les animations » : taches immobiles, seul le fondu de
             // couleur du premier chargement reste.
-            let phase = reduceMotion ? 0 : phase(a: contexte.date)
             Rectangle().fill(
-                MeshScore.gradientTransition(
-                    depart: depart, arrivee: arrivee,
-                    progres: progres(a: contexte.date), phase: phase,
-                    amplitude: MeshScore.amplitudeHalo,
-                    luminosite: MeshScore.luminositeHalo,
-                    debutVisible: debutVisible,
-                    agitation: reduceMotion ? 1 : agitation(a: contexte.date)
+                BlobsScore.gradient(
+                    depart: depart, arrivee: arrivee, progres: progres(a: contexte.date),
+                    temps: reduceMotion ? 0 : temps(a: contexte.date),
+                    agitation: reduceMotion || ouverture == nil ? 1
+                        : VitesseOuvertureHalo.agitation(a: contexte.date.timeIntervalSince(ouverture!), chargementTermine: chargementTermine)
                 )
             )
             // Même grain que les bandeaux d'analyse (`EnTeteAnalyse`, shader
-            // `grainDiaviz`), mêmes intensités : bruit calculé, stable d'une
-            // image à l'autre, appliqué au dégradé et non en calque. Coupé
-            // avec « Réduire la transparence ».
+            // `grainDiaviz`), mêmes intensités. Coupé avec « Réduire la
+            // transparence ».
             .colorEffect(
                 ShaderLibrary.grainDiaviz(
                     .float(reduceTransparency ? 0 : (colorScheme == .dark ? 0.09 : 0.06)),
@@ -414,24 +424,17 @@ struct FondHalo: View {
                 )
             )
         }
-        }
     }
 
-    /// Phase du mesh. À l'ouverture, intégrale du profil de vitesse : rapide
-    /// pendant le chargement, puis décélération continue, sans saut.
-    private func phase(a date: Date) -> Double {
-        guard let ouverture else { return MeshScore.phase(date: date) }
+    /// Temps du mouvement, en secondes. À l'ouverture, intégrale du profil
+    /// de vitesse : plus rapide pendant le chargement, puis décélération
+    /// continue, sans saut.
+    private func temps(a date: Date) -> Double {
+        guard let ouverture else { return date.timeIntervalSinceReferenceDate * vitesse }
         let parcouru = VitesseOuvertureHalo.tempsParcouru(
             a: date.timeIntervalSince(ouverture), chargementTermine: chargementTermine
         )
-        return MeshScore.phase(date: ouverture) + parcouru / MeshScore.dureeBoucle * 2 * .pi
-    }
-
-    private func agitation(a date: Date) -> Float {
-        guard let ouverture else { return 1 }
-        return Float(VitesseOuvertureHalo.agitation(
-            a: date.timeIntervalSince(ouverture), chargementTermine: chargementTermine
-        ))
+        return (ouverture.timeIntervalSinceReferenceDate + parcouru) * vitesse
     }
 
     /// Mesh immobile et transition finie : inutile de redessiner.
@@ -460,7 +463,9 @@ struct FondHalo: View {
                 libelleAccessibilite: "Score du jour : 78 sur 100"
             ),
             pret: true, onTap: {}
-        )
+        ) {
+            CarteLenteRappel(etat: .doux, contexte: .mockDoux, compacte: true)
+        }
         Spacer(minLength: 600)
     }
     .background(Color(.systemGroupedBackground))
@@ -477,7 +482,9 @@ struct FondHalo: View {
                 libelleAccessibilite: "Score du jour : 48 sur 100"
             ),
             pret: true, onTap: {}
-        )
+        ) {
+            CarteLenteRappel(etat: .doux, contexte: .mockDoux, compacte: true)
+        }
         Spacer(minLength: 600)
     }
     .background(Color(.systemGroupedBackground))

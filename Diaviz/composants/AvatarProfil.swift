@@ -32,8 +32,10 @@ struct AvatarProfil: View {
                     .resizable()
                     .scaledToFill()
             } else {
+                // Fond de carte : blanc en clair, gris foncé en sombre. Un blanc
+                // fixe rendait l'initiale (gris clair en sombre) invisible.
                 Circle()
-                    .fill(Color.white)
+                    .fill(Color(.secondarySystemGroupedBackground))
                     .overlay {
                         Text(initiale)
                             .font(.system(size: taille * 0.42, weight: .bold))

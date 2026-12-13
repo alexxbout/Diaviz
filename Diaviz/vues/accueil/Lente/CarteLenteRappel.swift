@@ -148,6 +148,9 @@ struct CarteLenteRappel: View {
     /// prévue et dose, bouton d'ajout à droite.
     var compacte: Bool = false
 
+    /// Posée sur le halo : verre, texte calculé du halo.
+    @Environment(\.verreSurHalo) private var verreSurHalo
+
     // MARK: - Corps
 
     var body: some View {
@@ -165,12 +168,15 @@ struct CarteLenteRappel: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(titre)
                         .font(.subheadline.bold())
-                        .foregroundStyle(couleurTitre)
+                        // Sur le halo, le titre suit le contraste calculé :
+                        // l'urgence reste portée par l'icône et le bouton.
+                        .foregroundStyle(verreSurHalo == nil ? couleurTitre : verreSurHalo.principal)
                     Text("\(sousTitre) · \(formate(contexte.doseHabituelle)) u")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(verreSurHalo.secondaire)
                         .monospacedDigit()
-                        .lineLimit(2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -193,7 +199,7 @@ struct CarteLenteRappel: View {
         .padding(.trailing, 6)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCarte()
+        .surfaceMaintenant()
         .accessibilityElement(children: .contain)
     }
 

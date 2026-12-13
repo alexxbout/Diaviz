@@ -499,17 +499,26 @@ struct AccueilVue: View {
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
+            // En-tête standard, comme les autres onglets.
+            EnTetePage(titre: "Accueil")
             ScrollView {
                 VStack(spacing: 0) {
-                    // Halo : le mesh du score remplit le haut de l'écran
-                    // derrière le grand titre et se fond dans la page. Déjà là
-                    // (bleu) pendant le chargement ; sa propre arrivée animée
-                    // au premier chargement de la session.
+                    // Carte du score : le mesh du score dans une grande carte
+                    // en tête. Déjà là (bleu ou couleur mémorisée) pendant le
+                    // chargement ; sa propre arrivée animée au premier
+                    // chargement de la session.
                     HaloAccueil(
                         contenu: contenuHalo,
                         pret: chargement.pret,
                         onTap: { jourDetailScore = aujourdhui }
-                    )
+                    ) {
+                        // Cartes « Maintenant », sur le fond de page (opaques).
+                        if chargement.pret {
+                            cartesMaintenant
+                                .transition(.opacity)
+                        }
+                    }
 
                     // Une seule bascule squelette → contenu réel, en fondu
                     // court, quand la première lecture locale est prête
@@ -527,12 +536,11 @@ struct AccueilVue: View {
                         }
                     }
                     .animation(.easeInOut(duration: 0.25), value: chargement.pret)
-                    .padding(.bottom, 16)
+                    .padding(.top, 20)
+                    .padding(.bottom, 40)
                 }
             }
-            // Le halo monte sous la barre d'état : pas de barre de
-            // navigation vide ni d'effet de bord de défilement par-dessus.
-            .scrollEdgeEffectHidden(true, for: .top)
+            }
             .toolbar(.hidden, for: .navigationBar)
             .background(Color(.systemGroupedBackground))
             .onChange(of: cleRepasARevoir, initial: true) {
@@ -764,12 +772,13 @@ struct AccueilVue: View {
         insightASupprimer = nil
     }
 
-    /// Jour mis en avant par la carte score = `jourAffiche` du service : le jour
-    /// métabolique en cours s'il est significatif (≥ 6h de données), sinon le
-    /// dernier jour complet (bascule sur la veille le matin). Sert aussi d'ancre
-    /// pour le tap → détail.
+    /// Jour ouvert par le tap sur la carte du score : toujours le jour
+    /// métabolique en cours (retour du 13 décembre 2026 : le détail s'ouvrait
+    /// sur la veille et le jour provisoire était inaccessible).
     private var aujourdhui: Date {
-        scoreService.jourAffiche
+        // La carte montre toujours le jour en cours (« En cours »,
+        // « Provisoire » ou le score) : le détail s'ouvre donc sur lui.
+        scoreService.jourCourant
     }
 
     // MARK: - Halo
@@ -780,8 +789,11 @@ struct AccueilVue: View {
     /// « En cours » et le score d'hier en rappel. Jamais de score partiel
     /// trompeur le matin.
     private var contenuHalo: ContenuHalo {
-        let significatif = scoreService.jourCourantSignificatif
-        let score: Int? = significatif ? scoreService.scoreDuJour : nil
+        let etat = scoreService.etatJourCourant
+        let significatif = etat == .fiable
+        let provisoire = etat == .provisoire
+        // Dès 3 h : chiffre provisoire, carte bleue ; dès 6 h : couleur.
+        let score: Int? = etat == .enCours ? nil : scoreService.scoreDuJour
         let semaine = scoreService.historiqueSept(jusquA: scoreService.jourCourant).map(\.score)
         var historique = semaine
         // Barre du jour : vide tant que le score n'est pas représentatif.
@@ -789,28 +801,31 @@ struct AccueilVue: View {
         let hier = semaine.count >= 2 ? semaine[semaine.count - 2] : nil
         // Heures de CGM réellement reçues aujourd'hui (et non heures écoulées
         // depuis 6 h) : avec le différé de ~3 h, la différence est réelle.
-        let heures = Int(scoreService.heuresDonneesJourCourant.rounded(.down))
-        let libelleHeures = "\(heures) h de données"
+        let heuresDonnees = scoreService.heuresDonneesJourCourant
+        let heures = Int(heuresDonnees.rounded(.down))
+        let libelleHeures = "\(ContenuHalo.duree(heuresDonnees)) de données"
         let sousTexte = significatif
             ? libelleHeures
             : ([libelleHeures] + [hier.map { "hier \($0)" }].compactMap { $0 }).joined(separator: " · ")
-        let libelle = score.map(ContenuCarteScore.libelleQualitatif) ?? "En cours"
+        let libelle = provisoire ? "Provisoire" : (score.map(ContenuCarteScore.libelleQualitatif) ?? "En cours")
+        let minutes = Int((heuresDonnees * 60).rounded(.down)) % 60
+        let dureeParlee = "\(heures) heure\(heures > 1 ? "s" : "")\(minutes > 0 ? " \(minutes)" : "") de données"
         let accessibilite = score.map {
-            "Score du jour : \($0) sur 100, \(heures) heures de données, journée \(libelle.lowercased())"
-        } ?? "Score du jour indisponible, \(heures) heures de données\(hier.map { ", hier \($0) sur 100" } ?? "")"
+            provisoire
+                ? "Score provisoire : \($0) sur 100, \(dureeParlee)"
+                : "Score du jour : \($0) sur 100, \(dureeParlee), journée \(libelle.lowercased())"
+        } ?? "Score du jour indisponible, \(dureeParlee)\(hier.map { ", hier \($0) sur 100" } ?? "")"
         return ContenuHalo(
             score: score,
-            // Couleur : le score du jour, sinon le dernier jour complet. Bleu
-            // seulement sans aucun score.
-            scoreCouleur: CouleurHalo.scoreCouleur(
-                scoreDuJour: score,
-                dernierScoreConnu: scoreService.scoreAffiche
-            ),
+            // Carte héros : couleur du score du jour seulement. Jour « En
+            // cours » (le matin, moins de 6 h de données) : bleu, pas la
+            // couleur d'hier (retour du 13 décembre 2026).
+            scoreCouleur: CouleurHalo.scoreCouleur(scoreDuJour: significatif ? score : nil),
             libelle: libelle,
             sousTexte: sousTexte,
             historique: historique,
             pourcentageJour: scoreService.heuresDataDuJour / 24,
-            tempsDansCible: significatif ? scoreService.partielDuJour.faits.tir : nil,
+            tempsDansCible: score != nil ? scoreService.partielDuJour.faits.tir : nil,
             hypos: metriques.hyposAujourdhui,
             insulineActive: iobService.iobCourant,
             libelleAccessibilite: accessibilite
@@ -831,9 +846,6 @@ struct AccueilVue: View {
 
     private var contenuSousHalo: some View {
         VStack(spacing: 28) {
-            cartesMaintenant
-                .padding(.horizontal)
-
             // « À regarder » — mêmes tendances que l'ancienne pile, en
             // carrousel. Masqué quand il n'y a rien.
             CarrouselInsights(
@@ -873,8 +885,9 @@ struct AccueilVue: View {
     }
 
     /// Ce qui demande une action maintenant, en lignes compactes juste sous
-    /// le halo (elles mordent sur son fondu) : rappel de lente, dernier
-    /// resucrage, épisodes en cours. Rien n'est affiché sans objet.
+    /// la carte du score (opaques hors du halo, `surfaceMaintenant`) : rappel
+    /// de lente, dernier resucrage, épisodes en cours. Rien n'est affiché
+    /// sans objet.
     private var cartesMaintenant: some View {
         VStack(spacing: 10) {
             // Rappel de lente — visible uniquement dans la fenêtre de rappel
@@ -888,7 +901,6 @@ struct AccueilVue: View {
                     onTapAjouter: { sheetLenteOuverte = true },
                     compacte: true
                 )
-                .ombreMaintenant()
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -906,7 +918,6 @@ struct AccueilVue: View {
                     onTap: { afficherResucrages = true },
                     compacte: true
                 )
-                .ombreMaintenant()
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -958,13 +969,6 @@ struct AccueilVue: View {
     }
 }
 
-private extension View {
-    /// Petite ombre neutre des lignes « maintenant » : elles passent sur le
-    /// fondu coloré du halo. Jamais d'ombre colorée.
-    func ombreMaintenant() -> some View {
-        shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 3)
-    }
-}
 
 #if DEBUG
 #Preview("Avec profil complet") {

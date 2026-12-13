@@ -40,53 +40,111 @@ struct CarteInsight: View {
     /// ne servait qu'à laisser voir la pile).
     var opaque: Bool = false
 
+    /// Présentation en une ligne des cartes d'état sans graphique
+    /// (`estEtatSimple`) : icône, titre, valeur en couleur de statut, chevron.
+    var compacte: Bool = false
+
+    /// Carte d'état : la donnée clé n'est qu'une conclusion en toutes lettres
+    /// (« Stable »), sans chiffre ni graphique — une ligne lui suffit.
+    static func estEtatSimple(_ insight: Insight) -> Bool {
+        if case .iconeEtTexte = insight.microVisuel { return true }
+        return false
+    }
+
     var body: some View {
+        if compacte, case let .iconeEtTexte(_, valeur) = insight.microVisuel {
+            ligneCompacte(valeur: valeur)
+        } else {
+            carteComplete
+        }
+    }
+
+    /// Une ligne : icône de catégorie, titre, valeur colorée et chevron ; le
+    /// message éventuel en seconde ligne.
+    private func ligneCompacte(valeur: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: insight.icone ?? insight.categorie.icone)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(insight.couleur)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(insight.titre)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if !insight.message.isEmpty {
+                    Text(insight.message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Text(valeur)
+                .font(.body.weight(.bold))
+                .foregroundStyle(insight.couleur)
+                .lineLimit(1)
+            if insight.destination != nil {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: NiveauCarte.carte.forme)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(insight.titre) : \(valeur)\(insight.message.isEmpty ? "" : ". \(insight.message)")")
+        .accessibilityHint(insight.destination == nil ? "" : "Voir le détail")
+    }
+
+    private var carteComplete: some View {
         VStack(alignment: .leading, spacing: 6) {
 
-            // MARK: 1. Barre de titre — titre à gauche, lien à droite
-            // Titre aligné sur `CarteScoreQuotidien` (15pt semibold),
-            // tous deux tintés à la couleur de la catégorie. Le lien
-            // « Voir l'analyse → » est placé à droite de la barre pour
-            // libérer le bas de la carte au profit du message — et
-            // pour reprendre le pattern « chevron / action » de la
-            // carte de score (icône + titre à gauche, action à droite).
+            // MARK: 1. Barre de titre — icône et titre sur une ligne,
+            // chevron gris à droite (toute la carte est touchable). Le lien
+            // texte « Voir l'analyse → » prenait la moitié de la largeur et
+            // repliait le titre sur deux lignes (retour du 13 déc. 2026).
             HStack(spacing: 6) {
-                Image(systemName: insight.icone ?? insight.categorie.icone)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(insight.couleur)
-                    .accessibilityHidden(true)
+                // Carte d'état : la grande icône centrée suffit, pas de
+                // doublon dans l'en-tête.
+                if !Self.estEtatSimple(insight) {
+                    Image(systemName: insight.icone ?? insight.categorie.icone)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(insight.couleur)
+                        .accessibilityHidden(true)
+                }
                 Text(insight.titre)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
 
                 Spacer(minLength: 8)
 
-                // Pas de destination = pas de lien trompeur (l'alerte
+                // Pas de destination = pas de chevron trompeur (l'alerte
                 // porte déjà tout : chiffre, jours, seuil).
                 if insight.destination != nil {
-                    Text(insight.libelleLien ?? "Voir l'analyse →")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(insight.couleur)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
             }
 
-            // Pousse la donnée clé au centre vertical de la carte.
-            Spacer(minLength: 0)
-
-            // MARK: 2. Donnée clé — dominante, centrée horizontalement
-            // `MicroVisuelInsight` se charge du centrage horizontal via
-            // sa propre `frame(maxWidth: .infinity)`.
-            MicroVisuelInsight(
-                type: insight.microVisuel,
-                couleur: insight.couleur
-            )
-
-            // Espace symétrique sous la donnée clé — la pousse au
-            // centre vertical entre le titre et le bloc message/lien.
-            Spacer(minLength: 0)
+            if case .courbe = insight.microVisuel {
+                // Courbe : elle occupe toute la hauteur libre de la carte.
+                MicroVisuelInsight(type: insight.microVisuel, couleur: insight.couleur)
+                    .padding(.top, 4)
+            } else {
+                // Donnée clé (ou icône + conclusion) centrée dans la carte.
+                Spacer(minLength: 0)
+                MicroVisuelInsight(type: insight.microVisuel, couleur: insight.couleur)
+                Spacer(minLength: 0)
+            }
 
             // MARK: 3. Message — explication courte, 2 lignes max
-            // Absent sur les cartes de courbe et de verdict : rien dessous.
             if !insight.message.isEmpty {
                 Text(insight.message)
                     .font(.callout)

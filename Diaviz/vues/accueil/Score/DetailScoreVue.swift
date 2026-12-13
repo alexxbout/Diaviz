@@ -102,7 +102,9 @@ struct DetailScoreVue: View {
         if service.estJourCourant(jourConsulte) {
             // Jour en cours : score seulement s'il est significatif (≥ 6h de
             // données), sinon nil → cercle « — » au lieu d'un faux « 0 ».
-            return service.jourCourantSignificatif ? service.partielDuJour : nil
+            // Dès 3 h de données : score provisoire (libellé « Provisoire »),
+            // comme la carte de l'accueil.
+            return service.etatJourCourant == .enCours ? nil : service.partielDuJour
         }
         return service.score(pour: jourConsulte)
     }
@@ -145,7 +147,10 @@ struct DetailScoreVue: View {
                         Button {
                             afficherEmpreinte = true
                         } label: {
-                            CercleScoreDetail(score: scoreCourant?.score)
+                            CercleScoreDetail(
+                                score: scoreCourant?.score,
+                                provisoire: service.estJourCourant(jourConsulte) && service.etatJourCourant == .provisoire
+                            )
                                 .frame(width: 88, height: 88)
                         }
                         .buttonStyle(.glass)
@@ -163,11 +168,12 @@ struct DetailScoreVue: View {
                     BarresSemaine(
                         jourConsulte: jourConsulte,
                         jourEnCours: service.jourCourant,
+                        jourEnCoursProvisoire: service.etatJourCourant == .provisoire,
                         scorePourJour: { jour in
-                            // Jour en cours : score partiel seulement s'il est
-                            // significatif (sinon barre vide, pas un faux 0).
+                            // Jour en cours : score dès qu'il est provisoire
+                            // (barre bleue), sinon barre vide, pas un faux 0).
                             if service.estJourCourant(jour) {
-                                return service.scoreDuJourSignificatif
+                                return service.scoreDuJourMontrable
                             }
                             return service.score(pour: jour)?.score
                         },
@@ -216,6 +222,7 @@ struct DetailScoreVue: View {
     /// (`CarteScoreQuotidien`).
     private var libelleQualitatif: String {
         guard let score = scoreCourant?.score else { return "Indisponible" }
+        if service.estJourCourant(jourConsulte), service.etatJourCourant == .provisoire { return "Provisoire" }
         switch score {
         case 90...:    return "Très bonne"
         case 70..<90:  return "Bonne"
@@ -356,12 +363,18 @@ private struct CartePage<Content: View>: View {
 /// `CouleurScore.couleur(pour:)` pour l'ombre.
 private struct CercleScoreDetail: View {
     let score: Int?
+    /// Score provisoire (3 à 6 h de données) : chiffre affiché, cercle bleu
+    /// comme la carte de l'accueil.
+    var provisoire = false
+
+    /// Score dont le cercle prend la couleur (`nil` = bleu).
+    private var scoreCouleur: Int? { provisoire ? nil : score }
 
     var body: some View {
         ZStack {
             TimelineView(.animation) { contexte in
                 MeshScore.gradient(
-                    pour: score,
+                    pour: scoreCouleur,
                     phase: MeshScore.phase(date: contexte.date)
                 )
                 .clipShape(Circle())
@@ -383,8 +396,8 @@ private struct CercleScoreDetail: View {
     }
 
     private var couleurOmbre: Color {
-        guard let score else { return .gray }
-        return CouleurScore.couleur(pour: score)
+        guard let scoreCouleur else { return .gray }
+        return CouleurScore.couleur(pour: scoreCouleur)
     }
 
     private var libelleAccessibilite: String {

@@ -94,6 +94,8 @@ struct CarteEpisodeEnCours: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduireAnimations
     @State private var synthese: SyntheseEpisode?
+    /// Posée sur le halo de l'accueil : verre, texte calculé du halo.
+    @Environment(\.verreSurHalo) private var verreSurHalo
 
     var body: some View {
         if episode.estEncoreDansLeHub {
@@ -109,7 +111,11 @@ struct CarteEpisodeEnCours: View {
 
     private var contenu: some View {
         let avancement = CalculEpisodesDeclares.avancement(episode.bornes, maintenant: Date())
-        let teinteJour: Color = avancement.depasse ? .orange : .primary
+        // Sur le halo, le texte suit le contraste calculé ; la catégorie et
+        // le dépassement restent portés par l'icône, la bordure et la barre.
+        let surHalo = verreSurHalo != nil
+        let teinteJour: Color = avancement.depasse && !surHalo ? .orange : verreSurHalo.principal
+        let teinteCategorie: Color = surHalo ? verreSurHalo.principal : TeinteEpisode.couleur
         let forme = NiveauCarte.carte.forme
         return Button(action: onDetail) {
             VStack(alignment: .leading, spacing: 0) {
@@ -122,7 +128,7 @@ struct CarteEpisodeEnCours: View {
                     Text(episode.categorie.libelle.uppercased())
                         .font(.footnote.weight(.bold))
                         .tracking(0.6)
-                        .foregroundStyle(TeinteEpisode.couleur)
+                        .foregroundStyle(teinteCategorie)
                     Spacer(minLength: 8)
                     Text(ligneJour(avancement))
                         .font(.subheadline.weight(.semibold))
@@ -130,12 +136,12 @@ struct CarteEpisodeEnCours: View {
                         .monospacedDigit()
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(verreSurHalo.tertiaire)
                 }
 
                 Text(episode.titreAffiche)
                     .font(.title2.bold())
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(verreSurHalo.principal)
                     .lineLimit(2)
                     .padding(.top, 8)
 
@@ -146,7 +152,7 @@ struct CarteEpisodeEnCours: View {
                 } else {
                     Text(depuis)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(verreSurHalo.secondaire)
                         .padding(.top, 6)
                 }
 
@@ -158,7 +164,7 @@ struct CarteEpisodeEnCours: View {
                         if let basDeCarte {
                             Text(basDeCarte)
                                 .font(.subheadline)
-                                .foregroundStyle(fait != nil ? .primary : .secondary)
+                                .foregroundStyle(fait != nil ? verreSurHalo.principal : verreSurHalo.secondaire)
                                 .monospacedDigit()
                         }
                         Spacer(minLength: 8)
@@ -167,7 +173,7 @@ struct CarteEpisodeEnCours: View {
                                 .font(.subheadline.weight(.semibold))
                                 .buttonStyle(.bordered)
                                 .buttonBorderShape(.capsule)
-                                .tint(.primary)
+                                .tint(verreSurHalo.principal)
                         }
                     }
                     .padding(.top, 12)
@@ -176,11 +182,16 @@ struct CarteEpisodeEnCours: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                forme.fill(Color(.secondarySystemGroupedBackground))
-                forme.fill(LinearGradient(
-                    colors: [TeinteEpisode.couleur.opacity(0.14), TeinteEpisode.couleur.opacity(0.06)],
-                    startPoint: .top, endPoint: .bottom
-                ))
+                if let verreSurHalo {
+                    // Verre en arrière-plan : le contenu reste plein.
+                    forme.fill(.clear).glassEffect(.regular.tint(verreSurHalo.teinte), in: forme)
+                } else {
+                    forme.fill(Color(.secondarySystemGroupedBackground))
+                    forme.fill(LinearGradient(
+                        colors: [TeinteEpisode.couleur.opacity(0.14), TeinteEpisode.couleur.opacity(0.06)],
+                        startPoint: .top, endPoint: .bottom
+                    ))
+                }
             }
             .overlay(forme.strokeBorder(TeinteEpisode.couleur, lineWidth: 3))
             .contentShape(forme)
