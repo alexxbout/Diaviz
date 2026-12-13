@@ -63,6 +63,11 @@ struct CouleurHaloTests {
         #expect(CouleurHalo.scoreCouleur(scoreDuJour: 72) == 72)
     }
 
+    @Test("Matin : la couleur d'hier mémorisée glisse vers le bleu de la journée en cours")
+    func matinVersBleu() {
+        #expect(CouleurHalo.doitTransitionner(depuis: 84, vers: CouleurHalo.scoreCouleur(scoreDuJour: nil)))
+    }
+
     @Test("Jour « En cours » ou aucune donnée : bleu (nil), jamais la couleur d'hier")
     func aucuneDonnee() {
         #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil) == nil)
