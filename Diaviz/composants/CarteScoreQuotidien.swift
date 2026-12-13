@@ -307,23 +307,27 @@ enum MeshScore {
         // verticale (gap minimal 0.08 entre rangées 1/2 garanti).
         let ampX: Float = 0.09
         let ampY: Float = 0.05
-        let t = Float(p)
+        // Trigonométrie en Double : la phase vaut environ 10⁹ radians (temps
+        // depuis 2001). En Float, l'écart entre deux valeurs représentables y
+        // est de 64 rad : les points restaient figés ~50 s puis sautaient
+        // d'un coup (« coupure » vue le 13 décembre 2026).
+        let t = p
         // Agitation de l'ouverture : un glissement **commun** à tous les
         // points mobiles (intérieurs, et points de bord le long de leur bord,
         // jamais les coins). Commun, il ne change pas l'ordre des points :
         // aucun croisement, aucun pli du mesh.
         let surplus = max(0, agitation - 1) / 1.5
-        let dx = 0.13 * surplus * sin(0.7 * t)
-        let dy = 0.10 * surplus * cos(0.55 * t)
+        let dx = 0.13 * surplus * Float(sin(0.7 * t))
+        let dy = 0.10 * surplus * Float(cos(0.55 * t))
         func lissajous(
             _ base: SIMD2<Float>,
-            _ freqX: Float,
-            _ freqY: Float,
-            _ dephasage: Float
+            _ freqX: Double,
+            _ freqY: Double,
+            _ dephasage: Double
         ) -> SIMD2<Float> {
             SIMD2(
-                base.x + ampX * cos(freqX * t + dephasage),
-                base.y + ampY * sin(freqY * t + dephasage)
+                base.x + ampX * Float(cos(freqX * t + dephasage)),
+                base.y + ampY * Float(sin(freqY * t + dephasage))
             )
         }
         return [
@@ -374,7 +378,7 @@ enum MeshScore {
     /// Pire contraste du texte sur les zones du halo qui sont derrière lui.
     static func contrasteMinimal(_ texte: TexteSurHalo, score: Int?) -> Double {
         phasesEchantillon.flatMap { phase in
-            let couleurs = composantes(pour: score, phase: phase, amplitude: amplitudeHalo, luminosite: luminositeHalo)
+            let couleurs = composantesOrganiques(pour: score, phase: phase)
             return pointsSousTexte.map { ContrasteWCAG.rapport(texte.couleurRVB, couleurs[$0]) }
         }.min() ?? 1
     }

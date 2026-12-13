@@ -108,10 +108,14 @@ struct CarteInsight: View {
             // texte « Voir l'analyse → » prenait la moitié de la largeur et
             // repliait le titre sur deux lignes (retour du 13 déc. 2026).
             HStack(spacing: 6) {
-                Image(systemName: insight.icone ?? insight.categorie.icone)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(insight.couleur)
-                    .accessibilityHidden(true)
+                // Carte d'état : la grande icône centrée suffit, pas de
+                // doublon dans l'en-tête.
+                if !Self.estEtatSimple(insight) {
+                    Image(systemName: insight.icone ?? insight.categorie.icone)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(insight.couleur)
+                        .accessibilityHidden(true)
+                }
                 Text(insight.titre)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
@@ -129,41 +133,23 @@ struct CarteInsight: View {
                 }
             }
 
-            if case let .iconeEtTexte(_, valeur) = insight.microVisuel {
-                // MARK: Carte d'état — la conclusion en grand, à gauche sous
-                // le titre, sans seconde icône ; puis la ligne secondaire.
-                Text(valeur)
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(insight.couleur)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+            if case .courbe = insight.microVisuel {
+                // Courbe : elle occupe toute la hauteur libre de la carte.
+                MicroVisuelInsight(type: insight.microVisuel, couleur: insight.couleur)
                     .padding(.top, 4)
-                if !insight.message.isEmpty {
-                    Text(insight.message)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 0)
             } else {
-                // Pousse la donnée clé au centre vertical de la carte.
+                // Donnée clé (ou icône + conclusion) centrée dans la carte.
                 Spacer(minLength: 0)
-
-                // MARK: 2. Donnée clé — dominante, centrée horizontalement
-                MicroVisuelInsight(
-                    type: insight.microVisuel,
-                    couleur: insight.couleur
-                )
-
+                MicroVisuelInsight(type: insight.microVisuel, couleur: insight.couleur)
                 Spacer(minLength: 0)
+            }
 
-                // MARK: 3. Message — explication courte, 2 lignes max
-                if !insight.message.isEmpty {
-                    Text(insight.message)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
+            // MARK: 3. Message — explication courte, 2 lignes max
+            if !insight.message.isEmpty {
+                Text(insight.message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
         }
         .padding(16)

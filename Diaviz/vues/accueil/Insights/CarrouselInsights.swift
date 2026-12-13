@@ -21,6 +21,8 @@ struct CarrouselInsights: View {
     /// Hauteur naturelle de chaque carte du carrousel : toutes prennent celle
     /// de la plus haute, sans hauteur fixe arbitraire.
     @State private var hauteurs: [UUID: CGFloat] = [:]
+    /// Hauteur minimale des cartes : assez pour une courbe lisible.
+    @ScaledMetric(relativeTo: .body) private var hauteurMin: CGFloat = 210
     /// Part de la carte suivante visible à droite.
     private static let apercuSuivante: CGFloat = 24
     private static let espacement: CGFloat = 12
@@ -47,8 +49,13 @@ struct CarrouselInsights: View {
                 if insights.count == 1, let seule = insights.first {
                     // Une seule tendance : pleine largeur, sans carrousel, à
                     // la hauteur de son contenu (une ligne pour un état).
-                    carte(seule, compacte: CarteInsight.estEtatSimple(seule))
+                    // Un état seul reste en une ligne ; les autres cartes
+                    // prennent la hauteur du carrousel.
+                    let compacte = CarteInsight.estEtatSimple(seule)
+                    carte(seule, compacte: compacte)
                         .frame(maxWidth: .infinity)
+                        .frame(height: compacte ? nil : max(hauteurMin, hauteurs[seule.id] ?? 0))
+                        .background { mesure(seule) }
                         .padding(.horizontal)
                 } else if insights.allSatisfy(CarteInsight.estEtatSimple) {
                     // Que des états : des lignes empilées, pas de carrousel
@@ -86,19 +93,23 @@ struct CarrouselInsights: View {
     /// dépasse de 24 pt à droite. Hauteur commune : celle de la carte la plus
     /// haute, mesurée sur une copie invisible à sa taille naturelle.
     private func carteDefilante(_ insight: Insight) -> some View {
-        let hauteurCommune = insights.compactMap { hauteurs[$0.id] }.max()
+        let hauteurCommune = max(hauteurMin, insights.compactMap { hauteurs[$0.id] }.max() ?? 0)
         return carte(insight)
             .containerRelativeFrame(.horizontal) { largeur, _ in
                 largeur - Self.marge - Self.espacement - Self.apercuSuivante
             }
             .frame(height: hauteurCommune)
-            .background {
-                CarteInsight(insight: insight, opaque: true)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .hidden()
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { hauteurs[insight.id] = $0 }
-                    .accessibilityHidden(true)
-            }
+            .background { mesure(insight) }
+    }
+
+    /// Copie invisible à la taille naturelle de la carte, pour la hauteur
+    /// commune (une carte plus haute que le minimum l'impose à toutes).
+    private func mesure(_ insight: Insight) -> some View {
+        CarteInsight(insight: insight, opaque: true)
+            .fixedSize(horizontal: false, vertical: true)
+            .hidden()
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { hauteurs[insight.id] = $0 }
+            .accessibilityHidden(true)
     }
 
     private func carte(_ insight: Insight, compacte: Bool = false) -> some View {

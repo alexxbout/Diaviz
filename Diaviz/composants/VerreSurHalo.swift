@@ -98,7 +98,7 @@ extension MeshScore {
     static func contrasteSurVerre(_ texte: TexteSurHalo, secondaire: Bool, score: Int?, voile: Double) -> Double {
         let opaciteTexte = secondaire ? texte.opaciteSecondaire : 1
         return phasesEchantillonVerre.flatMap { phase in
-            composantes(pour: score, phase: phase, amplitude: amplitudeHalo, luminosite: luminositeHalo).map { halo in
+            composantesOrganiques(pour: score, phase: phase).map { halo in
                 let fond = couleurSousVerre(halo, texte: texte, voile: voile)
                 let t = texte.couleurRVB
                 let lettre = CouleurRVB(

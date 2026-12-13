@@ -404,12 +404,9 @@ struct FondHalo: View {
             // couleur du premier chargement reste.
             let phase = reduceMotion ? 0 : phase(a: contexte.date)
             Rectangle().fill(
-                MeshScore.gradientTransition(
+                MeshScore.gradientOrganique(
                     depart: depart, arrivee: arrivee,
                     progres: progres(a: contexte.date), phase: phase,
-                    amplitude: MeshScore.amplitudeHalo,
-                    luminosite: MeshScore.luminositeHalo,
-                    debutVisible: debutVisible,
                     agitation: reduceMotion ? 1 : agitation(a: contexte.date)
                 )
             )

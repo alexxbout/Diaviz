@@ -216,3 +216,82 @@ struct VerreSurHaloTests {
         }
     }
 }
+
+/// Mouvement organique de la carte du score : continu, sans pli, borné.
+@MainActor
+struct MeshOrganiqueTests {
+
+    private func ecartMax(_ a: [SIMD2<Float>], _ b: [SIMD2<Float>]) -> Float {
+        zip(a, b).map { max(abs($0.x - $1.x), abs($0.y - $1.y)) }.max() ?? 0
+    }
+
+    @Test("Positions continues, y compris avec une phase de l'ordre de 10⁹ rad")
+    func continuite() {
+        let base = MeshScore.phase(date: .now) * 1.4
+        for k in 0..<2000 {
+            let t = base + Double(k) * 0.37
+            let a = MeshScore.pointsOrganiques(phase: t)
+            let b = MeshScore.pointsOrganiques(phase: t + 0.002)
+            #expect(ecartMax(a, b) < 0.002)
+        }
+    }
+
+    @Test("Le temps parcouru à l'ouverture est continu (changements de vitesse compris)")
+    func ouvertureContinue() {
+        for chargement in [nil, 0.1, 0.5, 1.4, 5] as [TimeInterval?] {
+            var precedent = VitesseOuvertureHalo.tempsParcouru(a: 0, chargementTermine: chargement)
+            for k in 1...6000 {
+                let t = Double(k) * 0.001
+                let v = VitesseOuvertureHalo.tempsParcouru(a: t, chargementTermine: chargement)
+                // Vitesse au plus 4× la base : pas plus de 0,004 s par milliseconde.
+                #expect(v - precedent >= 0 && v - precedent <= 0.0041)
+                precedent = v
+            }
+        }
+    }
+
+    @Test("Aucun point ne croise un voisin, sur une longue simulation et pendant l'ouverture")
+    func sansPli() {
+        for k in 0..<20000 {
+            let t = Double(k) * 0.173
+            let agitation: Float = k % 3 == 0 ? 2.5 : 1
+            let p = MeshScore.pointsOrganiques(phase: t, agitation: agitation)
+            for ligne in 0..<4 {
+                for colonne in 0..<3 {
+                    #expect(p[ligne * 4 + colonne].x < p[ligne * 4 + colonne + 1].x)
+                }
+            }
+            for colonne in 0..<4 {
+                for ligne in 0..<3 {
+                    #expect(p[ligne * 4 + colonne].y < p[(ligne + 1) * 4 + colonne].y)
+                }
+            }
+        }
+    }
+
+    @Test("Teintes dans ± 24,5° autour du score, couleur moyenne inchangée", arguments: [15, 40, 62, 85])
+    func teintesBornees(score: Int) {
+        let reference = CouleurScore.hue(pour: score)
+        var somme = 0.0, n = 0.0
+        for k in 0..<400 {
+            for c in MeshScore.composantesOrganiques(pour: score, phase: Double(k) * 0.91) {
+                let d = ecartTeinte(c, reference)
+                #expect(abs(d) <= 25.0 / 360 + 0.002)
+                somme += d; n += 1
+            }
+        }
+        #expect(abs(somme / n) < 0.01)
+    }
+
+    private func ecartTeinte(_ c: CouleurRVB, _ reference: Double) -> Double {
+        let maxi = max(c.r, c.g, c.b), mini = min(c.r, c.g, c.b), delta = maxi - mini
+        var h: Double
+        if maxi == c.r { h = ((c.g - c.b) / delta).truncatingRemainder(dividingBy: 6) }
+        else if maxi == c.g { h = (c.b - c.r) / delta + 2 }
+        else { h = (c.r - c.g) / delta + 4 }
+        h /= 6
+        var d = h - reference
+        d -= d.rounded()
+        return d
+    }
+}
