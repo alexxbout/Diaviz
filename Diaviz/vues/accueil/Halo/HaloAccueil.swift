@@ -74,14 +74,15 @@ nonisolated enum CouleurHalo {
     }
 }
 
-/// Haut de l'accueil : le mesh du score remplit l'écran derrière le grand
-/// titre, puis se fond dans le fond de page. Porte le score du jour (sans
-/// carte autour), les 7 derniers jours et trois pastilles en verre.
+/// Haut de l'accueil, variante « carte héros » : le mesh du score dans une
+/// grande carte en tête (sur le fond de page standard). Elle porte le score
+/// du jour, les 7 derniers jours et, en bas, une bande de verre avec les
+/// trois valeurs du jour. Les cartes « Maintenant » suivent, opaques.
 ///
-/// **Premier chargement de la session** : le halo est déjà là, bleu, pendant
+/// **Premier chargement de la session** : la carte est déjà là, pendant
 /// le squelette. Quand le score arrive, la couleur glisse vers celle du score
 /// (mélange perceptuel, jamais par le vert), le chiffre monte, les barres
-/// montent en cascade, puis les pastilles apparaissent. Une seule fois :
+/// montent en cascade, puis la bande des valeurs apparaît. Une seule fois :
 /// l'accueil reste en vie d'un onglet à l'autre, et `pret` ne repasse jamais
 /// à faux. « Réduire les animations » : simple fondu de couleur.
 struct HaloAccueil<Maintenant: View>: View {
@@ -109,11 +110,7 @@ struct HaloAccueil<Maintenant: View>: View {
     static var policeScore: PoliceScoreHalo { .standard }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-    @ScaledMetric(relativeTo: .largeTitle) private var tailleScore: CGFloat = 96
-    /// Hauteur des cartes « Maintenant » (0 sans carte).
-    @State private var hauteurMaintenant: CGFloat = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var tailleScore: CGFloat = 72
 
     /// Début de la transition couleur mémorisée → couleur du score. `nil` :
     /// pas de transition (même couleur, ou page déjà prête).
@@ -133,18 +130,6 @@ struct HaloAccueil<Maintenant: View>: View {
     @State private var ouverture: Date?
     @State private var chargementTermine: TimeInterval?
 
-    /// Hauteur de mesh ajoutée au-dessus (zone de statut, rebond du défilement).
-    private static var debordHaut: CGFloat { 420 }
-
-    /// Longueur du fondu vers la page. Il se termine au bas du halo, avant la
-    /// section suivante (« À regarder », « Résumé ») : aucun texte de la page
-    /// n'est jamais posé dessus. Plus court en sombre, où il passe par l'ambre
-    /// jusqu'au noir (`fonduSombreHalo`).
-    private var hauteurFondu: CGFloat { colorScheme == .dark ? 110 : 150 }
-    /// Le fondu commence juste avant le bas du dernier élément du halo
-    /// (pastilles ou dernière carte « Maintenant »), dans sa marge intérieure.
-    private static var chevauchementFondu: CGFloat { 14 }
-
     private var affiche: ContenuHalo { revele ? contenu : .chargement(scoreCouleur: scoreDepart) }
 
     /// Couleur du texte, calculée par contraste sur les vraies couleurs du
@@ -153,46 +138,13 @@ struct HaloAccueil<Maintenant: View>: View {
     @State private var texte: TexteSurHalo = MeshScore.texteSurHalo(score: CouleurHalo.lire())
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            EnTetePage(titre: "Accueil", couleurSurHalo: texte.couleur)
-
-            Button(action: onTap) { blocScore }
-                .buttonStyle(.plain)
-                .disabled(!revele)
-                .padding(.horizontal)
-                .padding(.top, 18)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(affiche.libelleAccessibilite)
-                .accessibilityHint(revele ? "Ouvre les détails du score" : "")
-                .accessibilityAddTraits(.isButton)
-
-            pastilles
-                .padding(.horizontal)
-                .padding(.top, 20)
-                .opacity(apparu ? 1 : 0)
-                .offset(y: apparu || reduceMotion ? 0 : 10)
-                .animation(
-                    animerArrivee ? (reduceMotion ? .easeInOut(duration: 0.4) : .spring(duration: 0.5).delay(0.65)) : nil,
-                    value: apparu
-                )
-
-            cartesMaintenant
+        VStack(alignment: .leading, spacing: 12) {
+            carteScore
+            // Cartes « Maintenant » : sur le fond de page, donc opaques.
+            maintenant
         }
-        .padding(.bottom, hauteurFondu - Self.chevauchementFondu)
-        .foregroundStyle(texte.couleur)
-        .animation(.easeInOut(duration: 0.3), value: texte)
-        .background(alignment: .top) {
-            FondHalo(
-                depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition,
-                ouverture: ouverture, chargementTermine: chargementTermine,
-                debordHaut: Self.debordHaut,
-                fonduSombre: colorScheme == .dark ? hauteurFondu : nil
-            )
-                .mask(masqueFondu)
-                .padding(.top, -Self.debordHaut)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .padding(.horizontal)
+        .padding(.top, 8)
         .onAppear {
             // Page déjà prête (retour sur l'onglet, aperçus) : tout est en
             // place, sans animation.
@@ -219,26 +171,52 @@ struct HaloAccueil<Maintenant: View>: View {
         }
     }
 
-    // MARK: Cartes « Maintenant »
+    // MARK: Carte du score
 
-    /// Verre des cartes : texte du halo et voile calculé pour qu'il se lise
-    /// (secondaire compris) partout sur le halo. Opaque avec « Réduire la
-    /// transparence ».
-    private var verre: VerreSurHalo? {
-        guard !reduceTransparency else { return nil }
-        return VerreSurHalo(texte: texte, voile: MeshScore.voileVerre(texte, score: affiche.scoreCouleur))
+    private static var rayonCarte: CGFloat { 28 }
+
+    /// La carte entière ouvre le détail du score.
+    private var carteScore: some View {
+        let forme = RoundedRectangle(cornerRadius: Self.rayonCarte, style: .continuous)
+        return Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 16) {
+                blocScore
+
+                bandeValeurs
+                    .opacity(apparu ? 1 : 0)
+                    .offset(y: apparu || reduceMotion ? 0 : 10)
+                    .animation(
+                        animerArrivee ? (reduceMotion ? .easeInOut(duration: 0.4) : .spring(duration: 0.5).delay(0.65)) : nil,
+                        value: apparu
+                    )
+            }
+            .padding(18)
+            .foregroundStyle(texte.couleur)
+            .animation(.easeInOut(duration: 0.3), value: texte)
+            .background {
+                FondHalo(
+                    depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition,
+                    ouverture: ouverture, chargementTermine: chargementTermine
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .clipShape(forme)
+            .contentShape(forme)
+        }
+        .buttonStyle(.plain)
+        .disabled(!revele)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(libelleAccessibiliteCarte)
+        .accessibilityHint(revele ? "Ouvre les détails du score" : "")
+        .accessibilityAddTraits(.isButton)
     }
 
-    private var cartesMaintenant: some View {
-        let verre = verre
-        // Pas de `GlassEffectContainer` : le verre est dessiné en arrière-plan
-        // de chaque carte (contenu plein), et un conteneur le recomposerait
-        // par-dessus le contenu.
-        return maintenant
-        .environment(\.verreSurHalo, verre)
-        .padding(.horizontal)
-        .padding(.top, hauteurMaintenant > 0 ? 14 : 0)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { hauteurMaintenant = $0 }
+    private var libelleAccessibiliteCarte: String {
+        let cible = affiche.tempsDansCible.map { "dans la cible \(Int($0.rounded())) pour cent" }
+            ?? "dans la cible : pas encore assez de données"
+        let insuline = affiche.insulineActive.formatted(.number.precision(.fractionLength(1)))
+        return "\(affiche.libelleAccessibilite). Aujourd'hui : \(cible), \(affiche.hypos) hypo\(affiche.hypos > 1 ? "s" : ""), insuline active \(insuline) unité"
     }
 
     // MARK: Arrivée du score
@@ -323,94 +301,58 @@ struct HaloAccueil<Maintenant: View>: View {
         }
     }
 
-    // MARK: Pastilles
+    // MARK: Valeurs du jour
 
-    private var pastilles: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                pastille(
-                    valeur: affiche.tempsDansCible.map { "\(Int($0.rounded()))\u{202F}%" } ?? "—",
-                    titre: "Dans la cible",
-                    accessibilite: affiche.tempsDansCible.map { "Dans la cible : \(Int($0.rounded())) pour cent aujourd'hui" }
-                        ?? "Dans la cible : pas encore assez de données aujourd'hui"
-                )
-                pastille(
-                    valeur: "\(affiche.hypos)",
-                    titre: affiche.hypos > 1 ? "Hypos" : "Hypo",
-                    accessibilite: "\(affiche.hypos) hypo\(affiche.hypos > 1 ? "s" : "") aujourd'hui"
-                )
-                pastille(
-                    valeur: "\(affiche.insulineActive.formatted(.number.precision(.fractionLength(1))))\u{202F}u",
-                    titre: "Insuline active",
-                    accessibilite: "Insuline active : \(affiche.insulineActive.formatted(.number.precision(.fractionLength(1)))) unité"
-                )
-            }
+    /// Bande de verre unique en bas de la carte : les trois valeurs du jour,
+    /// séparées par de fins traits.
+    private var bandeValeurs: some View {
+        HStack(spacing: 0) {
+            valeur(
+                affiche.tempsDansCible.map { "\(Int($0.rounded()))\u{202F}%" } ?? "—",
+                titre: "Dans la cible"
+            )
+            trait
+            valeur("\(affiche.hypos)", titre: affiche.hypos > 1 ? "Hypos" : "Hypo")
+            trait
+            valeur(
+                "\(affiche.insulineActive.formatted(.number.precision(.fractionLength(1))))\u{202F}u",
+                titre: "Insuline active"
+            )
         }
-    }
-
-    private func pastille(valeur: String, titre: String, accessibilite: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(valeur)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(titre)
-                .font(.caption)
-                .foregroundStyle(texte.secondaire)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 10)
         // Verre légèrement assombri sous du texte blanc (éclairci sous du
         // texte sombre) : sur un mesh très lumineux, le verre seul
         // s'éclaircit et le texte blanc ne se lit plus.
         .glassEffect(
             .regular.tint(texte == .clair ? .black.opacity(0.14) : .white.opacity(0.22)),
-            in: NiveauCarte.imbriquee.forme
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilite)
     }
 
-    // MARK: Fondu vers la page
+    private var trait: some View {
+        Rectangle()
+            .fill(texte.couleur.opacity(0.28))
+            .frame(width: 1)
+            .padding(.vertical, 4)
+    }
 
-    /// Fondu du bas du halo vers le fond de page.
-    ///
-    /// Clair : transparence en courbe en S (smootherstep, échantillonnée
-    /// finement), sans cassure de pente — la « ligne droite » de la première
-    /// version venait d'une cassure. Le grain masque le reste du banding.
-    ///
-    /// Sombre : pas de transparence. Un jaune rendu transparent sur du noir
-    /// tourne à l'olive ; le shader `fonduSombreHalo` assombrit lui-même le
-    /// halo jusqu'au noir de la page, en passant par l'ambre.
-    @ViewBuilder
-    private var masqueFondu: some View {
-        if colorScheme == .dark {
-            Rectangle().fill(.black)
-        } else {
-            VStack(spacing: 0) {
-                Rectangle().fill(.black)
-                LinearGradient(stops: Self.arretsFondu, startPoint: .top, endPoint: .bottom)
-                    .frame(height: hauteurFondu)
-            }
+    private func valeur(_ valeur: String, titre: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(titre)
+                .font(.caption)
+                .foregroundStyle(texte.secondaire)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(valeur)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Opacité 1 → 0 en courbe smoothstep, 16 arrêts.
-    private static var arretsFondu: [Gradient.Stop] { ArretsFonduHalo.arrets }
-}
-
-/// Arrêts du fondu clair, calculés une fois (type générique : pas de
-/// propriété statique stockée dans `HaloAccueil`).
-private enum ArretsFonduHalo {
-    static let arrets: [Gradient.Stop] = (0...16).map { i in
-        let x = Double(i) / 16
-        let lisse = x * x * x * (x * (x * 6 - 15) + 10)   // smootherstep
-        return .init(color: .black.opacity(1 - lisse), location: x)
-    }
 }
 
 /// Fond animé du halo : le mesh du score (`MeshScore`), en mouvement lent
@@ -438,9 +380,6 @@ struct FondHalo: View {
 
     /// Part du mesh au-dessus de l'écran (débord sous la zone de statut).
     var debordHaut: CGFloat = 0
-    /// Mode sombre : longueur du fondu perceptuel vers le noir, au bas du
-    /// mesh (`fonduSombreHalo`). `nil` : pas de fondu ici.
-    var fonduSombre: CGFloat? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -468,14 +407,6 @@ struct FondHalo: View {
                     .float(reduceTransparency ? 0 : (colorScheme == .dark ? 0.09 : 0.06)),
                     .float(Self.graineGrain)
                 )
-            )
-            // Après le grain : il s'éteint avec le halo, jusqu'au noir pur.
-            .colorEffect(
-                ShaderLibrary.fonduSombreHalo(
-                    .float(Float(geo.size.height - (fonduSombre ?? 0))),
-                    .float(Float(fonduSombre == nil ? geo.size.height + 10_000 : geo.size.height))
-                ),
-                isEnabled: fonduSombre != nil
             )
         }
         }

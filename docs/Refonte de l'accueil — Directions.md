@@ -82,3 +82,11 @@ Avant tout développement : maquette complète de la direction retenue, avec les
 - Séance : durée dans le titre, variation (−55) écrite sur la courbe au lieu du pic.
 - Journée chargée : à partir de 3 repas, une carte « 3 repas aujourd'hui » avec trois mini-courbes.
 - Notification à l'heure du repas + 4 h : l'app n'a aucune tâche de fond, à décider explicitement.
+
+## Essai — variante « carte héros » (piste B, 13 décembre 2026)
+
+Branche `claude/project-thread-kk9pat-carte-heros`, à l'essai sur l'iPhone. La version « halo » reste sur `claude/project-thread-kk9pat` (commit `5787907`).
+
+- Plus de halo en fond de page : en-tête « Accueil » standard, comme les autres onglets, sur le fond groupé.
+- Le score devient une grande carte en tête (coins de 28 pt) avec le dégradé du score : mêmes couleurs, grain, ouverture par la vitesse, couleur mémorisée, bleu sans score. Chiffre de 72 pt, libellé, heures de données, barres des 7 jours ; en bas, une bande de verre unique avec les trois valeurs du jour, séparées par de fins traits. Texte calculé par contraste. Toute la carte ouvre le détail du score.
+- Cartes « Maintenant » sur le fond de page, donc opaques, juste sous la carte du score. Plus de fondu.

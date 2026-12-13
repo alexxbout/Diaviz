@@ -499,18 +499,21 @@ struct AccueilVue: View {
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
+            // En-tête standard, comme les autres onglets.
+            EnTetePage(titre: "Accueil")
             ScrollView {
                 VStack(spacing: 0) {
-                    // Halo : le mesh du score remplit le haut de l'écran
-                    // derrière le grand titre et se fond dans la page. Déjà là
-                    // (bleu) pendant le chargement ; sa propre arrivée animée
-                    // au premier chargement de la session.
+                    // Carte du score : le mesh du score dans une grande carte
+                    // en tête. Déjà là (bleu ou couleur mémorisée) pendant le
+                    // chargement ; sa propre arrivée animée au premier
+                    // chargement de la session.
                     HaloAccueil(
                         contenu: contenuHalo,
                         pret: chargement.pret,
                         onTap: { jourDetailScore = aujourdhui }
                     ) {
-                        // Cartes « Maintenant », posées sur le halo (verre).
+                        // Cartes « Maintenant », sur le fond de page (opaques).
                         if chargement.pret {
                             cartesMaintenant
                                 .transition(.opacity)
@@ -533,12 +536,11 @@ struct AccueilVue: View {
                         }
                     }
                     .animation(.easeInOut(duration: 0.25), value: chargement.pret)
+                    .padding(.top, 20)
                     .padding(.bottom, 40)
                 }
             }
-            // Le halo monte sous la barre d'état : pas de barre de
-            // navigation vide ni d'effet de bord de défilement par-dessus.
-            .scrollEdgeEffectHidden(true, for: .top)
+            }
             .toolbar(.hidden, for: .navigationBar)
             .background(Color(.systemGroupedBackground))
             .onChange(of: cleRepasARevoir, initial: true) {
@@ -875,9 +877,10 @@ struct AccueilVue: View {
         )
     }
 
-    /// Ce qui demande une action maintenant, en lignes compactes posées sur
-    /// le halo (en verre, `surfaceMaintenant`) : rappel de lente, dernier
-    /// resucrage, épisodes en cours. Rien n'est affiché sans objet.
+    /// Ce qui demande une action maintenant, en lignes compactes juste sous
+    /// la carte du score (opaques hors du halo, `surfaceMaintenant`) : rappel
+    /// de lente, dernier resucrage, épisodes en cours. Rien n'est affiché
+    /// sans objet.
     private var cartesMaintenant: some View {
         VStack(spacing: 10) {
             // Rappel de lente — visible uniquement dans la fenêtre de rappel
