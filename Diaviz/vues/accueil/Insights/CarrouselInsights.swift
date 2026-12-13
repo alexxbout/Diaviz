@@ -18,8 +18,13 @@ struct CarrouselInsights: View {
     var onDemandeSuppression: ((Insight) -> Void)? = nil
     var onTap: ((Insight) -> Void)? = nil
 
-    @ScaledMetric(relativeTo: .body) private var hauteurCarte: CGFloat = 160
-    private static let largeurMax: CGFloat = 380
+    /// Hauteur naturelle de chaque carte du carrousel : toutes prennent celle
+    /// de la plus haute, sans hauteur fixe arbitraire.
+    @State private var hauteurs: [UUID: CGFloat] = [:]
+    /// Part de la carte suivante visible à droite.
+    private static let apercuSuivante: CGFloat = 24
+    private static let espacement: CGFloat = 12
+    private static let marge: CGFloat = 16
 
     @State private var positionDefilement = ScrollPosition(idType: UUID.self)
 
@@ -54,7 +59,7 @@ struct CarrouselInsights: View {
                     .padding(.horizontal)
                 } else {
                     ScrollView(.horizontal) {
-                        LazyHStack(spacing: 12) {
+                        LazyHStack(spacing: Self.espacement) {
                             ForEach(insights) { insight in
                                 carteDefilante(insight)
                                     .id(insight.id)
@@ -64,7 +69,7 @@ struct CarrouselInsights: View {
                     }
                     .scrollIndicators(.hidden)
                     .scrollTargetBehavior(.viewAligned)
-                    .contentMargins(.horizontal, 16, for: .scrollContent)
+                    .contentMargins(.horizontal, Self.marge, for: .scrollContent)
                     .scrollPosition($positionDefilement)
                     // Une nouvelle carte en tête (typiquement l'alerte) doit être
                     // celle qu'on voit.
@@ -77,14 +82,23 @@ struct CarrouselInsights: View {
         }
     }
 
-    /// Carte du carrousel : presque toute la largeur, la suivante dépasse à
-    /// droite.
+    /// Carte du carrousel : largeur de l'écran moins les marges, la suivante
+    /// dépasse de 24 pt à droite. Hauteur commune : celle de la carte la plus
+    /// haute, mesurée sur une copie invisible à sa taille naturelle.
     private func carteDefilante(_ insight: Insight) -> some View {
-        carte(insight)
+        let hauteurCommune = insights.compactMap { hauteurs[$0.id] }.max()
+        return carte(insight)
             .containerRelativeFrame(.horizontal) { largeur, _ in
-                min(Self.largeurMax, largeur - 56)
+                largeur - Self.marge - Self.espacement - Self.apercuSuivante
             }
-            .frame(height: hauteurCarte)
+            .frame(height: hauteurCommune)
+            .background {
+                CarteInsight(insight: insight, opaque: true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { hauteurs[insight.id] = $0 }
+                    .accessibilityHidden(true)
+            }
     }
 
     private func carte(_ insight: Insight, compacte: Bool = false) -> some View {

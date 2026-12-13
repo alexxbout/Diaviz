@@ -808,12 +808,10 @@ struct AccueilVue: View {
         } ?? "Score du jour indisponible, \(heures) heures de données\(hier.map { ", hier \($0) sur 100" } ?? "")"
         return ContenuHalo(
             score: score,
-            // Couleur : le score du jour, sinon le dernier jour complet. Bleu
-            // seulement sans aucun score.
-            scoreCouleur: CouleurHalo.scoreCouleur(
-                scoreDuJour: score,
-                dernierScoreConnu: scoreService.scoreAffiche
-            ),
+            // Carte héros : couleur du score du jour seulement. Jour « En
+            // cours » (le matin, moins de 6 h de données) : bleu, pas la
+            // couleur d'hier (retour du 13 décembre 2026).
+            scoreCouleur: CouleurHalo.scoreCouleur(scoreDuJour: score),
             libelle: libelle,
             sousTexte: sousTexte,
             historique: historique,

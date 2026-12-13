@@ -54,23 +54,18 @@ struct HaloAccueilCouleursTests {
     }
 }
 
-/// Couleur du halo d'un lancement à l'autre : jamais de bleu tant qu'un
-/// score existe, transition seulement si la couleur change.
+/// Couleur de la carte du score : bleue tant que le jour n'a pas de score
+/// fiable, transition seulement si la couleur change.
 struct CouleurHaloTests {
 
     @Test("Score du jour représentatif : c'est sa couleur")
     func scoreDuJour() {
-        #expect(CouleurHalo.scoreCouleur(scoreDuJour: 72, dernierScoreConnu: 84) == 72)
+        #expect(CouleurHalo.scoreCouleur(scoreDuJour: 72) == 72)
     }
 
-    @Test("Jour pas encore représentatif mais historique : couleur du dernier score, pas le bleu")
-    func dernierScoreConnu() {
-        #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil, dernierScoreConnu: 84) == 84)
-    }
-
-    @Test("Aucune donnée : bleu (nil)")
+    @Test("Jour « En cours » ou aucune donnée : bleu (nil), jamais la couleur d'hier")
     func aucuneDonnee() {
-        #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil, dernierScoreConnu: nil) == nil)
+        #expect(CouleurHalo.scoreCouleur(scoreDuJour: nil) == nil)
     }
 
     @Test("Même couleur qu'au lancement précédent : aucune transition")

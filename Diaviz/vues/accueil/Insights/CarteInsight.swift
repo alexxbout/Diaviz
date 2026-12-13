@@ -103,13 +103,10 @@ struct CarteInsight: View {
     private var carteComplete: some View {
         VStack(alignment: .leading, spacing: 6) {
 
-            // MARK: 1. Barre de titre — titre à gauche, lien à droite
-            // Titre aligné sur `CarteScoreQuotidien` (15pt semibold),
-            // tous deux tintés à la couleur de la catégorie. Le lien
-            // « Voir l'analyse → » est placé à droite de la barre pour
-            // libérer le bas de la carte au profit du message — et
-            // pour reprendre le pattern « chevron / action » de la
-            // carte de score (icône + titre à gauche, action à droite).
+            // MARK: 1. Barre de titre — icône et titre sur une ligne,
+            // chevron gris à droite (toute la carte est touchable). Le lien
+            // texte « Voir l'analyse → » prenait la moitié de la largeur et
+            // repliait le titre sur deux lignes (retour du 13 déc. 2026).
             HStack(spacing: 6) {
                 Image(systemName: insight.icone ?? insight.categorie.icone)
                     .font(.system(size: 15, weight: .semibold))
@@ -118,40 +115,55 @@ struct CarteInsight: View {
                 Text(insight.titre)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
 
                 Spacer(minLength: 8)
 
-                // Pas de destination = pas de lien trompeur (l'alerte
+                // Pas de destination = pas de chevron trompeur (l'alerte
                 // porte déjà tout : chiffre, jours, seuil).
                 if insight.destination != nil {
-                    Text(insight.libelleLien ?? "Voir l'analyse →")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(insight.couleur)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
             }
 
-            // Pousse la donnée clé au centre vertical de la carte.
-            Spacer(minLength: 0)
+            if case let .iconeEtTexte(_, valeur) = insight.microVisuel {
+                // MARK: Carte d'état — la conclusion en grand, à gauche sous
+                // le titre, sans seconde icône ; puis la ligne secondaire.
+                Text(valeur)
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(insight.couleur)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.top, 4)
+                if !insight.message.isEmpty {
+                    Text(insight.message)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            } else {
+                // Pousse la donnée clé au centre vertical de la carte.
+                Spacer(minLength: 0)
 
-            // MARK: 2. Donnée clé — dominante, centrée horizontalement
-            // `MicroVisuelInsight` se charge du centrage horizontal via
-            // sa propre `frame(maxWidth: .infinity)`.
-            MicroVisuelInsight(
-                type: insight.microVisuel,
-                couleur: insight.couleur
-            )
+                // MARK: 2. Donnée clé — dominante, centrée horizontalement
+                MicroVisuelInsight(
+                    type: insight.microVisuel,
+                    couleur: insight.couleur
+                )
 
-            // Espace symétrique sous la donnée clé — la pousse au
-            // centre vertical entre le titre et le bloc message/lien.
-            Spacer(minLength: 0)
+                Spacer(minLength: 0)
 
-            // MARK: 3. Message — explication courte, 2 lignes max
-            // Absent sur les cartes de courbe et de verdict : rien dessous.
-            if !insight.message.isEmpty {
-                Text(insight.message)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                // MARK: 3. Message — explication courte, 2 lignes max
+                if !insight.message.isEmpty {
+                    Text(insight.message)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
             }
         }
         .padding(16)

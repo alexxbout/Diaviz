@@ -53,11 +53,12 @@ nonisolated enum CouleurHalo {
 
     private static let cle = "accueil.halo.scoreCouleur"
 
-    /// Score qui donne sa couleur au halo : celui du jour s'il est
-    /// représentatif, sinon le dernier score connu (dernier jour complet).
-    /// `nil` seulement sans aucun score : halo bleu.
-    static func scoreCouleur(scoreDuJour: Int?, dernierScoreConnu: Int?) -> Int? {
-        scoreDuJour ?? dernierScoreConnu
+    /// Score qui donne sa couleur à la carte : celui du jour, seulement
+    /// quand il est représentatif. Jour « En cours » (moins de 6 h de
+    /// données, le matin) ou aucune donnée : `nil`, carte bleue — pas la
+    /// couleur d'hier (retour du 13 décembre 2026 sur la carte héros).
+    static func scoreCouleur(scoreDuJour: Int?) -> Int? {
+        scoreDuJour
     }
 
     /// Une transition de couleur n'a lieu que si la couleur change.
@@ -107,7 +108,7 @@ struct HaloAccueil<Maintenant: View>: View {
     }
 
     /// Police du grand chiffre. Changer ici pour comparer.
-    static var policeScore: PoliceScoreHalo { .standard }
+    static var policeScore: PoliceScoreHalo { .arrondie }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var tailleScore: CGFloat = 72
@@ -164,16 +165,25 @@ struct HaloAccueil<Maintenant: View>: View {
             chargementTermine = Date().timeIntervalSince(ouverture)
             demarrerArrivee()
         }
-        .onChange(of: affiche.scoreCouleur, initial: true) { _, couleur in
+        .onChange(of: affiche.scoreCouleur, initial: true) { ancienne, couleur in
             texte = MeshScore.texteSurHalo(score: couleur, precedent: texte)
             guard revele else { return }
             CouleurHalo.enregistrer(couleur)
+            // En cours de journée (score devenu fiable : bleu → couleur du
+            // score), glissement doux par mélange perceptuel.
+            if ancienne != couleur, debutTransition == nil || !animerArrivee {
+                scoreDepart = ancienne
+                debutTransition = .now
+            }
         }
     }
 
     // MARK: Carte du score
 
     private static var rayonCarte: CGFloat { 28 }
+    /// Mouvement du dégradé un peu plus vif que sur l'ancien halo : sur une
+    /// carte plus petite, la vitesse d'origine paraissait figée.
+    private static var vitesseMesh: Double { 1.4 }   // boucle de 7 s → 5 s
 
     /// La carte entière ouvre le détail du score.
     private var carteScore: some View {
@@ -196,7 +206,8 @@ struct HaloAccueil<Maintenant: View>: View {
             .background {
                 FondHalo(
                     depart: scoreDepart, arrivee: affiche.scoreCouleur, debutTransition: debutTransition,
-                    ouverture: ouverture, chargementTermine: chargementTermine
+                    ouverture: ouverture, chargementTermine: chargementTermine,
+                    vitesse: Self.vitesseMesh
                 )
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -296,7 +307,9 @@ struct HaloAccueil<Maintenant: View>: View {
                     .contentTransition(.numericText(value: Double(score)))
             }
         } else {
-            Text("—")
+            // Tiret court : en police arrondie très grasse, le tiret long
+            // devenait une barre épaisse qui ressemblait à un chargement.
+            Text("–")
                 .opacity(pret ? 1 : 0.6)
         }
     }
@@ -368,6 +381,8 @@ struct FondHalo: View {
     /// affichage, le mesh tourne alors à sa vitesse habituelle.
     var ouverture: Date? = nil
     var chargementTermine: TimeInterval? = nil
+    /// Multiplicateur de la vitesse du mouvement (1 = habituelle).
+    var vitesse: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -415,11 +430,11 @@ struct FondHalo: View {
     /// Phase du mesh. À l'ouverture, intégrale du profil de vitesse : rapide
     /// pendant le chargement, puis décélération continue, sans saut.
     private func phase(a date: Date) -> Double {
-        guard let ouverture else { return MeshScore.phase(date: date) }
+        guard let ouverture else { return MeshScore.phase(date: date) * vitesse }
         let parcouru = VitesseOuvertureHalo.tempsParcouru(
             a: date.timeIntervalSince(ouverture), chargementTermine: chargementTermine
         )
-        return MeshScore.phase(date: ouverture) + parcouru / MeshScore.dureeBoucle * 2 * .pi
+        return (MeshScore.phase(date: ouverture) + parcouru / MeshScore.dureeBoucle * 2 * .pi) * vitesse
     }
 
     private func agitation(a date: Date) -> Float {
