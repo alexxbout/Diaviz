@@ -90,3 +90,19 @@ Branche `claude/project-thread-kk9pat-carte-heros`, à l'essai sur l'iPhone. La 
 - Plus de halo en fond de page : en-tête « Accueil » standard, comme les autres onglets, sur le fond groupé.
 - Le score devient une grande carte en tête (coins de 28 pt) avec le dégradé du score : mêmes couleurs, grain, ouverture par la vitesse, couleur mémorisée, bleu sans score. Chiffre de 72 pt, libellé, heures de données, barres des 7 jours ; en bas, une bande de verre unique avec les trois valeurs du jour, séparées par de fins traits. Texte calculé par contraste. Toute la carte ouvre le détail du score.
 - Cartes « Maintenant » sur le fond de page, donc opaques, juste sous la carte du score. Plus de fondu.
+
+## Score du jour : chiffre provisoire dès 3 h (13 décembre 2026)
+
+Constat : avec le retard de ~3 h des glycémies Dexcom dans Apple Santé, le seuil de 6 h de données repoussait le score du jour vers 15 h. Décision : afficher un chiffre provisoire plus tôt, sans couleur.
+
+| Glycémies reçues depuis 06 h | Carte de l'accueil | Détail du score |
+| --- | --- | --- |
+| moins de 3 h | bleue, « — », « En cours », rappel du score d'hier | cercle « — », « Indisponible » |
+| de 3 h à moins de 6 h | **bleue**, chiffre du score, « Provisoire », « 4 h 50 de données · hier 84 », « Dans la cible » provisoire | chiffre, « Provisoire » |
+| 6 h et plus | couleur du score, qualificatif (« Bonne »…), glissement du bleu vers la couleur | chiffre, qualificatif |
+
+- Heures comptées = mesures réellement reçues × 5 min (un trou ne compte pas), pas les heures écoulées.
+- Seuils nommés dans le service du score : 3 h (provisoire), 6 h (fiable).
+- La barre du jour dans le mini-graphique reste vide tant que le score n'est pas fiable.
+- La fenêtre du jour en cours s'arrête à la dernière glycémie reçue (et non à l'heure présente) : rapportée à l'heure présente, la couverture rejetait à tort un début de journée complet. Les mesures retenues sont les mêmes, le score fiable ne change pas.
+- Accessibilité : « Score provisoire : 96 sur 100, 4 heures 50 de données ».

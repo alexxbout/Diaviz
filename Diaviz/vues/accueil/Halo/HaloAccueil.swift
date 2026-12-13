@@ -15,7 +15,8 @@ struct ContenuHalo: Equatable {
     /// Score dont le halo prend la couleur : celui du jour, sinon le dernier
     /// score connu. `nil` (halo bleu) seulement sans aucune donnée.
     let scoreCouleur: Int?
-    /// « Bonne », « Moyenne »… ou « En cours » sans score.
+    /// « Bonne », « Moyenne »…, « Provisoire » (3 à 6 h de données, carte
+    /// bleue) ou « En cours » sans score.
     let libelle: String
     /// « 9 h de données », ou « 1 h de données · hier 84 ».
     let sousTexte: String
@@ -29,6 +30,13 @@ struct ContenuHalo: Equatable {
     /// Insuline active (unités).
     let insulineActive: Double
     let libelleAccessibilite: String
+
+    /// Durée de données lisible : « 4 h 50 », « 6 h », « 0 h 25 ».
+    nonisolated static func duree(_ heures: Double) -> String {
+        let total = Int((max(0, heures) * 60).rounded(.down))
+        let h = total / 60, m = total % 60
+        return m == 0 ? "\(h) h" : "\(h) h \(String(format: "%02d", m))"
+    }
 
     /// Pendant le premier chargement : rien d'affirmé, mais le halo garde
     /// la couleur mémorisée au lancement précédent.

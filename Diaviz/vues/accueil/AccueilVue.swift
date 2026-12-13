@@ -788,8 +788,11 @@ struct AccueilVue: View {
     /// « En cours » et le score d'hier en rappel. Jamais de score partiel
     /// trompeur le matin.
     private var contenuHalo: ContenuHalo {
-        let significatif = scoreService.jourCourantSignificatif
-        let score: Int? = significatif ? scoreService.scoreDuJour : nil
+        let etat = scoreService.etatJourCourant
+        let significatif = etat == .fiable
+        let provisoire = etat == .provisoire
+        // Dès 3 h : chiffre provisoire, carte bleue ; dès 6 h : couleur.
+        let score: Int? = etat == .enCours ? nil : scoreService.scoreDuJour
         let semaine = scoreService.historiqueSept(jusquA: scoreService.jourCourant).map(\.score)
         var historique = semaine
         // Barre du jour : vide tant que le score n'est pas représentatif.
@@ -797,26 +800,31 @@ struct AccueilVue: View {
         let hier = semaine.count >= 2 ? semaine[semaine.count - 2] : nil
         // Heures de CGM réellement reçues aujourd'hui (et non heures écoulées
         // depuis 6 h) : avec le différé de ~3 h, la différence est réelle.
-        let heures = Int(scoreService.heuresDonneesJourCourant.rounded(.down))
-        let libelleHeures = "\(heures) h de données"
+        let heuresDonnees = scoreService.heuresDonneesJourCourant
+        let heures = Int(heuresDonnees.rounded(.down))
+        let libelleHeures = "\(ContenuHalo.duree(heuresDonnees)) de données"
         let sousTexte = significatif
             ? libelleHeures
             : ([libelleHeures] + [hier.map { "hier \($0)" }].compactMap { $0 }).joined(separator: " · ")
-        let libelle = score.map(ContenuCarteScore.libelleQualitatif) ?? "En cours"
+        let libelle = provisoire ? "Provisoire" : (score.map(ContenuCarteScore.libelleQualitatif) ?? "En cours")
+        let minutes = Int((heuresDonnees * 60).rounded(.down)) % 60
+        let dureeParlee = "\(heures) heure\(heures > 1 ? "s" : "")\(minutes > 0 ? " \(minutes)" : "") de données"
         let accessibilite = score.map {
-            "Score du jour : \($0) sur 100, \(heures) heures de données, journée \(libelle.lowercased())"
-        } ?? "Score du jour indisponible, \(heures) heures de données\(hier.map { ", hier \($0) sur 100" } ?? "")"
+            provisoire
+                ? "Score provisoire : \($0) sur 100, \(dureeParlee)"
+                : "Score du jour : \($0) sur 100, \(dureeParlee), journée \(libelle.lowercased())"
+        } ?? "Score du jour indisponible, \(dureeParlee)\(hier.map { ", hier \($0) sur 100" } ?? "")"
         return ContenuHalo(
             score: score,
             // Carte héros : couleur du score du jour seulement. Jour « En
             // cours » (le matin, moins de 6 h de données) : bleu, pas la
             // couleur d'hier (retour du 13 décembre 2026).
-            scoreCouleur: CouleurHalo.scoreCouleur(scoreDuJour: score),
+            scoreCouleur: CouleurHalo.scoreCouleur(scoreDuJour: significatif ? score : nil),
             libelle: libelle,
             sousTexte: sousTexte,
             historique: historique,
             pourcentageJour: scoreService.heuresDataDuJour / 24,
-            tempsDansCible: significatif ? scoreService.partielDuJour.faits.tir : nil,
+            tempsDansCible: score != nil ? scoreService.partielDuJour.faits.tir : nil,
             hypos: metriques.hyposAujourdhui,
             insulineActive: iobService.iobCourant,
             libelleAccessibilite: accessibilite

@@ -102,7 +102,9 @@ struct DetailScoreVue: View {
         if service.estJourCourant(jourConsulte) {
             // Jour en cours : score seulement s'il est significatif (≥ 6h de
             // données), sinon nil → cercle « — » au lieu d'un faux « 0 ».
-            return service.jourCourantSignificatif ? service.partielDuJour : nil
+            // Dès 3 h de données : score provisoire (libellé « Provisoire »),
+            // comme la carte de l'accueil.
+            return service.etatJourCourant == .enCours ? nil : service.partielDuJour
         }
         return service.score(pour: jourConsulte)
     }
@@ -216,6 +218,7 @@ struct DetailScoreVue: View {
     /// (`CarteScoreQuotidien`).
     private var libelleQualitatif: String {
         guard let score = scoreCourant?.score else { return "Indisponible" }
+        if service.estJourCourant(jourConsulte), service.etatJourCourant == .provisoire { return "Provisoire" }
         switch score {
         case 90...:    return "Très bonne"
         case 70..<90:  return "Bonne"

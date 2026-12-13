@@ -211,7 +211,7 @@ final class ScoreService {
     /// par jour) n'ait pas à dupliquer cette logique.
     func scoreAffiche(pour jour: Date) -> Int? {
         if estJourCourant(jour) {
-            return jourCourantSignificatif ? scoreDuJour : nil
+            return scoreDuJourMontrable
         }
         return score(pour: jour)?.score
     }
@@ -240,7 +240,30 @@ final class ScoreService {
     /// (≥ 6h de CGM réelles) ? En-deçà, on préfère mettre en avant le dernier
     /// jour complet plutôt qu'un score partiel trompeur (« 0 » le matin).
     var jourCourantSignificatif: Bool {
-        heuresDonneesJourCourant >= 6
+        etatJourCourant == .fiable
+    }
+
+    /// État du score du jour en cours, selon les heures de glycémies reçues
+    /// (décision du 13 décembre 2026, retard Dexcom de ~3 h) :
+    /// - sous 3 h : rien d'affiché (« En cours ») ;
+    /// - de 3 h à 6 h : chiffre **provisoire**, sans couleur ni qualificatif ;
+    /// - dès 6 h : score fiable, couleur et qualificatif.
+    enum EtatJourCourant: Equatable, Sendable { case enCours, provisoire, fiable }
+
+    nonisolated static let heuresProvisoire: Double = 3
+    nonisolated static let heuresFiable: Double = 6
+
+    nonisolated static func etatJour(heuresDonnees h: Double) -> EtatJourCourant {
+        h >= heuresFiable ? .fiable : (h >= heuresProvisoire ? .provisoire : .enCours)
+    }
+
+    var etatJourCourant: EtatJourCourant {
+        Self.etatJour(heuresDonnees: heuresDonneesJourCourant)
+    }
+
+    /// Score du jour en cours s'il peut être montré, même provisoire.
+    var scoreDuJourMontrable: Int? {
+        etatJourCourant == .enCours ? nil : scoreDuJour
     }
 
     /// Score du jour en cours s'il est significatif, sinon `nil` (affichage
@@ -267,7 +290,12 @@ final class ScoreService {
     var partielDuJour: ScoreJournalier {
         let now = Date()
         let debut = Self.debutJourMetabolique(pour: now)
-        let fenetre = debut...max(debut, now)
+        // Fenêtre arrêtée à la dernière glycémie reçue, pas à maintenant : avec
+        // le retard de ~3 h, la couverture rapportée à l'heure présente
+        // rejetait à tort un début de journée complet (score provisoire dès
+        // 3 h). Les mesures retenues sont les mêmes : le score ne change pas.
+        let derniere = echantillons.lazy.map(\.date).filter { $0 >= debut && $0 <= now }.max() ?? now
+        let fenetre = debut...max(debut, derniere)
         let faits = CalculScoreJournalier.faits(
             depuis: echantillons, fenetre: fenetre, couvertureMin: Self.couvertureMinAffichage
         ) ?? Self.faitsNeutres
