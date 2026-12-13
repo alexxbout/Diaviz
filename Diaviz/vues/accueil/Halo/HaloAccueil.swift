@@ -398,7 +398,14 @@ struct FondHalo: View {
         TimelineView(.animation(minimumInterval: nil, paused: enPause)) { contexte in
             // « Réduire les animations » : taches immobiles, seul le fondu de
             // couleur du premier chargement reste.
-            FondBlobs(palette: palette(a: contexte.date), temps: reduceMotion ? 0 : temps(a: contexte.date))
+            Rectangle().fill(
+                BlobsScore.gradient(
+                    depart: depart, arrivee: arrivee, progres: progres(a: contexte.date),
+                    temps: reduceMotion ? 0 : temps(a: contexte.date),
+                    agitation: reduceMotion || ouverture == nil ? 1
+                        : VitesseOuvertureHalo.agitation(a: contexte.date.timeIntervalSince(ouverture!), chargementTermine: chargementTermine)
+                )
+            )
             // Même grain que les bandeaux d'analyse (`EnTeteAnalyse`, shader
             // `grainDiaviz`), mêmes intensités. Coupé avec « Réduire la
             // transparence ».
@@ -409,15 +416,6 @@ struct FondHalo: View {
                 )
             )
         }
-    }
-
-    /// Palette du score, mélangée (perceptuel) depuis celle de `depart`
-    /// pendant la transition.
-    private func palette(a date: Date) -> [CouleurRVB] {
-        let fin = BlobsScore.palette(pour: arrivee)
-        let p = progres(a: date)
-        guard p < 1 else { return fin }
-        return zip(BlobsScore.palette(pour: depart), fin).map { MelangeCouleur.melanger($0, $1, progres: p) }
     }
 
     /// Temps du mouvement, en secondes. À l'ouverture, intégrale du profil

@@ -217,27 +217,40 @@ struct VerreSurHaloTests {
     }
 }
 
-/// Taches animées de la carte du score : trajets continus, couleurs bornées.
+/// Dégradé animé de la carte du score : points continus et amples, couleurs bornées.
 @MainActor
 struct BlobsScoreTests {
 
-    @Test("Centres continus, y compris avec un temps de l'ordre de 10⁹ s")
+    @Test("Points continus, y compris avec un temps de l'ordre de 10⁹ s")
     func continuite() {
         let base = Date.now.timeIntervalSinceReferenceDate
         for k in 0..<2000 {
             let s = base + Double(k) * 0.37
-            for tache in BlobsScore.taches {
-                let a = BlobsScore.centre(tache, s), b = BlobsScore.centre(tache, s + 1.0 / 120)
-                #expect(max(abs(a.x - b.x), abs(a.y - b.y)) < 0.01)
-            }
+            let a = BlobsScore.points(temps: s), b = BlobsScore.points(temps: s + 1.0 / 120)
+            for (p, q) in zip(a, b) { #expect(max(abs(p.x - q.x), abs(p.y - q.y)) < 0.01) }
         }
     }
 
-    @Test("Chaque tache traverse la carte (déborde à gauche et à droite)")
-    func traversee() {
-        for tache in BlobsScore.taches {
-            let xs = stride(from: 0.0, to: 600, by: 0.5).map { BlobsScore.centre(tache, $0).x }
-            #expect(xs.min()! < 0.05 && xs.max()! > 0.95)
+    @Test("Le point central parcourt la carte, sans jamais croiser un bord")
+    func amplitudeSansPli() {
+        var xs: [Float] = [], ys: [Float] = []
+        for k in 0..<20000 {
+            let p = BlobsScore.points(temps: Double(k) * 0.173, agitation: k % 3 == 0 ? 2.5 : 1)
+            xs.append(p[4].x); ys.append(p[4].y)
+            #expect(p[4].x > 0.15 && p[4].x < 0.85 && p[4].y > 0.15 && p[4].y < 0.85)
+            for i in [1, 7] { #expect(p[i].x > 0.15 && p[i].x < 0.85) }
+            for i in [3, 5] { #expect(p[i].y > 0.15 && p[i].y < 0.85) }
+        }
+        #expect(xs.min()! < 0.3 && xs.max()! > 0.7 && ys.min()! < 0.3 && ys.max()! > 0.7)
+    }
+
+    @Test("Couleurs affichées : teinte dans ± 24,5° du score", arguments: [15, 40, 62, 85])
+    func couleursBornees(score: Int) {
+        let reference = CouleurScore.hue(pour: score)
+        for k in 0..<500 {
+            for c in BlobsScore.couleursBrutes(pour: score, temps: Double(k) * 1.37) {
+                #expect(abs(ecartTeinte(c, reference)) <= 25.0 / 360 + 0.002)
+            }
         }
     }
 
@@ -254,7 +267,7 @@ struct BlobsScoreTests {
         }
     }
 
-    @Test("Teintes dans ± 24,5° autour du score, moyenne des taches sur la teinte du score", arguments: [15, 40, 62, 85])
+    @Test("Extrêmes : teintes dans ± 24,5°, moyenne sur la teinte du score", arguments: [15, 40, 62, 85])
     func teintesBornees(score: Int) {
         let reference = CouleurScore.hue(pour: score)
         let ecarts = BlobsScore.paletteBrute(pour: score).map { ecartTeinte($0, reference) }
