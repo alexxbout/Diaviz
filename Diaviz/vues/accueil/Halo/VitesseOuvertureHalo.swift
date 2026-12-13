@@ -20,7 +20,8 @@ import Foundation
 nonisolated enum VitesseOuvertureHalo {
 
     /// Vitesse pendant le chargement (× la vitesse de base).
-    static let vitesseRapide: Double = 4
+    /// 2,5 depuis les taches lentes (13 déc. 2026) : ouverture plus modérée.
+    static let vitesseRapide: Double = 2.5
     /// Durée minimale de la phase rapide : pas un simple flash si le
     /// chargement est instantané.
     static let dureeRapideMin: TimeInterval = 0.8

@@ -165,8 +165,8 @@ struct TexteSurHaloTests {
 
     @Test("Le blanc est retenu dès qu'il fait au moins 90 % du contraste du noir", arguments: Array(stride(from: 0, through: 100, by: 5)))
     func preferenceBlanc(score: Int) {
-        let clair = MeshScore.contrasteMinimal(.clair, score: score)
-        let sombre = MeshScore.contrasteMinimal(.sombre, score: score)
+        let clair = MeshScore.contrasteBrut(.clair, score: score)
+        let sombre = MeshScore.contrasteBrut(.sombre, score: score)
         #expect(MeshScore.texteSurHalo(score: score) == (clair * 1.1 >= sombre ? .clair : .sombre))
     }
 
@@ -217,22 +217,27 @@ struct VerreSurHaloTests {
     }
 }
 
-/// Mouvement organique de la carte du score : continu, sans pli, borné.
+/// Taches animées de la carte du score : trajets continus, couleurs bornées.
 @MainActor
-struct MeshOrganiqueTests {
+struct BlobsScoreTests {
 
-    private func ecartMax(_ a: [SIMD2<Float>], _ b: [SIMD2<Float>]) -> Float {
-        zip(a, b).map { max(abs($0.x - $1.x), abs($0.y - $1.y)) }.max() ?? 0
+    @Test("Centres continus, y compris avec un temps de l'ordre de 10⁹ s")
+    func continuite() {
+        let base = Date.now.timeIntervalSinceReferenceDate
+        for k in 0..<2000 {
+            let s = base + Double(k) * 0.37
+            for tache in BlobsScore.taches {
+                let a = BlobsScore.centre(tache, s), b = BlobsScore.centre(tache, s + 1.0 / 120)
+                #expect(max(abs(a.x - b.x), abs(a.y - b.y)) < 0.01)
+            }
+        }
     }
 
-    @Test("Positions continues, y compris avec une phase de l'ordre de 10⁹ rad")
-    func continuite() {
-        let base = MeshScore.phase(date: .now) * 1.4
-        for k in 0..<2000 {
-            let t = base + Double(k) * 0.37
-            let a = MeshScore.pointsOrganiques(phase: t)
-            let b = MeshScore.pointsOrganiques(phase: t + 0.002)
-            #expect(ecartMax(a, b) < 0.002)
+    @Test("Chaque tache traverse la carte (déborde à gauche et à droite)")
+    func traversee() {
+        for tache in BlobsScore.taches {
+            let xs = stride(from: 0.0, to: 600, by: 0.5).map { BlobsScore.centre(tache, $0).x }
+            #expect(xs.min()! < 0.05 && xs.max()! > 0.95)
         }
     }
 
@@ -243,44 +248,26 @@ struct MeshOrganiqueTests {
             for k in 1...6000 {
                 let t = Double(k) * 0.001
                 let v = VitesseOuvertureHalo.tempsParcouru(a: t, chargementTermine: chargement)
-                // Vitesse au plus 4× la base : pas plus de 0,004 s par milliseconde.
-                #expect(v - precedent >= 0 && v - precedent <= 0.0041)
+                #expect(v - precedent >= 0 && v - precedent <= VitesseOuvertureHalo.vitesseRapide * 0.001 + 1e-6)
                 precedent = v
             }
         }
     }
 
-    @Test("Aucun point ne croise un voisin, sur une longue simulation et pendant l'ouverture")
-    func sansPli() {
-        for k in 0..<20000 {
-            let t = Double(k) * 0.173
-            let agitation: Float = k % 3 == 0 ? 2.5 : 1
-            let p = MeshScore.pointsOrganiques(phase: t, agitation: agitation)
-            for ligne in 0..<4 {
-                for colonne in 0..<3 {
-                    #expect(p[ligne * 4 + colonne].x < p[ligne * 4 + colonne + 1].x)
-                }
-            }
-            for colonne in 0..<4 {
-                for ligne in 0..<3 {
-                    #expect(p[ligne * 4 + colonne].y < p[(ligne + 1) * 4 + colonne].y)
-                }
-            }
-        }
-    }
-
-    @Test("Teintes dans ± 24,5° autour du score, couleur moyenne inchangée", arguments: [15, 40, 62, 85])
+    @Test("Teintes dans ± 24,5° autour du score, moyenne des taches sur la teinte du score", arguments: [15, 40, 62, 85])
     func teintesBornees(score: Int) {
         let reference = CouleurScore.hue(pour: score)
-        var somme = 0.0, n = 0.0
-        for k in 0..<400 {
-            for c in MeshScore.composantesOrganiques(pour: score, phase: Double(k) * 0.91) {
-                let d = ecartTeinte(c, reference)
-                #expect(abs(d) <= 25.0 / 360 + 0.002)
-                somme += d; n += 1
-            }
+        let ecarts = BlobsScore.paletteBrute(pour: score).map { ecartTeinte($0, reference) }
+        for d in ecarts { #expect(abs(d) <= 25.0 / 360 + 0.002) }
+        #expect(abs(ecarts.reduce(0, +) / Double(ecarts.count)) < 0.01)
+    }
+
+    @Test("RELEVE contraste du texte sur les taches")
+    func releve() {
+        for score in [nil, 0, 10, 15, 25, 40, 55, 62, 70, 85, 100] as [Int?] {
+            let t = MeshScore.texteSurHalo(score: score)
+            print("RELEVE3 \(score.map(String.init) ?? "-") \(t) min=\(MeshScore.contrasteMinimal(t, score: score)) voile=\(BlobsScore.voile(BlobsScore.paletteBrute(pour: score), texte: t))")
         }
-        #expect(abs(somme / n) < 0.01)
     }
 
     private func ecartTeinte(_ c: CouleurRVB, _ reference: Double) -> Double {

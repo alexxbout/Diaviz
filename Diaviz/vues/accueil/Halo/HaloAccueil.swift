@@ -183,7 +183,7 @@ struct HaloAccueil<Maintenant: View>: View {
     private static var rayonCarte: CGFloat { 28 }
     /// Mouvement du dégradé un peu plus vif que sur l'ancien halo : sur une
     /// carte plus petite, la vitesse d'origine paraissait figée.
-    private static var vitesseMesh: Double { 1.4 }   // boucle de 7 s → 5 s
+    private static var vitesseMesh: Double { 1 }   // taches lentes (retour du 13 déc. 2026 : trop rapide)
 
     /// La carte entière ouvre le détail du score.
     private var carteScore: some View {
@@ -393,27 +393,15 @@ struct FondHalo: View {
     /// Décale le motif de bruit par rapport aux bandeaux d'analyse.
     private static let graineGrain: Float = 311
 
-    /// Part du mesh au-dessus de l'écran (débord sous la zone de statut).
-    var debordHaut: CGFloat = 0
 
     var body: some View {
-        GeometryReader { geo in
-        let debutVisible = Float(geo.size.height > 0 ? min(0.6, debordHaut / geo.size.height) : 0)
         TimelineView(.animation(minimumInterval: nil, paused: enPause)) { contexte in
-            // « Réduire les animations » : mesh immobile, seul le fondu de
+            // « Réduire les animations » : taches immobiles, seul le fondu de
             // couleur du premier chargement reste.
-            let phase = reduceMotion ? 0 : phase(a: contexte.date)
-            Rectangle().fill(
-                MeshScore.gradientOrganique(
-                    depart: depart, arrivee: arrivee,
-                    progres: progres(a: contexte.date), phase: phase,
-                    agitation: reduceMotion ? 1 : agitation(a: contexte.date)
-                )
-            )
+            FondBlobs(palette: palette(a: contexte.date), temps: reduceMotion ? 0 : temps(a: contexte.date))
             // Même grain que les bandeaux d'analyse (`EnTeteAnalyse`, shader
-            // `grainDiaviz`), mêmes intensités : bruit calculé, stable d'une
-            // image à l'autre, appliqué au dégradé et non en calque. Coupé
-            // avec « Réduire la transparence ».
+            // `grainDiaviz`), mêmes intensités. Coupé avec « Réduire la
+            // transparence ».
             .colorEffect(
                 ShaderLibrary.grainDiaviz(
                     .float(reduceTransparency ? 0 : (colorScheme == .dark ? 0.09 : 0.06)),
@@ -421,24 +409,26 @@ struct FondHalo: View {
                 )
             )
         }
-        }
     }
 
-    /// Phase du mesh. À l'ouverture, intégrale du profil de vitesse : rapide
-    /// pendant le chargement, puis décélération continue, sans saut.
-    private func phase(a date: Date) -> Double {
-        guard let ouverture else { return MeshScore.phase(date: date) * vitesse }
+    /// Palette du score, mélangée (perceptuel) depuis celle de `depart`
+    /// pendant la transition.
+    private func palette(a date: Date) -> [CouleurRVB] {
+        let fin = BlobsScore.palette(pour: arrivee)
+        let p = progres(a: date)
+        guard p < 1 else { return fin }
+        return zip(BlobsScore.palette(pour: depart), fin).map { MelangeCouleur.melanger($0, $1, progres: p) }
+    }
+
+    /// Temps du mouvement, en secondes. À l'ouverture, intégrale du profil
+    /// de vitesse : plus rapide pendant le chargement, puis décélération
+    /// continue, sans saut.
+    private func temps(a date: Date) -> Double {
+        guard let ouverture else { return date.timeIntervalSinceReferenceDate * vitesse }
         let parcouru = VitesseOuvertureHalo.tempsParcouru(
             a: date.timeIntervalSince(ouverture), chargementTermine: chargementTermine
         )
-        return (MeshScore.phase(date: ouverture) + parcouru / MeshScore.dureeBoucle * 2 * .pi) * vitesse
-    }
-
-    private func agitation(a date: Date) -> Float {
-        guard let ouverture else { return 1 }
-        return Float(VitesseOuvertureHalo.agitation(
-            a: date.timeIntervalSince(ouverture), chargementTermine: chargementTermine
-        ))
+        return (ouverture.timeIntervalSinceReferenceDate + parcouru) * vitesse
     }
 
     /// Mesh immobile et transition finie : inutile de redessiner.
