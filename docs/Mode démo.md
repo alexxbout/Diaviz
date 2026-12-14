@@ -75,3 +75,18 @@ ratio (Accueil → carte Analyse des ratios → onglet Petit déjeuner) ; séanc
 
 Recadrage : barre d'état (162 px) et barre d'onglets (300 px) retirées, largeur
 réduite à 558 px. Fichiers dans `docs/images/captures/`.
+
+**Heure de la journée.** La Démo fabrique ses données jusqu'à l'heure réelle :
+le matin, le jour en cours a trop peu de glycémies et la carte du score reste
+bleue (« En cours » sous 3 h, « Provisoire » de 3 h à 6 h). Au simulateur, il
+suffit de lancer l'app dans un fuseau horaire plus tardif, sans toucher au code
+ni à l'horloge du Mac. Exemple, 9 h à Paris donne 18 h à Brisbane :
+
+```
+xcrun simctl terminate <UDID simulateur> fr.al3xdre.diaviz.demo
+SIMCTL_CHILD_TZ=Australia/Brisbane xcrun simctl launch <UDID simulateur> fr.al3xdre.diaviz.demo
+```
+
+Choisir un fuseau où il est entre 18 h et 23 h, le même jour qu'à Paris. Les
+captures du site vitrine (`site/images/ecrans/`) ont été refaites ainsi le
+14 déc. 2026.
