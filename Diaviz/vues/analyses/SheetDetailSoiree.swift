@@ -340,9 +340,9 @@ struct SheetDetailSoiree: View {
                     }
                 }
             }
-            .chartPlotStyle { plot in
-                plot.padding(.top, 12).padding(.bottom, 6)
-            }
+            // Pas de `padding` dans un `chartPlotStyle` ici : il décale les
+            // tracés sans décaler l'axe, et la courbe se lisait ~18 mg/dL trop
+            // bas. La marge verticale vient de `domaineY` (± 20 mg/dL).
             .frame(height: 260)
             .chartOverlay { proxy in
                 GeometryReader { geo in
