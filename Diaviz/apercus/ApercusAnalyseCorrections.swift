@@ -17,7 +17,7 @@ extension AnalyseCorrections {
     /// IOB résiduel ou une semaine chargée (sensibilité accrue).
     static var mock: AnalyseCorrections {
         let base = Date(timeIntervalSinceReferenceDate: 0)
-        func jour(_ i: Int) -> Date { base.addingTimeInterval(Double(i) * 86_400) }
+        func jour(_ i: Int) -> Date { base.addingTimeInterval(Double(i + 14) * 86_400) }
 
         let corrections: [CorrectionSoir] = [
             .init(id: UUID(), date: jour(0), glycemie: 178, tendance: .hausse,      glucides: nil, dose: 2, iob: nil, sport: nil,                                                          charge: .normale,   issue: .adapte),

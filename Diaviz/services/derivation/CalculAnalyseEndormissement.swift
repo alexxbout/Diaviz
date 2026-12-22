@@ -58,7 +58,7 @@ nonisolated struct ConfigEndormissement: Sendable {
 
 /// Assembleur **B2 — endormissement (hypos au coucher)** : dérivation pure,
 /// jamais persistée. Reprend l'ancrage de nuit calculé par B1 (lente, zones
-/// 1-2), remonte les hypos survenues ~2h post-lente pour les couchers sous
+/// 1-2), remonte les hypos de la nuit (lente → 07h) pour les couchers sous
 /// `seuilCoucher`, avec leur contexte (IOB, sport, charge active du jour).
 ///
 /// Frontière avec B3 : une nuit portant une **correction rapide** dans la
@@ -135,14 +135,11 @@ nonisolated enum CalculAnalyseEndormissement {
         let resucragesCoucher = entrees.resucrages.filter {
             z1.contains($0.heure) || z2.contains($0.heure)
         }
-        let pointsZ2 = entrees.lectures
-            .filter { z2.contains($0.date) }
-            .sorted { $0.date < $1.date }
-        let issue = issueEndormissement(
-            pointsZ2, basaleTime: L, seuilHypo: config.seuilHypo,
-            dejaBasALaLente: nuit.glycemieCoucher < config.seuilHypo,
-            resucrages: resucragesCoucher
-        )
+        guard let verdict = VerdictNuit.calculer(
+            nuit: nuit, lectures: entrees.lectures,
+            resucrages: entrees.resucrages, seuilHypo: config.seuilHypo
+        ) else { return nil }   // nuit pas encore terminée côté CGM
+        let issue = issueEndormissement(verdict, resucragesCoucher: resucragesCoucher)
 
         let tendance = tendanceProche(entrees.lectures, a: L) ?? .stable
         let glucides = glucidesAutourDuCoucher(entrees.repas, z1: z1, z2: z2)
@@ -170,73 +167,27 @@ nonisolated enum CalculAnalyseEndormissement {
             iob: iob,
             charge: charge,
             issue: issue,
-            rechute: rechute
+            rechute: rechute,
+            hypoAvantLente: verdict.hypoAvantLente
         )
     }
 
-    // MARK: - Issue (hypo zone 2 vs stable)
+    // MARK: - Issue
 
-    /// Issue de la zone d'endormissement (~2h post-lente), par ordre de
-    /// priorité : creux CGM → hypo ; resucrage **correctif** loggé sans creux
-    /// visible → hypo quand même (l'utilisateur a confirmé l'hypo, le capteur
-    /// l'a manquée — retard CGM ou correction très rapide) ; resucrage
-    /// **préventif** sans creux → hypo évitée ; sinon stable.
-    ///
-    /// **Seule une hypo survenue après la lente compte.** Une hypo d'avant
-    /// la lente n'est pas un effet de la lente : la compter allumait le
-    /// compteur rouge de la page « Hypos au coucher » à tort. Concrètement :
-    /// - un resucrage correctif pris **avant** la lente (zone 1) ne fait plus
-    ///   basculer le soir en hypo — ni en « hypo évitée », ce n'en est pas une ;
-    /// - si la glycémie est **déjà** sous le seuil à la lente, cet épisode
-    ///   est ignoré : il faut que la glycémie repasse au-dessus du seuil puis
-    ///   redescende après la lente pour compter une hypo.
+    /// Hypo sur la nuit entière (`VerdictNuit`) ; sinon resucrage
+    /// **préventif** au coucher → hypo évitée ; sinon stable.
     ///
     /// Sans le cas « évitée », un préventif qui fonctionne rendait le soir
     /// indistinguable d'un soir où rien ne s'est passé — le plus instructif
     /// des deux disparaissait dans « stable ».
     private static func issueEndormissement(
-        _ points: [(date: Date, valeur: Int, tendance: TendanceGlycemie?)],
-        basaleTime: Date,
-        seuilHypo: Int,
-        dejaBasALaLente: Bool,
-        resucrages: [(heure: Date, glucides: Int, intention: IntentionResucrage)]
+        _ verdict: VerdictNuit,
+        resucragesCoucher: [(heure: Date, glucides: Int, intention: IntentionResucrage)]
     ) -> IssueEndormissement {
-        if let premierBas = premiereHypoApresLente(
-            points, seuilHypo: seuilHypo, dejaBas: dejaBasALaLente
-        ) {
-            let delai = Int(premierBas.timeIntervalSince(basaleTime) / 60)
-            return .hypo(delaiMinutes: max(0, delai))
-        }
-        if let correctif = resucrages.first(where: {
-            $0.intention == .correctifHypo && $0.heure >= basaleTime
-        }) {
-            let delai = Int(correctif.heure.timeIntervalSince(basaleTime) / 60)
-            return .hypo(delaiMinutes: max(0, delai))
-        }
-        let preventifs = resucrages.filter { $0.intention != .correctifHypo }
+        if let delai = verdict.delaiHypoMinutes { return .hypo(delaiMinutes: delai) }
+        let preventifs = resucragesCoucher.filter { $0.intention != .correctifHypo }
         guard !preventifs.isEmpty else { return .stable }
         return .hypoEvitee(glucides: preventifs.reduce(0) { $0 + $1.glucides })
-    }
-
-    /// Instant de la première mesure sous le seuil qui marque une hypo
-    /// **nouvelle** après la lente. `points` triés par date croissante.
-    /// Si `dejaBas` (glycémie de coucher déjà sous le seuil), les mesures
-    /// basses du début prolongent l'hypo d'avant la lente : on attend un
-    /// retour au-dessus du seuil avant de guetter la suivante.
-    private static func premiereHypoApresLente(
-        _ points: [(date: Date, valeur: Int, tendance: TendanceGlycemie?)],
-        seuilHypo: Int,
-        dejaBas: Bool
-    ) -> Date? {
-        var episodeAnterieur = dejaBas
-        for point in points {
-            if point.valeur < seuilHypo {
-                if !episodeAnterieur { return point.date }
-            } else {
-                episodeAnterieur = false
-            }
-        }
-        return nil
     }
 
     // MARK: - Contexte

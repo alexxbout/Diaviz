@@ -72,9 +72,21 @@ nonisolated struct CorrectionSoir: Identifiable, Sendable, Equatable {
     /// laissé à `true`) hors sur-correction.
     var hypoApresLente: Bool = true
 
-    /// Sur-correction dont l'hypo tombe après la lente — la seule qui
-    /// compte comme hypo au coucher.
-    var estHypoApresLente: Bool { issue == .surCorrection && hypoApresLente }
+    /// Nuit à laquelle appartient la correction (même clé que
+    /// `NightChartData.date`). `nil` → déduite de `date`.
+    var dateNuit: Date? = nil
+
+    /// Minutes entre la lente et la première hypo de la **nuit**
+    /// (`VerdictNuit`), même plus de 6 h après la correction.
+    var delaiHypoMinutes: Int? = nil
+
+    /// Hypo de la soirée antérieure à la lente (`VerdictNuit`) — hors compteur.
+    var hypoAvantLente: Bool = false
+
+    /// La nuit a fini en hypo après la lente — seul cas compté au coucher.
+    var estHypoApresLente: Bool {
+        delaiHypoMinutes != nil || (issue == .surCorrection && hypoApresLente)
+    }
 }
 
 // MARK: - Snapshot B3

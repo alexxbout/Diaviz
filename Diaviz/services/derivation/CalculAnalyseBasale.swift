@@ -282,9 +282,9 @@ nonisolated enum CalculAnalyseBasale {
 
         // Bornes du graphique : 21h00 du soir → +10h (07h lendemain). Fixe, pour
         // que toutes les nuits partagent la même grille (moyenne point-à-point).
-        let veille = cal.startOfDay(for: dateSoir)
-        let debutGrille = cal.date(bySettingHour: 21, minute: 0, second: 0, of: veille) ?? veille
-        let finGrille = debutGrille.addingTimeInterval(10 * 3600)
+        let grille = VerdictNuit.fenetre(dateNuit: dateSoir, cal: cal)
+        let debutGrille = grille.lowerBound
+        let finGrille = grille.upperBound
 
         let cgmFenetre = entrees.lectures
             .filter { $0.date >= debutGrille && $0.date <= finGrille }

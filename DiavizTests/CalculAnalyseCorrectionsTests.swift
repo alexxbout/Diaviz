@@ -46,9 +46,12 @@ struct CalculAnalyseCorrectionsTests {
         sports: [(debut: Date, resume: SportResume)] = [],
         pauses: [(debut: Date, fin: Date?)] = []
     ) -> EntreesCorrections {
-        EntreesCorrections(
+        // Mesure du matin : sans elle la nuit n'est pas terminée, donc pas jugée.
+        let matin: (date: Date, valeur: Int, tendance: TendanceGlycemie?) =
+            (date: lente.addingTimeInterval(9 * 3600), valeur: 110, tendance: .stable)
+        return EntreesCorrections(
             nuits: nuits ?? [ancrage()],
-            lectures: lectures,
+            lectures: lectures.isEmpty ? [] : lectures + [matin],
             rapides: rapides ?? [(heure: heureCorrection, dose: 3, correction: true)],
             repas: repas, resucrages: [], sports: sports, pauses: pauses
         )
@@ -154,6 +157,17 @@ struct CalculAnalyseCorrectionsTests {
         let correction = analyser(entrees(lectures: lectures(valeurs))).corrections.first
         #expect(correction?.issue == .surCorrection)
         #expect(correction?.hypoApresLente == false)
+    }
+
+    @Test("Hypo plus de 6h après la correction → pas une sur-correction, mais une nuit en hypo")
+    func hypoTardiveApresCorrection() {
+        // Correction à 21h, hypo à 04h (t+6h après la lente).
+        var mesures = lectures(Array(repeating: 150, count: 8))
+        mesures.append((date: lente.addingTimeInterval(6 * 3600), valeur: 60, tendance: .baisse))
+        let correction = analyser(entrees(lectures: mesures)).corrections.first
+        #expect(correction?.issue == .adapte)
+        #expect(correction?.estHypoApresLente == true)
+        #expect(correction?.delaiHypoMinutes == 360)
     }
 
     @Test("Reste au-dessus de la cible haute pendant 2h → insuffisante")

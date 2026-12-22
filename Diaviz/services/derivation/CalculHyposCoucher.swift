@@ -14,8 +14,9 @@ import Foundation
 nonisolated struct SoirCoucher: Identifiable, Sendable, Equatable {
     let id: UUID
     /// Instant de l'événement — **sémantique différente selon la branche** :
-    /// jour calendaire à minuit côté B2, heure exacte de la correction côté
-    /// B3. Ne jamais s'en servir pour retrouver la nuit : utiliser `dateNuit`.
+    /// jour calendaire à minuit côté B2, heure exacte de la (première)
+    /// correction côté B3. Ne jamais s'en servir pour dater ou retrouver la
+    /// nuit : utiliser `dateNuit`.
     let date: Date
     /// Jour métabolique (06h→06h) de la nuit à laquelle ce soir appartient,
     /// normalisé à minuit — même clé que `NightChartData.date`. Champ dédié
@@ -25,7 +26,8 @@ nonisolated struct SoirCoucher: Identifiable, Sendable, Equatable {
     /// Glycémie (mg/dL) au moment de l'événement (lente pour B2, correction pour B3).
     let glycemie: Int
     let tendance: TendanceGlycemie
-    /// Dose de la correction rapide (u) — `nil` si soir sans correction (B2).
+    /// Dose de correction rapide (u), cumulée s'il y en a eu plusieurs dans la
+    /// nuit — `nil` si soir sans correction (B2).
     let correction: Double?
     let glucides: Double?
     let sport: SportResume?
@@ -35,7 +37,7 @@ nonisolated struct SoirCoucher: Identifiable, Sendable, Equatable {
     /// Catégorie B1 de la même nuit (dérive zone 3) — `nil` si nuit non
     /// classée par B1 (exclue / sans données).
     let categorieB1: CategorieNuit?
-    /// `true` si le soir a fini en hypo (issue B2, ou sur-correction B3).
+    /// `true` si une hypo est survenue dans la nuit, après la lente (`VerdictNuit`).
     let enHypo: Bool
     /// `true` si un resucrage **préventif** a été pris au coucher sans que la
     /// glycémie ne descende sous le seuil — hypo évitée. Ni hypo ni stable :
@@ -47,7 +49,10 @@ nonisolated struct SoirCoucher: Identifiable, Sendable, Equatable {
     /// `true` si un resucrage correctif de ce soir a été suivi d'une nouvelle
     /// hypo dans l'heure (cf. `DetectionRechute`).
     var rechute: Bool = false
-    /// Minutes entre l'événement et l'hypo — `nil` si stable ou inconnu.
+    /// `true` si la glycémie est passée sous le seuil avant la lente : hors
+    /// compteur, mais le soir n'est pas « stable ».
+    var hypoAvantLente: Bool = false
+    /// Minutes entre la lente et l'hypo — `nil` si stable ou inconnu.
     let delaiHypoMinutes: Int?
     /// Issue B3 détaillée (`nil` pour un soir sans correction). L'insuffisant
     /// est conservé pour la sheet détail mais n'entre pas dans le focus hypo.
@@ -62,7 +67,7 @@ nonisolated struct SoirCoucher: Identifiable, Sendable, Equatable {
 /// Ne porte que des **faits comptables** : chaque métrique exposée ici se
 /// recompte à la main depuis `soirs`. Aucun modèle, aucune inférence.
 nonisolated struct AnalyseHyposCoucher: Sendable, Equatable {
-    /// Tous les soirs analysés, triés par date décroissante.
+    /// Tous les soirs analysés, **un seul par nuit**, triés par date décroissante.
     let soirs: [SoirCoucher]
     let doseActuelle: Double
     let changementDoseRecent: Date?
@@ -124,14 +129,23 @@ nonisolated enum CalculHyposCoucher {
             endormissement: endormissement, corrections: corrections, timeline: timeline
         )
         return AnalyseHyposCoucher(
-            soirs: soirs.sorted { $0.date > $1.date },
+            soirs: soirs.sorted { $0.dateNuit > $1.dateNuit },
             doseActuelle: endormissement.doseActuelle,
             changementDoseRecent: changementDoseRecent,
             seuilCoucher: endormissement.seuilCoucher
         )
     }
 
-    // MARK: Fusion B2 + B3 → soirs unifiés
+    // MARK: Rapprochement avec B1
+
+    /// Nuit B1 (courbe, événements) d'un soir. **Seul** rapprochement admis,
+    /// partagé par toutes les vues : par `dateNuit`. Chercher la fenêtre de
+    /// coucher qui contient `soir.date` renvoie la veille pour un soir B2.
+    static func nuitB1(pour soir: SoirCoucher, dans nuits: [NightChartData]) -> NightChartData? {
+        nuits.first { Calendar.current.isDate($0.date, inSameDayAs: soir.dateNuit) }
+    }
+
+    // MARK: Fusion B2 + B3 → un soir par nuit
 
     private static func fusionner(
         endormissement: AnalyseEndormissement,
@@ -154,36 +168,56 @@ nonisolated enum CalculHyposCoucher {
             cal.startOfDay(for: ScoreService.debutJourMetabolique(pour: instant))
         }
 
-        let soirsB2 = endormissement.nuits.map { nuit in
-            SoirCoucher(
-                id: nuit.id, date: nuit.date, dateNuit: cal.startOfDay(for: nuit.date),
-                glycemie: nuit.glycemieCoucher, tendance: nuit.tendance,
-                correction: nil, glucides: nuit.glucides, sport: nuit.sport,
-                iob: nuit.iob, charge: nuit.charge,
-                categorieB1: categorieB1(nuit.date),
-                enHypo: nuit.issue.estHypo,
-                hypoEvitee: nuit.issue.estHypoEvitee,
-                glucidesHypoEvitee: {
-                    if case let .hypoEvitee(g) = nuit.issue { return g }
-                    return nil
-                }(),
-                rechute: nuit.rechute,
-                delaiHypoMinutes: { if case let .hypo(d) = nuit.issue { return d }; return nil }(),
-                issueCorrection: nil
-            )
+        let correctionsParNuit = Dictionary(grouping: corrections.corrections) { corr in
+            corr.dateNuit.map { cal.startOfDay(for: $0) } ?? jourNuit(corr.date)
         }
 
-        let soirsB3 = corrections.corrections.map { corr in
-            SoirCoucher(
-                id: corr.id, date: corr.date, dateNuit: jourNuit(corr.date),
-                glycemie: corr.glycemie, tendance: corr.tendance,
-                correction: corr.dose, glucides: corr.glucides, sport: corr.sport,
-                iob: corr.iob, charge: corr.charge,
-                categorieB1: categorieB1(corr.date),
-                enHypo: corr.estHypoApresLente,
-                rechute: corr.rechute,
-                delaiHypoMinutes: nil,
-                issueCorrection: corr.issue
+        // Une nuit avec correction relève de B3 : jamais deux cartes.
+        let soirsB2 = endormissement.nuits
+            .filter { correctionsParNuit[cal.startOfDay(for: $0.date)] == nil }
+            .map { nuit in
+                SoirCoucher(
+                    id: nuit.id, date: nuit.date, dateNuit: cal.startOfDay(for: nuit.date),
+                    glycemie: nuit.glycemieCoucher, tendance: nuit.tendance,
+                    correction: nil, glucides: nuit.glucides, sport: nuit.sport,
+                    iob: nuit.iob, charge: nuit.charge,
+                    categorieB1: categorieB1(nuit.date),
+                    enHypo: nuit.issue.estHypo,
+                    hypoEvitee: nuit.issue.estHypoEvitee,
+                    glucidesHypoEvitee: {
+                        if case let .hypoEvitee(g) = nuit.issue { return g }
+                        return nil
+                    }(),
+                    rechute: nuit.rechute,
+                    hypoAvantLente: nuit.hypoAvantLente,
+                    delaiHypoMinutes: { if case let .hypo(d) = nuit.issue { return d }; return nil }(),
+                    issueCorrection: nil
+                )
+            }
+
+        // Plusieurs corrections la même nuit → un seul soir. Le contexte est
+        // celui de la première (la décision de départ), la dose est cumulée.
+        let soirsB3 = correctionsParNuit.compactMap { dateNuit, groupe -> SoirCoucher? in
+            let triees = groupe.sorted { $0.date < $1.date }
+            guard let premiere = triees.first, let derniere = triees.last else { return nil }
+            // Sans sur-correction, c'est la dernière correction qui dit où la
+            // glycémie a fini.
+            let issue: IssueCorrection = triees.contains(where: { $0.issue == .surCorrection }) ? .surCorrection : derniere.issue
+            return SoirCoucher(
+                id: premiere.id, date: premiere.date, dateNuit: dateNuit,
+                glycemie: premiere.glycemie, tendance: premiere.tendance,
+                correction: triees.reduce(0) { $0 + $1.dose },
+                // Max et non somme : les fenêtres de deux corrections proches
+                // se recouvrent, le même repas serait compté deux fois.
+                glucides: triees.compactMap(\.glucides).max(),
+                sport: premiere.sport,
+                iob: premiere.iob, charge: premiere.charge,
+                categorieB1: categorieB1(dateNuit),
+                enHypo: triees.contains(where: \.estHypoApresLente),
+                rechute: triees.contains(where: \.rechute),
+                hypoAvantLente: triees.contains(where: \.hypoAvantLente),
+                delaiHypoMinutes: triees.compactMap(\.delaiHypoMinutes).min(),
+                issueCorrection: issue
             )
         }
 

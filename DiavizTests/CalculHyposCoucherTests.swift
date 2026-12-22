@@ -53,7 +53,8 @@ struct CalculHyposCoucherTests {
         let b3 = CorrectionSoir(
             id: UUID(), date: jour.addingTimeInterval(24 * 3600), glycemie: 210,
             tendance: .hausse, glucides: nil, dose: 3, iob: nil, sport: nil,
-            charge: nil, issue: .surCorrection
+            charge: nil, issue: .surCorrection,
+            dateNuit: jour.addingTimeInterval(24 * 3600)
         )
 
         let resultat = analyse(
@@ -68,6 +69,63 @@ struct CalculHyposCoucherTests {
         #expect(resultat.soirs.first?.glycemie == 210)          // le plus récent d'abord
         #expect(resultat.soirs.first?.correction == 3)
         #expect(resultat.soirs.last?.delaiHypoMinutes == 80)
+    }
+
+    // MARK: - Une carte par nuit
+
+    private func correction(
+        heures: Double, dose: Double, glycemie: Int, issue: IssueCorrection,
+        delaiHypo: Int? = nil
+    ) -> CorrectionSoir {
+        CorrectionSoir(
+            id: UUID(), date: Fixtures.instant(plusHeures: heures), glycemie: glycemie,
+            tendance: .stable, glucides: nil, dose: dose, iob: nil, sport: nil,
+            charge: nil, issue: issue, hypoApresLente: delaiHypo != nil,
+            dateNuit: Fixtures.reference, delaiHypoMinutes: delaiHypo
+        )
+    }
+
+    @Test("Deux corrections la même nuit, de part et d'autre de minuit → une seule carte")
+    func deuxCorrectionsUneCarte() {
+        let soirs = analyse([], corrections: [
+            correction(heures: 25.25, dose: 1.5, glycemie: 223, issue: .adapte),
+            correction(heures: 23, dose: 4, glycemie: 351, issue: .insuffisant),
+        ]).soirs
+
+        #expect(soirs.count == 1)
+        #expect(soirs.first?.glycemie == 351)             // la première correction
+        #expect(soirs.first?.correction == 5.5)           // dose cumulée
+        #expect(soirs.first?.issueCorrection == .adapte)  // là où la nuit a fini
+        #expect(soirs.first?.enHypo == false)
+    }
+
+    @Test("Deux corrections, une hypo dans la nuit → un seul verdict, hypo")
+    func deuxCorrectionsUneHypo() {
+        let resultat = analyse([], corrections: [
+            correction(heures: 23, dose: 4, glycemie: 300, issue: .adapte, delaiHypo: 385),
+            correction(heures: 25, dose: 1, glycemie: 200, issue: .surCorrection, delaiHypo: 385),
+        ])
+        #expect(resultat.totalSoirs == 1)
+        #expect(resultat.totalHypos == 1)
+        #expect(resultat.soirs.first?.delaiHypoMinutes == 385)
+    }
+
+    @Test("Le détail ouvert est celui de la nuit de la carte, pas de la veille")
+    func nuitB1DuSoir() {
+        func nuit(_ jour: Double) -> NightChartData {
+            NightChartData(
+                date: Fixtures.instant(plusHeures: jour * 24), glucoseValues: [],
+                // Lente à 23h38 : sa fenêtre de coucher contient minuit, donc
+                // la `date` du soir B2 suivant.
+                basaleTime: Fixtures.instant(plusHeures: jour * 24 + 23.63),
+                basaleDose: 14, startGlucose: 110, wakeUpGlucose: 110,
+                zones: [], events: [], overallStatus: .valid,
+                slopeZone3: nil, motifExclusion: nil
+            )
+        }
+        let nuits = [nuit(0), nuit(1)]
+        let soir = analyse([nuitB2(jour: 1, issue: .stable)]).soirs[0]
+        #expect(CalculHyposCoucher.nuitB1(pour: soir, dans: nuits)?.date == nuits[1].date)
     }
 
     @Test("Sur-correction dont l'hypo précède la lente → pas une hypo au coucher")
