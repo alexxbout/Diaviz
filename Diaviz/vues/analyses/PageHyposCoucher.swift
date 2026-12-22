@@ -92,22 +92,10 @@ struct PageHyposCoucher: View {
         .sheet(item: $soirSelectionne) { soir in
             SheetDetailSoiree(
                 soir: soir,
-                nuitB1: nuitB1(pour: soir),
+                nuitB1: CalculHyposCoucher.nuitB1(pour: soir, dans: nuitsB1),
                 changementDoseRecent: analyse.changementDoseRecent
             )
         }
-    }
-
-    /// Nuit B1 correspondant à un soir, par **jour métabolique** (`dateNuit`,
-    /// même clé que `NightChartData.date`).
-    ///
-    /// L'ancien rapprochement testait si la fenêtre de coucher d'une nuit
-    /// contenait `soir.date` — faux pour tout soir B2, dont la `date` est
-    /// minuit : la fenêtre de la veille (lente ~23h → +2h) contient minuit,
-    /// donc chaque soir affichait la nuit précédente.
-    private func nuitB1(pour soir: SoirCoucher) -> NightChartData? {
-        let cal = Calendar.current
-        return nuitsB1.first { cal.isDate($0.date, inSameDayAs: soir.dateNuit) }
     }
 
     // MARK: - 1. Carte de métriques
@@ -276,7 +264,7 @@ struct PageHyposCoucher: View {
         case .tous:  base = analyse.soirs
         }
         switch tri {
-        case .date:     return base.sorted { $0.date > $1.date }
+        case .date:     return base.sorted { $0.dateNuit > $1.dateNuit }
         case .glycemie: return base.sorted { $0.glycemie < $1.glycemie }
         }
     }
