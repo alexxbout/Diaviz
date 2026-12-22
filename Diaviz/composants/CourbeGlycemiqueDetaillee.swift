@@ -41,18 +41,13 @@ struct CourbeGlycemiqueDetaillee: View {
             marqueursContent
         }
         .chartXScale(domain: config.domaineX)
-        .chartYScale(domain: config.domaineY)
+        // Place pour les annotations sur deux lignes (« Fin\n235 » côté sport)
+        // au-dessus du point le plus haut, en plus des 15 mg/dL de `echelleY`.
+        // Portée par l'échelle, jamais par un `padding` de la zone de tracé :
+        // il décale la courbe sans décaler l'axe, les valeurs se lisent faux.
+        .chartYScale(domain: config.domaineY, range: .plotDimension(padding: 28))
         .chartXAxis { axeXContent }
         .chartYAxis { axeYContent }
-        .chartPlotStyle { plot in
-            // Asymétrique : marge haute généreuse pour les annotations sur
-            // deux lignes (« Fin\n235 » côté sport dépasse davantage au-dessus
-            // du point qu'un simple « 246 » côté repas — 24pt suffisait pour
-            // une ligne mais laissait le libellé déborder du cadre et chevaucher
-            // le header au-dessus pour les labels à deux lignes). Marge basse
-            // réduite pour ne pas laisser d'espace vide sous l'axe X.
-            plot.padding(.top, 40).padding(.bottom, 6)
-        }
         .accessibilityElement()
         .accessibilityLabel(Text(config.header))
     }
