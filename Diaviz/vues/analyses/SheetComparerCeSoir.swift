@@ -16,7 +16,7 @@ import SwiftUI
 /// (dose de lente, charge active, sport du jour, IOB) est **pré-rempli depuis le
 /// hub**. La recherche remonte les soirs passés dont la glycémie de coucher
 /// est dans une **bande réglable** (slider ±10…±30 mg/dL), scindés « fini en
-/// hypo / resté stable », sur **60 nuits glissantes toutes doses confondues**
+/// hypo / sans hypo », sur **60 nuits glissantes toutes doses confondues**
 /// (corpus `RechercheCoucher`, distinct de la fenêtre de dose du tableau).
 ///
 /// Le contexte de ce soir est proposé en **critères activables** (chips) :
@@ -81,7 +81,7 @@ struct SheetComparerCeSoir: View {
         .sheet(item: $soirDetail) { soir in
             SheetDetailSoiree(
                 soir: soir,
-                nuitB1: nuitB1(pour: soir),
+                nuitB1: CalculHyposCoucher.nuitB1(pour: soir, dans: corpus?.nuits ?? []),
                 changementDoseRecent: corpus?.changementDoseRecent
             )
         }
@@ -94,20 +94,6 @@ struct SheetComparerCeSoir: View {
         contexteCeSoir = corpusApercu == nil
             ? RechercheCoucher.contexteCeSoir(contexte: modelContext, doseLente: doseActuelle)
             : RechercheCoucher.ContexteCeSoir(doseLente: doseActuelle, charge: .normale, sport: nil, iob: nil)
-    }
-
-    /// Nuit B1 du corpus correspondant à un soir (fenêtre de coucher, puis
-    /// jour calendaire) — même convention que `PageHyposCoucher`.
-    private func nuitB1(pour soir: SoirCoucher) -> NightChartData? {
-        guard let nuits = corpus?.nuits else { return nil }
-        let cal = Calendar.current
-        if let parFenetre = nuits.first(where: { nuit in
-            let fenetre = nuit.basaleTime.addingTimeInterval(-3 * 3600)...nuit.basaleTime.addingTimeInterval(2 * 3600)
-            return fenetre.contains(soir.date)
-        }) {
-            return parFenetre
-        }
-        return nuits.first { cal.isDate($0.date, inSameDayAs: soir.date) }
     }
 
     // MARK: - Saisie glycémie
@@ -309,11 +295,11 @@ struct SheetComparerCeSoir: View {
         }
     }
 
-    /// Groupe « resté stable » — tronqué à 3 soirs pour que les hypos
+    /// Groupe « sans hypo » (stable, resté haut, hypo évitée) — tronqué à 3 soirs pour que les hypos
     /// restent au premier plan ; dépliable.
     private func groupeStables(_ soirs: [SoirCoucher]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            enTeteGroupe(titre: "Resté stable", n: soirs.count, couleur: .green)
+            enTeteGroupe(titre: "Sans hypo", n: soirs.count, couleur: .green)
             let visibles = voirTousStables ? soirs : Array(soirs.prefix(3))
             VStack(spacing: 8) {
                 ForEach(visibles) { soir in
@@ -326,7 +312,7 @@ struct SheetComparerCeSoir: View {
                 } label: {
                     Text(voirTousStables
                          ? "Réduire"
-                         : "+ \(soirs.count - 3) autres soirs stables")
+                         : "+ \(soirs.count - 3) autres soirs sans hypo")
                         .font(.footnote.weight(.medium))
                 }
                 .buttonStyle(.plain)

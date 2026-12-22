@@ -88,7 +88,7 @@ struct LigneSoirCoucher: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                Text(soir.date.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "fr_FR"))))
+                Text(soir.dateNuit.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "fr_FR"))))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -119,21 +119,13 @@ struct LigneSoirCoucher: View {
 
     private var issue: Issue {
         if soir.enHypo {
-            if let delai = soir.delaiHypoMinutes {
-                return Issue(constat: "hypo", precision: "t+\(delai) min après la lente", couleur: .red)
-            }
             if soir.issueCorrection == .surCorrection {
                 return Issue(constat: "sur-correction", precision: "hypo dans les 6 h", couleur: .red)
             }
+            if let delai = soir.delaiHypoMinutes {
+                return Issue(constat: "hypo", precision: "t+\(delaiTexte(delai)) après la lente", couleur: .red)
+            }
             return Issue(constat: "hypo", precision: nil, couleur: .red)
-        }
-        // Sur-correction dont l'hypo est tombée avant la lente : hors du
-        // compteur d'hypos au coucher, mais pas « stable » pour autant.
-        if soir.issueCorrection == .surCorrection {
-            return Issue(constat: "hypo avant la lente", precision: "hors compteur", couleur: .secondary)
-        }
-        if soir.issueCorrection == .insuffisant {
-            return Issue(constat: "resté haut", precision: "au-dessus de la cible", couleur: .orange)
         }
         // Ni hypo ni soir calme : un resucrage préventif a été pris et la
         // glycémie n'est jamais descendue. Distinguer les deux est tout
@@ -141,13 +133,25 @@ struct LigneSoirCoucher: View {
         if soir.hypoEvitee {
             return Issue(constat: "hypo évitée", precision: "resucrage préventif", couleur: .orange)
         }
+        // Hypo tombée avant la lente : hors du compteur, mais pas « stable » pour autant.
+        if soir.hypoAvantLente || soir.issueCorrection == .surCorrection {
+            return Issue(constat: "hypo avant la lente", precision: "hors compteur", couleur: .secondary)
+        }
+        if soir.issueCorrection == .insuffisant {
+            return Issue(constat: "resté haut", precision: "2 h après la correction", couleur: .orange)
+        }
         return Issue(constat: "stable", precision: nil, couleur: .green)
+    }
+
+    /// « 64 min » → « 1h04 » au-delà d'une heure, comme dans le détail.
+    private func delaiTexte(_ minutes: Int) -> String {
+        minutes < 60 ? "\(minutes) min" : String(format: "%dh%02d", minutes / 60, minutes % 60)
     }
 
     // MARK: - Accessibilité
 
     private var libelleAccessible: String {
-        var parts = ["\(soir.date.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "fr_FR"))))",
+        var parts = ["\(soir.dateNuit.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "fr_FR"))))",
                      "couché à \(soir.glycemie) mg/dL",
                      issue.constat]
         if let p = issue.precision { parts.append(p) }

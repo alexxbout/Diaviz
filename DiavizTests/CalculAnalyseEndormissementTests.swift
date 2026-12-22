@@ -42,10 +42,15 @@ struct CalculAnalyseEndormissementTests {
         repas: [(heure: Date, glucides: Int)] = [],
         resucrages: [(heure: Date, glucides: Int, intention: IntentionResucrage)] = [],
         sports: [(debut: Date, resume: SportResume)] = [],
-        pauses: [(debut: Date, fin: Date?)] = []
+        pauses: [(debut: Date, fin: Date?)] = [],
+        nuitTerminee: Bool = true
     ) -> EntreesEndormissement {
-        EntreesEndormissement(
-            nuits: nuits ?? [ancrage()], lectures: lectures,
+        // Mesure du matin : sans elle la nuit n'est pas terminée, donc pas jugée.
+        let matin: (date: Date, valeur: Int, tendance: TendanceGlycemie?) =
+            (date: lente.addingTimeInterval(9 * 3600), valeur: 110, tendance: .stable)
+        return EntreesEndormissement(
+            nuits: nuits ?? [ancrage()],
+            lectures: nuitTerminee ? lectures + [matin] : lectures,
             rapides: rapides, repas: repas, resucrages: resucrages,
             sports: sports, pauses: pauses
         )
@@ -154,11 +159,20 @@ struct CalculAnalyseEndormissementTests {
         #expect(analyse.nuits.first?.issue == .stable)
     }
 
-    @Test("Hypo hors zone d'endormissement (au-delà de 2h) → ignorée")
-    func hypoHorsZone2() {
+    @Test("Hypo en fin de nuit (t+6h25) → la nuit n'est pas stable")
+    func hypoEnFinDeNuit() {
         var lectures = lecturesZone2([110, 105, 100])
-        lectures.append((date: lente.addingTimeInterval(3 * 3600), valeur: 55, tendance: .baisse))
-        #expect(analyser(entrees(lectures: lectures)).nuits.first?.issue == .stable)
+        lectures.append((date: lente.addingTimeInterval(385 * 60), valeur: 61, tendance: .baisse))
+        #expect(analyser(entrees(lectures: lectures)).nuits.first?.issue == .hypo(delaiMinutes: 385))
+    }
+
+    @Test("Nuit en cours : pas de « stable » prématuré, mais une hypo connue est rendue")
+    func nuitNonTerminee() {
+        let calme = analyser(entrees(lectures: lecturesZone2([110, 105, 100]), nuitTerminee: false))
+        #expect(calme.nuits.isEmpty)
+
+        let hypo = analyser(entrees(lectures: lecturesZone2([110, 90, 65]), nuitTerminee: false))
+        #expect(hypo.nuits.first?.issue == .hypo(delaiMinutes: 20))
     }
 
     // MARK: - Hypo après la lente uniquement
@@ -194,6 +208,8 @@ struct CalculAnalyseEndormissementTests {
             nuits: [ancrage(glycemieCoucher: 65)], lectures: lecturesZone2([65, 68, 75, 90, 100])
         ))
         #expect(analyse.nuits.first?.issue == .stable)
+        // Hors compteur, mais signalée : la carte n'affiche pas « stable ».
+        #expect(analyse.nuits.first?.hypoAvantLente == true)
     }
 
     @Test("Déjà en hypo à la lente, remontée puis nouvelle hypo → comptée")

@@ -101,8 +101,14 @@ nonisolated enum CalculAnalyseCorrections {
             $0.correction && (z1.contains($0.heure) || z2.contains($0.heure))
         }
 
+        guard !correctionsFenetre.isEmpty,
+              let verdict = VerdictNuit.calculer(
+                  nuit: nuit, lectures: entrees.lectures,
+                  resucrages: entrees.resucrages, seuilHypo: config.seuilHypo
+              ) else { return [] }   // aucune correction, ou nuit pas terminée
+
         return correctionsFenetre.compactMap { correction in
-            construireCorrection(correction, entrees: entrees, config: config, lente: L, jour: nuit.dateNuit, cal: cal)
+            construireCorrection(correction, entrees: entrees, config: config, verdict: verdict, jour: nuit.dateNuit, cal: cal)
         }
     }
 
@@ -110,11 +116,14 @@ nonisolated enum CalculAnalyseCorrections {
         _ correction: (heure: Date, dose: Double, correction: Bool),
         entrees: EntreesCorrections,
         config: ConfigCorrections,
-        lente: Date,
+        verdict: VerdictNuit,
         jour: Date, cal: Calendar
     ) -> CorrectionSoir? {
         let heure = correction.heure
-        guard let issue = issueCorrection(entrees.lectures, apres: heure, config: config) else {
+        guard let issue = issueCorrection(
+            entrees.lectures, apres: heure,
+            finNuit: VerdictNuit.fenetre(dateNuit: jour, cal: cal).upperBound, config: config
+        ) else {
             return nil   // pas encore assez de recul CGM pour classer
         }
 
@@ -136,7 +145,10 @@ nonisolated enum CalculAnalyseCorrections {
             id: UUID(), date: heure, glycemie: glycemie, tendance: tendance,
             glucides: glucides, dose: correction.dose, iob: iob,
             sport: sport, charge: charge, issue: issue, rechute: rechute,
-            hypoApresLente: hypoApresLente(entrees.lectures, correction: heure, lente: lente, config: config)
+            hypoApresLente: verdict.delaiHypoMinutes != nil,
+            dateNuit: jour,
+            delaiHypoMinutes: verdict.delaiHypoMinutes,
+            hypoAvantLente: verdict.hypoAvantLente
         )
     }
 
@@ -147,11 +159,13 @@ nonisolated enum CalculAnalyseCorrections {
     private static func issueCorrection(
         _ lectures: [(date: Date, valeur: Int, tendance: TendanceGlycemie?)],
         apres heure: Date,
+        finNuit: Date,
         config: ConfigCorrections
     ) -> IssueCorrection? {
-        let fenetre6h = lectures.filter {
-            $0.date > heure && $0.date <= heure.addingTimeInterval(fenetreSurCorrection)
-        }
+        // Bornée à la fin de nuit : au-delà, le petit-déjeuner et son bolus
+        // expliquent la glycémie, et le détail ne montre plus la courbe.
+        let fin = min(heure.addingTimeInterval(fenetreSurCorrection), finNuit)
+        let fenetre6h = lectures.filter { $0.date > heure && $0.date <= fin }
         guard !fenetre6h.isEmpty else { return nil }
 
         // Priorité : sur-correction (l'événement dangereux), recherché sur
@@ -165,34 +179,6 @@ nonisolated enum CalculAnalyseCorrections {
 
         let resteHaut = fenetre2h.allSatisfy { $0.valeur > config.cibleHaute }
         return resteHaut ? .insuffisant : .adapte
-    }
-
-    /// `true` si une mesure sous le seuil tombe dans la fenêtre de
-    /// sur-correction **et** après la lente. Même logique que B2 : une
-    /// glycémie déjà basse à la lente prolonge l'hypo d'avant, il faut un
-    /// retour au-dessus du seuil puis une nouvelle descente pour compter.
-    private static func hypoApresLente(
-        _ lectures: [(date: Date, valeur: Int, tendance: TendanceGlycemie?)],
-        correction heure: Date,
-        lente: Date,
-        config: ConfigCorrections
-    ) -> Bool {
-        let fin = heure.addingTimeInterval(fenetreSurCorrection)
-        guard fin > lente else { return false }
-        let fenetre = lectures
-            .filter { $0.date > heure && $0.date <= fin }
-            .sorted { $0.date < $1.date }
-        // Épisode en cours à la lente : dernière mesure à ou avant la lente,
-        // dans la fenêtre (une correction après la lente n'en a pas).
-        var episodeAnterieur = (fenetre.last(where: { $0.date <= lente })?.valeur ?? Int.max) < config.seuilHypo
-        for point in fenetre where point.date > lente {
-            if point.valeur < config.seuilHypo {
-                if !episodeAnterieur { return true }
-            } else {
-                episodeAnterieur = false
-            }
-        }
-        return false
     }
 
     // MARK: - Contexte (partagé avec B2)

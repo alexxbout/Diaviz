@@ -111,14 +111,16 @@ final class AnalyseBasaleService {
     private static let soirsRequisHyposCoucher = 10
 
     /// État glance de la ligne fusionnée « Hypos au coucher » : hypos B2
-    /// (endormissement) + sur-corrections B3 dont l'hypo tombe après la
-    /// lente, sur la population totale.
+    /// et B3 survenues après la lente, sur le nombre de nuits analysées.
     private func etatHyposCoucher(
         endormissement: AnalyseEndormissement, corrections: AnalyseCorrections
     ) -> EtatSousAnalyse {
-        let totalSoirs = endormissement.nuits.count + corrections.nombre
-        let hypos = endormissement.nombreHypos
-            + corrections.corrections.filter(\.estHypoApresLente).count
+        // Mêmes chiffres que la page : comptés par nuit, pas par correction.
+        let fusion = CalculHyposCoucher.analyser(
+            endormissement: endormissement, corrections: corrections, timeline: []
+        )
+        let totalSoirs = fusion.totalSoirs
+        let hypos = fusion.totalHypos
         guard totalSoirs >= Self.soirsRequisHyposCoucher else {
             return totalSoirs == 0
                 ? .enAttente

@@ -7,10 +7,9 @@
 
 import Foundation
 
-// MARK: - Issue d'une nuit en zones 1-2 (endormissement)
+// MARK: - Issue d'une nuit
 
-/// Ce qui s'est réellement passé à l'endormissement (zones 1-2, ≈ 2h après
-/// la lente). Observation factuelle d'une nuit passée, pas une prédiction.
+/// Ce qui s'est réellement passé dans la nuit, de la lente à 07h. Observation factuelle d'une nuit passée, pas une prédiction.
 nonisolated enum IssueEndormissement: Sendable, Equatable {
 
     /// Hypo survenue `delaiMinutes` minutes après la prise de lente.
@@ -25,7 +24,7 @@ nonisolated enum IssueEndormissement: Sendable, Equatable {
     /// instructif des deux disparaissait. Hors du compteur d'hypos.
     case hypoEvitee(glucides: Int)
 
-    /// Pas d'hypo dans la fenêtre d'endormissement, aucune intervention.
+    /// Pas d'hypo de la nuit, aucune intervention au coucher.
     case stable
 
     var estHypo: Bool {
@@ -81,6 +80,9 @@ nonisolated struct NuitEndormissement: Identifiable, Sendable, Equatable {
     /// définition que B1 (`BilanHyposNuit.rechutes`), calculée par
     /// `DetectionRechute` pour que l'app n'ait qu'un seul sens du mot.
     var rechute: Bool = false
+
+    /// Hypo de la soirée antérieure à la lente (`VerdictNuit`) — hors compteur.
+    var hypoAvantLente: Bool = false
 }
 
 // MARK: - Snapshot B2

@@ -248,7 +248,8 @@ struct FenetreReponseRepasTests {
     func trancheIdentiqueAuFiltre(decalageMinutes: Double) {
         let debut = Fixtures.reference.addingTimeInterval(-3 * 86_400)
         // 6 jours de mesures toutes les 5 min, plus un doublon de date.
-        var mesures = (0..<(6 * 288)).map { i in
+        // Types explicites : sans eux, l'inférence dépasse la limite du compilateur.
+        var mesures: [(date: Date, valeur: Int)] = (0..<(6 * 288)).map { (i: Int) -> (date: Date, valeur: Int) in
             (date: debut.addingTimeInterval(Double(i) * 300), valeur: 80 + (i * 7) % 150)
         }
         mesures.insert(mesures[900], at: 900)

@@ -135,8 +135,11 @@ nonisolated enum CalculDetailSoiree {
 
         // Lente — ancre de la nuit.
         if nuitB1.basaleDose > 0 {
+            // « depuis le… » seulement si la nuit est dans le palier courant :
+            // avant le changement, ce n'était pas encore cette dose.
+            let depuis = changementDoseRecent.flatMap { $0 <= L ? $0 : nil }
             evenements.append(EvenementSoiree(
-                genre: .lente(dose: nuitB1.basaleDose, depuis: changementDoseRecent), heure: L
+                genre: .lente(dose: nuitB1.basaleDose, depuis: depuis), heure: L
             ))
         }
 
