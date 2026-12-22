@@ -109,6 +109,20 @@ struct CalculDetailSoireeTests {
         )
     }
 
+    // MARK: - Palier de dose
+
+    @Test("« Depuis le » : affiché dès la lente du changement, jamais sur une nuit antérieure")
+    func debutDuPalier() {
+        func depuis(_ changement: Date) -> Date? {
+            for e in analyser(nuitB1: nuitB1(), changementDoseRecent: changement).evenements {
+                if case let .lente(_, depuis) = e.genre { return depuis }
+            }
+            return nil
+        }
+        #expect(depuis(lente) == lente)
+        #expect(depuis(lente.addingTimeInterval(24 * 3600)) == nil)
+    }
+
     // MARK: - Dégradation gracieuse
 
     @Test("Sans nuit B1 : le soir seul, aucune chronologie inventée")
