@@ -92,10 +92,11 @@ struct FriseSeanceSportive: View {
             curseurMark
         }
         .chartXScale(domain: domaineX)
-        .chartYScale(domain: domaineY)
+        // Marges portées par l'échelle : un `padding` de la zone de tracé
+        // décale la courbe sans décaler l'axe, les valeurs se lisent faux.
+        .chartYScale(domain: domaineY, range: .plotDimension(padding: 12))
         .chartXAxis { axeX }
         .chartYAxis { axeY }
-        .chartPlotStyle { $0.padding(.top, 16).padding(.bottom, 6) }
         .frame(height: 220)
         .chartOverlay { proxy in
             GeometryReader { geo in
